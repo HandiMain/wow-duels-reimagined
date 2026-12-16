@@ -1,0 +1,79 @@
+-- Exercise the shipped result owner with a clock, frames and meter callback.
+-- No game APIs, stored data, camera controls or live combat claims.
+local frames={}
+local noop=function()end
+local methods={}
+function methods:SetScript(k,v)self.scripts[k]=v end
+function methods:RegisterEvent(e)self.events[e]=true end
+function methods:UnregisterEvent(e)self.events[e]=nil end
+function methods:SetSize(w,h)self.w=w;self.h=h end
+function methods:GetWidth()return self.w or 0 end
+function methods:GetHeight()return self.h or 0 end
+function methods:GetFrameLevel()return self.level or 1 end
+function methods:SetFrameLevel(n)self.level=n end
+function methods:SetText(v)self.text=v end
+function methods:GetText()return self.text end
+function methods:SetAlpha(v)self.alpha=v end
+function methods:Show()self.shown=true end
+function methods:Hide()local old=self.shown;self.shown=false;if old and self.scripts.OnHide then self.scripts.OnHide(self) end end
+function methods:SetShown(v)if v then self:Show() else self:Hide() end end
+function methods:IsShown()return self.shown end
+local function Frame(parent)
+    local f=setmetatable({parent=parent,scripts={},events={},shown=true},{__index=function(_,k)return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil)end})
+    frames[#frames+1]=f;return f
+end
+function methods:CreateTexture()return Frame(self)end
+CreateFrame=function(_,name,p)local f=Frame(p);if name then _G[name]=f end;return f end
+UIParent=Frame();UIParent:SetSize(1440,900);UISpecialFrames={}
+local now=100;GetTime=function()return now end
+InCombatLockdown=function()return false end
+local timers={}
+C_Timer={NewTimer=function(delay,fn)local t={at=now+delay,fn=fn};function t:Cancel()self.cancelled=true end;timers[#timers+1]=t;return t end}
+local function Advance(to)
+    while true do
+        local pick
+        for _,t in ipairs(timers)do if not t.cancelled and t.at<=to and (not pick or t.at<pick.at) then pick=t end end
+        if not pick then break end
+        now=pick.at;pick.cancelled=true;pick.fn()
+    end
+    now=to
+end
+local listener,deliver,collecting
+local snapshot={scope="LOCAL",state="idle"}
+local plays=0
+local color=setmetatable({}, {__index=function()return {1,1,1,1}end})
+local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" end},
+    Style={color=color,Text=function(p,t)local f=Frame(p);f:SetText(t);return f end,Skin=noop,Plate=noop},
+    Chrome={Icon=function(p)return Frame(p)end},
+    Client={IsSupported=function()return true end},
+    Motion={Stop=noop,Value=function(k,_,to,_,fn)fn(k,to);return true end},
+    UpdateNotices={GetBuild=function()return "1.0.0","beta" end},
+    DuelDetection={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return noop end},
+    DuelMeterResearch={IsCollecting=function(id)return collecting==id end,EnableAutomatic=function(fn)deliver=fn;return true end},
+    CountdownAudio={Stop=noop,PlayResult=function()plays=plays+1 end}}
+assert(loadfile("addon/DuelsReimagined/UI/DuelResult.lua"))("DuelsReimagined",ns)
+for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN")end end
+assert(listener and deliver)
+local R=ns.DuelResult
+local function FinishDuel(id)
+    collecting=id
+    snapshot={scope="LOCAL",state="idle",last={id=id,kind="standard",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,outcome="won",endedAt=now,opponent={display="Test opponent"}}}
+    listener(snapshot)
+end
+FinishDuel(1)
+assert(DuelsReimaginedResult:IsShown() and plays==1)
+assert(R.GetMeterPresentationStatus()=="Banner shown: Collecting... / Collecting... / Collecting...")
+Advance(105);collecting=nil
+assert(deliver("complete",1,{damage=163560,taken=33455})==true)
+assert(R.GetMeterPresentationStatus()=="Banner shown: 163.6K / 33.5K / Not observed")
+assert(plays==1 and DuelsReimaginedResult:IsShown())
+Advance(109);assert(DuelsReimaginedResult:IsShown(),"full final reading interval")
+Advance(111);assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+FinishDuel(2)
+assert(R.GetMeterPresentationStatus():find("Collecting",1,true))
+assert(not deliver("stale",1,{damage=999}))
+assert(R.GetMeterPresentationStatus():find("Collecting",1,true))
+collecting=nil;assert(not deliver("unavailable",2,nil))
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+Advance(120);assert(not DuelsReimaginedResult:IsShown())
+print("Duel result meter handoff: PASS (exact-cycle pending, actual label readback, partial totals, stale callback rejected, no replay, final hold and cleanup)")

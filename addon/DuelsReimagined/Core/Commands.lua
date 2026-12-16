@@ -113,6 +113,9 @@ Register("diagnostics meter status","General",nil,function()
     local P=ns.DuelMeterResearch
     if (channel~="beta" and channel~="dev") or not P then Tell("Meter diagnosis is unavailable on this build.");return end
     Tell("Automatic meter: "..P.GetAutomaticStatus())
+    if ns.DuelResult and ns.DuelResult.GetMeterPresentationStatus then
+        Tell("Result fields: "..ns.DuelResult.GetMeterPresentationStatus())
+    end
     local report=P.GetReport()
     if type(report)=="string" then for line in report:gmatch("[^\n]+") do Tell(line) end end
 end,nil,true)

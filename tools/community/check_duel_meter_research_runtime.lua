@@ -115,10 +115,11 @@ do
         return {combatSources=rows,durationSeconds=20}
     end
     assert(f.p.EnableAutomatic(function(_,cycle,totals)received={cycle=cycle,totals=totals};return true end))
-    f.Accept();f.Combat(true);f.Elapse(20);f.End();f.Combat(false)
+    f.Accept();assert(f.p.IsCollecting(11) and not f.p.IsCollecting(12));f.Combat(true);f.Elapse(20);f.End();f.Combat(false)
     f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
     for i=1,5 do f.Fire() end
     assert(received and received.cycle==11 and received.totals.damage==120 and received.totals.taken==90 and received.totals.healing==nil)
+    assert(not f.p.IsCollecting(11))
     assert(f.p.GetAutomaticStatus()=="Meter values delivered" and f.p.GetReport():find("display gate: stable",1,true))
     local g=Fixture("forever");assert(not g.p.EnableAutomatic(function()end))
     assert(g.p.GetAutomaticStatus()=="Unsupported client or callback")

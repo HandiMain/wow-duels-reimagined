@@ -317,6 +317,7 @@ local function Build(api,detector,client)
         end
     end
     function R.IsActive()return active~=nil end
+    function R.IsCollecting(cycle)return active~=nil and active.automatic==true and active.cycle==cycle end
     function R.GetAutomaticStatus()return automaticStatus end
     function R.Stop()if active then Finish("Stopped by player")end end
     function R.GetReport()

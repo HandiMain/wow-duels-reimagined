@@ -19,6 +19,7 @@ local vignettePulse=false
 local animation={}
 local sampleStats={124600,37200,18900}
 local statTargets,statsSettled
+local lastMeterPaint="No live meter presentation observed"
 local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
@@ -651,14 +652,30 @@ local function Progress(v)
     end
 end
 local function PaintMeterTotals(data)
+    if not data.live or data.series or data.privateTournament or data.tournament then return end
     local totals=data.meterTotals
-    if not totals then return end
-    detail:SetText(Tr("Meter session totals (local)"))
+    if totals then detail:SetText(Tr("Meter session totals (local)"))
+    elseif data.meterCollecting then detail:SetText(Tr("Collecting combat totals..."))
+    else detail:SetText(Tr("Locally observed result")) end
     for i,key in ipairs({"damage","taken","healing"}) do
-        local n=totals[key]
-        if Number(n) and n>=0 then statValues[i]:SetText(n>=1000 and string.format("%.1fK",n/1000) or tostring(n)) end
+        local n=totals and totals[key]
+        local value=Number(n) and n>=0 and (n>=1000 and string.format("%.1fK",n/1000) or tostring(n))
+            or Tr(data.meterCollecting and "Collecting..." or "Not observed")
+        statValues[i]:SetText(value)
     end
 end
+-- Read back the live font strings, not just the callback return value.
+-- No identity, raw API data or persistence.
+local function ObserveMeterPaint(data)
+    if not data.live or data.series or data.privateTournament or data.tournament then return end
+    local values={}
+    for i=1,3 do
+        local v=Read(statValues[i].GetText,statValues[i])
+        values[i]=type(v)=="string" and v or "unavailable"
+    end
+    lastMeterPaint=(root:IsShown() and "Banner shown" or "Banner hidden")..": "..table.concat(values," / ")
+end
+function R.GetMeterPresentationStatus()return lastMeterPaint end
 local function Show(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     if not S.Get("duelResultVisual") or not Idle() then return false end
@@ -702,6 +719,8 @@ local function Show(data)
     statTargets=data.preview and not data.tournament and not series and sampleStats or nil
     statsSettled=false
     for i,v in ipairs(statValues) do v:SetText(Tr("Not observed")) end
+    data.meterCollecting=data.live and not data.privateTournament and not series and not data.meterFinished
+        and ns.DuelMeterResearch and ns.DuelMeterResearch.IsCollecting(data.auditCycle) or false
     PaintMeterTotals(data)
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
@@ -712,8 +731,8 @@ local function Show(data)
     -- One reveal, one hold, one exit on the existing shared driver.
     local function FailedResult() if current==data then Clear(true) end end
     if M.Value(animation,0,1,.68,function(_,p)Progress(p)end,"Duel Result Effects",FailedResult)==false then return false end
-    local meterPending=data.live and not data.privateTournament and not series and ns.DuelMeterResearch and ns.DuelMeterResearch.IsActive()
-    Arm(data.series and 3.2 or meterPending and 7.5 or 5.3,function()
+    ObserveMeterPaint(data)
+    Arm(data.series and 3.2 or data.meterCollecting and 7.5 or 5.3,function()
         M.Value(animation,1,0,.55,function(_,p)
             Progress(p)
             if p<=0 then Finish() end
@@ -846,17 +865,17 @@ end
 -- This is temporary session evidence, not persisted duel statistics.
 local function MeterResult(_,cycle,totals)
     local data=current or pending
-    if not totals then return false,"no eligible totals" end
     if not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return false,"matching result unavailable" end
-    data.meterTotals=totals
-    if pending==data then return true end
+    data.meterFinished=true;data.meterCollecting=false;data.meterTotals=totals
+    if pending==data then return false,"queued for deferred banner" end
     if current~=data or not root or not root:IsShown() then return false,"result no longer visible" end
+    if not totals then PaintMeterTotals(data);ObserveMeterPaint(data);return false,"no eligible totals" end
     -- A late update may arrive during the exit animation. Stop that
     -- animation before extending the hold, without replaying camera/audio.
     M.Stop(animation);Progress(1)
-    PaintMeterTotals(data)
-    -- Give the delayed values time to be read without replaying camera/audio.
-    Arm(2.5,function()
+    PaintMeterTotals(data);ObserveMeterPaint(data)
+    -- Keep the normal full reading interval AFTER the final numbers arrive.
+    Arm(5.3,function()
         M.Value(animation,1,0,.55,function(_,p) Progress(p);if p<=0 then Finish() end end,"Duel Result Effects",function()if current==data then Clear(true)end end)
     end)
     return true
