@@ -65,6 +65,10 @@ class ResultVisualTest(unittest.TestCase):
         self.assertIn("data.cameraGraceUntil=nil;data.cameraDelayed=true",src)
         self.assertIn("snap.last.id~=data.auditCycle",src)
         self.assertIn("local accepted=PresentOrDefer(data)",src)
+        self.assertIn("data.combatBanner=true;data.cameraAwaitingCombat=wants",src)
+        self.assertIn("if not data.combatBanner then cameraStarted,cameraWhy=StartCamera(data) end",src)
+        self.assertIn("ResolvePending(true);ResolveVisibleCombat(true)",src)
+        self.assertIn("CancelTimer();CancelCombatRetry()",src)
         self.assertNotIn("C_Timer.NewTicker",src)
     def test_retired_hud_and_preview_commands(self):
         src=(ROOT/"UI/DuelResult.lua").read_text()

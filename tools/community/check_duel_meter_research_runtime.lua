@@ -49,7 +49,7 @@ local function Fixture(kind)
     function f.Reset()Event("DAMAGE_METER_RESET")end
     function f.Reads()return reads end
     function f.Elapse(n)now=now+n end
-    function f.ResourcesEmpty()return not listener and next(frame.events)==nil and p.GetDiagnosticResources().timers==0 end
+    function f.ResourcesEmpty(automatic)return (automatic and listener~=nil or not automatic and listener==nil) and next(frame.events)==nil and not p.IsActive() and p.GetDiagnosticResources().timers==0 and p.GetDiagnosticResources().subscriptions==0 end
     return f
 end
 for _,kind in ipairs({"retail","forever"})do
@@ -143,7 +143,7 @@ do
         f.Accept("unclassified","outgoing");f.Combat(true);f.Elapse(14);f.End("unclassified");f.Combat(false)
         f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=9}})
         for i=1,5 do f.Fire() end
-        assert(called and f.ResourcesEmpty())
+        assert(called and f.ResourcesEmpty(true),"automatic listener remains installed; per-capture resources must clear")
         return received
     end
     local own={{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294}}

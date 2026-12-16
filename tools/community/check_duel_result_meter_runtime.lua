@@ -91,28 +91,29 @@ snapshot={scope="LOCAL",state="idle",challenge={}}
 listener(snapshot);assert(not DuelsReimaginedResult:IsShown())
 Advance(130);assert(#fades==2,"cancelled result must not trigger delayed fade")
 
--- A confirmed defeat may remain combat-locked after its native result.
--- A regen event can arrive before the idle flag is readable. Retry once
--- without replaying the cue, camera, or result, and retain new-duel cancellation.
+-- Ordinary confirmed result banners are cosmetic and immediate in combat.
+-- Meter data is still asynchronous and bound to the exact result cycle.
 local function Fire(event)
     for _,f in ipairs(frames)do if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f,event) end end
 end
 local before=plays
 busy=true;FinishDuel(4,"lost")
-assert(R.GetDiagnosticResources().presentationStatus=="queued")
-assert(not DuelsReimaginedResult:IsShown() and plays==before)
-Advance(136)
-assert(R.GetDiagnosticResources().presentationStatus=="queued","confirmed result survives original five-second timeout")
-Fire("PLAYER_REGEN_ENABLED");busy=false;Advance(136.2)
-assert(DuelsReimaginedResult:IsShown() and plays==before+1 and Seen("DEFEAT"))
 assert(R.GetDiagnosticResources().presentationStatus=="displayed")
-collecting=nil;Advance(145)
-assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
-busy=true;FinishDuel(5,"lost");snapshot={scope="LOCAL",state="idle",challenge={}}
+assert(DuelsReimaginedResult:IsShown() and plays==before+1 and Seen("DEFEAT"))
+Advance(136)
+assert(DuelsReimaginedResult:IsShown(),"collecting banner remains visible")
+Fire("PLAYER_REGEN_ENABLED");busy=false;Advance(136.2)
+assert(DuelsReimaginedResult:IsShown() and plays==before+1,"combat wake must not replay result")
+Advance(141);collecting=nil
+assert(deliver("complete",4,{damage=58294})==true,"meter collected after prolonged combat reaches visible banner")
+assert(R.GetMeterPresentationStatus()=="Banner shown: 58.3K / Not observed / Not observed")
+Advance(147);assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+busy=true;FinishDuel(5,"lost");Fire("PLAYER_REGEN_ENABLED")
+snapshot={scope="LOCAL",state="idle",challenge={}}
 listener(snapshot);busy=false;Fire("PLAYER_REGEN_ENABLED");Advance(160)
-assert(plays==before+1 and R.GetDiagnosticResources().presentationStatus=="cancelled")
+assert(plays==before+2 and R.GetDiagnosticResources().timers==0 and not DuelsReimaginedResult:IsShown())
 busy=true;FinishDuel(6,"lost");Advance(173)
-assert(plays==before+1 and R.GetDiagnosticResources().presentationStatus=="expired" and R.GetDiagnosticResources().timers==0)
+assert(plays==before+3 and not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
 busy=false;Fire("PLAYER_REGEN_ENABLED")
-assert(not DuelsReimaginedResult:IsShown(),"expired result never replays")
-print("Confirmed defeat deferral: PASS (delayed combat exit, single retry, reveal, cancellation, bounded expiry)")
+assert(not DuelsReimaginedResult:IsShown() and plays==before+3,"closed result never replays")
+print("Confirmed result separation: PASS (immediate combat banner, late meter handoff, single retry, cancellation, bounded hold)")

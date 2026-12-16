@@ -13,7 +13,7 @@ local scene,background,stripSkin,parts
 local Clear
 local seriesScore,seriesCaption,seriesGlow
 local lastSeriesKey
-local timer,unsubscribe,pending,current,tracked,deadline
+local timer,combatRetry,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
 local animation={}
@@ -50,7 +50,7 @@ local movementEvents={}
 -- No movement subscriptions are needed for ordinary result cards.
 local function SyncMovementEvents()
     if not events then return end
-    local want=camera.active or (pending and pending.cameraGraceUntil~=nil)
+    local want=camera.active or (pending and pending.cameraGraceUntil~=nil) or (current and current.cameraGraceUntil~=nil)
     for _,event in ipairs({"PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING"})do
         if want and not movementEvents[event] then
             local ok,result=pcall(events.RegisterEvent,events,event)
@@ -537,6 +537,9 @@ end
 local function CancelTimer()
     if timer then timer:Cancel();timer=nil end
 end
+local function CancelCombatRetry()
+    if combatRetry then combatRetry:Cancel();combatRetry=nil end
+end
 -- The result owner supplies the reservation; notifications retain their queue.
 local function WakeNotifications(hold)
     if ns.Notifications and ns.Notifications.PresentationChanged then ns.Notifications.PresentationChanged(hold) end
@@ -556,7 +559,7 @@ Clear=function(restoreCamera,nextData,completed)
     end
     StopCamera(restoreCamera==true)
     local held=(pending and pending.live) or (current and current.live)
-    CancelTimer();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
+    CancelTimer();CancelCombatRetry();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     SyncMovementEvents()
     M.Stop(animation);statTargets=nil;statsSettled=false
     if ns.CountdownAudio then
@@ -699,9 +702,25 @@ local function FadeResultSound(data)
     local owner=data.soundOwner;data.soundOwner=nil
     if ns.CountdownAudio then ns.CountdownAudio.Stop(owner,550) end
 end
+-- Cosmetic frames are independent of protected gameplay actions. Only
+-- the confirmed ordinary live result may reveal during known lockdown.
+local function HoldResult(data,seconds)
+    data.exiting=false
+    local t=Now();data.holdUntil=t and t+seconds or nil
+    Arm(seconds,function()
+        data.exiting=true
+        data.cameraGraceUntil=nil;data.cameraAwaitingCombat=nil
+        CancelCombatRetry();SyncMovementEvents()
+        FadeResultSound(data)
+        M.Value(animation,1,0,.55,function(_,p)
+            Progress(p)
+            if p<=0 then Finish() end
+        end,"Duel Result Effects",function()if current==data then Clear(true)end end)
+    end)
+end
 local function Show(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
-    if not S.Get("duelResultVisual") or not Idle() then return false end
+    if not S.Get("duelResultVisual") or (not Idle() and not data.combatBanner) then return false end
     Clear(true,data);Build();current=data;Layout()
     if data.live then
         data.edgeSuppressed=ns.DuelBoundaryUI and Read(ns.DuelBoundaryUI.IsWarningVisible)==true or false
@@ -749,7 +768,8 @@ local function Show(data)
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
     if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
-    local cameraStarted,cameraWhy=StartCamera(data)
+    local cameraStarted,cameraWhy
+    if not data.combatBanner then cameraStarted,cameraWhy=StartCamera(data) end
     if ns.CountdownAudio and data.audible~=false then
         local cue=win and "victory" or "defeat"
         if ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) then
@@ -768,13 +788,7 @@ local function Show(data)
         return false
     end
     ObserveMeterPaint(data)
-    Arm(data.series and 3.2 or data.meterCollecting and 7.5 or 5.3,function()
-        FadeResultSound(data)
-        M.Value(animation,1,0,.55,function(_,p)
-            Progress(p)
-            if p<=0 then Finish() end
-        end,"Duel Result Effects",FailedResult)
-    end)
+    HoldResult(data,data.series and 3.2 or data.meterCollecting and 7.5 or 5.3)
     return true,data.worldPreview and Tr(cameraWhy or "Camera controls are unavailable on this client.") or nil,cameraStarted
 end
 -- One bounded pending result, one existing presentation timer. A player
@@ -837,6 +851,11 @@ local function PresentOrDefer(data)
     if not data.live and R.BlocksNotifications() then return false,"Wait for the duel result to finish." end
     local wants=WantsCamera(data)
     local idle=Idle()
+    if data.live and not data.privateTournament and not data.series and not data.tournament
+        and (data.outcome=="won" or data.outcome=="lost") and Read(InCombatLockdown)==true then
+        data.combatBanner=true;data.cameraAwaitingCombat=wants
+        return Show(data)
+    end
     if idle and (not wants or CameraSafe()) then return Show(data) end
     local t=Now()
     if not t or not C_Timer or type(C_Timer.NewTimer)~="function" then
@@ -859,6 +878,52 @@ local function PresentOrDefer(data)
     end
     Arm(data.presentationUntil-t,ResolvePending)
     return true
+end
+-- Only the already-visible confirmed result may acquire the camera
+-- after combat release. No replay of the reveal, cue, or detector event.
+-- A single cancellable wake covers a late combat flag or movement grace.
+local function ResolveVisibleCombat(regen)
+    local data=current
+    if not data or data.exiting or not (data.combatBanner or data.cameraGraceUntil) then return end
+    if not PendingValid(data) or not root or not root:IsShown() then return end
+    local t=Now();if not t then return end
+    local function Wake(seconds)
+        CancelCombatRetry()
+        if C_Timer and type(C_Timer.NewTimer)=="function" then
+            local armed
+            armed=C_Timer.NewTimer(seconds,function()
+                if combatRetry~=armed then return end
+                combatRetry=nil
+                if current==data then ResolveVisibleCombat(false) end
+            end)
+            combatRetry=armed
+        end
+    end
+    if not Idle() then
+        if regen and not data.combatRetried then data.combatRetried=true;Wake(.15) end
+        return
+    end
+    if data.combatBanner then
+        data.combatBanner=nil
+        if data.meterCollecting then HoldResult(data,7.5) end
+        local wanted=data.cameraAwaitingCombat
+        data.cameraAwaitingCombat=nil
+        if not wanted or not WantsCamera(data) then return end
+        data.cameraGraceUntil=t+CAMERA_GRACE
+    end
+    if not data.cameraGraceUntil then return end
+    if not WantsCamera(data) or t>=data.cameraGraceUntil then
+        data.cameraGraceUntil=nil;CancelCombatRetry();SyncMovementEvents();return
+    end
+    if CameraSafe() then
+        data.cameraGraceUntil=nil;CancelCombatRetry()
+        local started=StartCamera(data)
+        SyncMovementEvents()
+        if started and data.holdUntil and data.holdUntil<t+5.3 then HoldResult(data,5.3) end
+    else
+        SyncMovementEvents()
+        if not combatRetry then Wake(data.cameraGraceUntil-t) end
+    end
 end
 local function CaptureDuration(s)
     local a=s.active
@@ -938,10 +1003,7 @@ local function MeterResult(_,cycle,totals)
     M.Stop(animation);Progress(1)
     PaintMeterTotals(data);ObserveMeterPaint(data)
     -- Keep the normal full reading interval AFTER the final numbers arrive.
-    Arm(5.3,function()
-        FadeResultSound(data)
-        M.Value(animation,1,0,.55,function(_,p) Progress(p);if p<=0 then Finish() end end,"Duel Result Effects",function()if current==data then Clear(true)end end)
-    end)
+    HoldResult(data,5.3)
     return true
 end
 function R.Preview(outcome,audible,worldPreview)
@@ -1047,8 +1109,8 @@ end
 function R.IsVignetteVisible() return edge~=nil and edge:IsShown() end
 function R.GetDiagnosticResources()
     local movement=0;for _ in pairs(movementEvents)do movement=movement+1 end
-    return {movementEvents=movement,subscriptions=unsubscribe and 1 or 0,timers=timer and 1 or 0,cameraActive=camera.active,cameraStatus=camera.status,
-        cameraQueued=pending~=nil and pending.cameraGraceUntil~=nil,presentationStatus=presentationStatus}
+    return {movementEvents=movement,subscriptions=unsubscribe and 1 or 0,timers=(timer and 1 or 0)+(combatRetry and 1 or 0),cameraActive=camera.active,cameraStatus=camera.status,
+        cameraQueued=(pending~=nil and pending.cameraGraceUntil~=nil) or (current~=nil and current.cameraGraceUntil~=nil),presentationStatus=presentationStatus}
 end
 events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do events:RegisterEvent(e) end
@@ -1068,8 +1130,8 @@ events:SetScript("OnEvent",function(self,event)
             end
         end
     elseif event=="PLAYER_REGEN_ENABLED" then
-        ResolvePending(true)
-    elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending()
+        ResolvePending(true);ResolveVisibleCombat(true)
+    elseif event=="PLAYER_STOPPED_MOVING" then ResolvePending();ResolveVisibleCombat(false)
     elseif event=="PLAYER_STARTED_MOVING" then YieldMovement()
     elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT"
         or event=="PLAYER_DEAD" or event=="RESURRECT_REQUEST" then Clear()
