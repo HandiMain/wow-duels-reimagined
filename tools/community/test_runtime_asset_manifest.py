@@ -202,6 +202,12 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             elif relative == "Core/DeveloperEvidence.lua":
                 body = body.replace('local integrationKeys=Set("DynamicCam Cinematic EllesmereUI HorizonSuite ConsolePort BugGrabber BugSack ElvUI WeakAuras Details Plater OmniCD OmniCC Bartender4 Dominos ShadowedUnitFrames PitBull4 MoveAnything EditModeExpanded BigWigs DBM-Core Leatrix_Plus Narcissus Polestar")',
                                     'local integrationKeys=Set("Diagnostic provider IDs")')
+            elif relative == "UI/InspectCompanion.lua":
+                # Approved native Inspect companion: provider detection only.
+                body = body.replace('Loaded("Narcissus")', 'Loaded("Provider")')
+            elif relative == "UI/Options.lua":
+                # The explicit integration status label is not product branding.
+                body = body.replace('"Narcissus — Talents"', '"Provider — Talents"')
             elif relative == "Core/AbilityKnowledge.lua":
                 # Preserve exact provenance metadata used to date researched spell IDs.
                 body = body.replace('"Polestar 0.4.5 ClassSpells.lua; Forever rank research"', '"Spell source"')
