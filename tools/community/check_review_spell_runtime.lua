@@ -194,3 +194,50 @@ do
     assert(K.NonActivationLabel("forever",{id=5019})=="Automatic attack")
     print("Review effect projection: PASS (raw preserved, primary counts, unknowns retained, client scope)")
 end
+
+-- SIMULATED: exact identity bridges ordinary cast edges to one observed channel.
+-- A different reference/ID and an unknown event must not disappear from review.
+do
+    local rec={client="retail",elapsed=1200,rows={
+        {ms=100,id=436358,name="Demolish",event="start",ref=1},
+        {ms=110,id=436358,name="Demolish",event="success",ref=1},
+        {ms=115,id=500001,name="Unknown",event="success",ref=2},
+        {ms=120,id=436358,name="Demolish",event="channel_start",ref=1},
+        {ms=600,id=436358,name="Demolish",event="channel_stop",ref=1},
+        {ms=610,id=436358,name="Demolish",event="stop",ref=1},
+        {ms=700,id=436358,name="Demolish",event="success",ref=3}
+    }}
+    local groups,map=A.Channels(rec)
+    assert(#groups==1 and #groups[1].indices==5 and groups[1].finish==rec.rows[5])
+    assert(map[1]==groups[1] and map[2]==groups[1] and map[6]==groups[1])
+    assert(not map[3] and not map[7])
+    local analysis=A.Analyze(rec)
+    assert(analysis.success==3 and analysis.rawSuccess==3 and analysis.channelStarts==1)
+    local normal=U.Project(rec,false,"all","")
+    local raw=U.Project(rec,true,"all","")
+    assert(#normal==3 and normal[1].row==rec.rows[3] and normal[2].row==rec.rows[4])
+    assert(normal[3].row==rec.rows[7] and U.Duration(normal[2].group)==480)
+    assert(#normal[2].group.rows==5 and #raw==#rec.rows)
+    for i,v in ipairs(raw)do assert(v.row==rec.rows[i])end
+    assert(#U.Project(rec,false,"all","436358")==2)
+    assert(#U.Project(rec,true,"all","436358")==6)
+    local incomplete={client="retail",elapsed=1000,rows={
+        {ms=100,id=436358,name="Demolish",event="start",ref=1},
+        {ms=120,id=436358,name="Demolish",event="channel_start",ref=1},
+        {ms=400,id=436358,name="Demolish",event="channel_stop",ref=2},
+        {ms=500,id=436358,name="Demolish",event="success"},
+        {ms=600,id=500001,name="Unknown",event="success",ref=1}
+    }}
+    local gs,m=A.Channels(incomplete)
+    assert(#gs==1 and not gs[1].finish and m[1]==gs[1] and not m[3] and not m[4] and not m[5])
+    assert(#U.Project(incomplete,true,"all","")==5)
+    local ambiguous={client="retail",elapsed=1000,rows={
+        {ms=50,id=436358,name="Demolish",event="success",ref=1},
+        {ms=60,id=500001,name="Unknown",event="success",ref=2},
+        {ms=100,id=436358,name="Demolish",event="channel_start",ref=1},
+        {ms=200,id=436358,name="Demolish",event="channel_start",ref=1}
+    }}
+    local ag,am=A.Channels(ambiguous)
+    assert(#ag==2 and not am[1],"ambiguous channel reference must not absorb a cast")
+    print("Review channel reference projection: PASS (exact links, chronological list, raw preservation, ambiguous boundaries)")
+end

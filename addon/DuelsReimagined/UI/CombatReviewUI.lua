@@ -100,10 +100,15 @@ function R.Project(record,raw,filter,query,category,currentNames,prepared)
                     if c.approximate then label=label.." (linked)" end
                     if filter=="all" or filter=="channel" then row=c.start end
                 end
-                local v={key=g.key,group=g,row=row,ms=row.ms,label=label}
+                local v={key=g.key,group=g,row=row,ms=row.ms,label=label,order=#out+1}
                 out[#out+1]=v;byKey[v.key]=v
             end
         end
+    end
+    -- A channel may be encountered through a preceding cast edge but displayed
+    -- at its observed start. Keep the list chronological, preserving tie order.
+    if not raw then
+        table.sort(out,function(a,b)if a.ms==b.ms then return a.order<b.order end;return a.ms<b.ms end)
     end
     return out,byKey
 end

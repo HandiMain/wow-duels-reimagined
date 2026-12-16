@@ -51,18 +51,24 @@ function A.Channels(record)
             end
         end
     end
-    -- Incomplete channels may link only identical readable cast references;
-    -- don't swallow later unreferenced successes after a missing stop.
+    -- A cast reference is allocated per observed spell ID and cast identity.
+    -- Link remaining ordinary cast edges only to one unambiguous channel.
+    -- This also covers a success separated from CHANNEL_START by another event.
+    -- Do not infer a boundary, join different IDs, or attach unreferenced rows.
+    local exact={}
     for _,g in ipairs(groups) do
-        if not g.finish and g.start.ref then
-            for i,r in ipairs(rows) do
-                if not map[i] and r.id==g.start.id and r.ref==g.start.ref and r.event=="success" then
-                    map[i]=g;g.indices[#g.indices+1]=i
-                end
-            end
-            table.sort(g.indices)
+        if g.start.ref then
+            local key=g.start.id..":"..g.start.ref
+            if exact[key]~=nil then exact[key]=false else exact[key]=g end
         end
     end
+    for i,r in ipairs(rows) do
+        if not map[i] and r.ref and (r.event=="success" or r.event=="start" or r.event=="stop") then
+            local g=exact[r.id..":"..r.ref]
+            if g then map[i]=g;g.indices[#g.indices+1]=i end
+        end
+    end
+    for _,g in ipairs(groups)do table.sort(g.indices)end
     return groups,map
 end
 function A.Analyze(record)
