@@ -3114,7 +3114,7 @@ local entries={
     ["Highest Rating"]="Aukščiausias reitingas",
     ["Character, progression, and dueling career"]="Veikėjas, pažanga ir dvikovų karjera",
     ["Base item shown; some recorded details are missing."]="Rodomas bazinis daiktas; trūksta kai kurių išsaugotų duomenų.",
-    ["Combat summary (meter)"]="Kovos suvestinė (matuoklis)",
+    ["Combat summary"]="Kovos suvestinė",
     ["Calculating results..."]="Skaičiuojami rezultatai...",
     ["Unclassified ability"]="Nesuskirstytas gebėjimas",
     ["This ability has not been categorized yet."]="Šis gebėjimas dar nesuskirstytas.",
@@ -3129,5 +3129,8 @@ local entries={
     ["Review the timing of the application; uptime is not recorded."]="Peržiūrėk panaudojimo laiką; poveikio trukmė nefiksuojama.",
     ["A spinning area attack."]="Sukamoji ataka aplink veikėją.",
     ["Recorded events are not necessarily separate casts."]="Užfiksuoti įvykiai nebūtinai reiškia atskirus gebėjimo panaudojimus.",
+    ["A finishing attack."]="Užbaigiamoji ataka.",
+    ["An Execute-family attack."]="„Execute“ šeimos ataka.",
+    ["A Bladestorm-related damage event."]="Su „Bladestorm“ susijęs žalos įvykis.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

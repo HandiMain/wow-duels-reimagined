@@ -662,7 +662,7 @@ end
 local function PaintMeterTotals(data)
     if not data.live or data.series or data.privateTournament or data.tournament then return end
     local totals=data.meterTotals
-    if totals then detail:SetText(Tr("Combat summary (meter)"))
+    if totals then detail:SetText(Tr("Combat summary"))
     elseif data.meterCollecting then detail:SetText(Tr("Calculating results..."))
     else detail:SetText(Tr("Locally observed result")) end
     for i,key in ipairs({"damage","taken","healing"}) do

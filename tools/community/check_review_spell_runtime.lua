@@ -32,6 +32,8 @@ local legacy=S.NewReviewSpellResolver({GetSpellInfo=function(id)return "Legacy "
     InCombatLockdown=function()return false end,GetSpellDescription=function()return "Legacy description"end})
 local a,b=legacy.Identity(72);assert(a=="Legacy 72" and b==45 and legacy.Describe(72,true)=="Legacy description")
 assert(K.RunSelfTest());assert(K.Count("retail")>=79 and K.Count("forever")>=114)
+assert(K.PrimaryRole("retail",163201)=="offense" and K.PrimaryRole("retail",280735)=="offense")
+assert(K.Get("retail",50622).tags[1]=="secondary" and not K.PrimaryRole("retail",50622))
 assert(K.Get("retail",45438).key=="ice-block" and not K.Get("forever",45438))
 assert(K.Family("forever",118)==K.Family("forever",12824))
 assert(K.Family("retail",1953)==K.Family("retail",212653))

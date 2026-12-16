@@ -54,6 +54,30 @@ assert(reviewTests.timeline())
 assert(reviewTests.analysis())
 local old={version=1,scope="LOCAL_TEST",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10}
 assert(ns.CombatRecorder.ValidateTestRecord(old).evidence==nil)
+do
+    local bare="|Hitem:154029:0:0:0:0:0:0:0:80:71:0:0:2:1234:5678|h[Oathsworn Legplates]|h"
+    local modern="|cnIQ2:"..bare.."|r"
+    local legacy="|cff1eff00"..bare.."|r"
+    local r={};for k,v in pairs(old)do r[k]=v end;r.scope="LOCAL"
+    r.loadout={version=1,gear={[7]={id=154029,link=modern,level=102},[1]={id=154029,link=legacy},[2]={id=154029,link="|cnIQ2"..bare.."|r"},[3]={id=123,link=modern},[5]={id=154029,link=modern.."|Hspell:1|h[x]|h"},[17]={empty=true}}}
+    local g=assert(ns.CombatRecorder.ValidateTestRecord(r)).loadout
+    assert(g.gear[7].link==bare and g.gear[7].level==102 and g.gear[1].link==legacy and g.gear[2].link==bare)
+    assert(not g.gear[3].link and not g.gear[5].link and g.gearPartial and g.gear[17].empty)
+    assert(r.loadout.gear[7].link==modern,"do not mutate saved input")
+    assert(ns.CombatRecorder.ValidateTestRecord({version=1,scope="LOCAL",state="Completed",client="retail",outcome="lost",elapsed=2000,rows={},failed=0,duplicates=0,restricted=0,omitted=0,unavailable=0,registered=10,loadout=g}).loadout.gear[7].link==bare)
+    local keys={"InCombatLockdown","GetInventoryItemLink","GetInventoryItemID","GetInventoryItemTexture","GetInventoryItemQuality","C_Item"}
+    local prior={};for _,k in ipairs(keys)do prior[k]=_G[k]end
+    InCombatLockdown=function()return false end
+    GetInventoryItemLink=function(_,slot)if slot==7 then return modern end end
+    GetInventoryItemID=function(_,slot)if slot==7 then return 154029 end end
+    GetInventoryItemTexture=function(_,slot)if slot==7 then return 123 end end
+    GetInventoryItemQuality=function(_,slot)if slot==7 then return 2 end end
+    C_Item={GetDetailedItemLevelInfo=function(link)assert(link==bare);return 102 end}
+    local fresh=assert(ns.CombatRecorder.ReadCurrentLoadout())
+    assert(fresh.gear[7].link==bare and fresh.gear[7].level==102 and not fresh.gearPartial and fresh.gear[17].empty)
+    for _,k in ipairs(keys)do _G[k]=prior[k]end
+    print("Historical loadout: PASS (modern/legacy links, full modifiers, mismatched and malformed rejection, current capture and revalidation)")
+end
 old.evidence={samples={{ms=0,health=100,power=0,powerType=0},{ms=1000,health=101,power=40,powerType=13}},cooldowns={{ms=0,id=589,duration=15,onGCD=false,enabled=true},{ms=1000,id=17,duration=0/0}}}
 local safe=assert(ns.CombatRecorder.ValidateTestRecord(old))
 assert(safe.evidence.samples[1].power==0 and safe.evidence.samples[2].health==nil and safe.evidence.samples[2].powerType==13)

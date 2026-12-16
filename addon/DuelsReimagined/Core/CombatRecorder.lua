@@ -28,6 +28,10 @@ local loadoutSlots={1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17}
 local function ItemLink(v)
     if type(v)~="string" or #v>1024 or v:find("[%c]") then return nil end
     if v:match("^|c%x%x%x%x%x%x%x%x|Hitem:[%d:%-]+|h%[[^|]+%]|h|r$") or v:match("^|Hitem:[%d:%-]+|h%[[^|]+%]|h$") then return v end
+    -- Retail 11.1.5 introduced named quality colors. Strip only the
+    -- outer color wrapper, retaining the complete item payload and name.
+    -- The normalized hyperlink remains compatible with existing readers.
+    return v:match("^|cnIQ[0-8]:?(|Hitem:[%d:%-]+|h%[[^|]+%]|h)|r$")
 end
 local function ValidateLoadout(v,client)
     if type(v)~="table" or v.version~=1 then return nil end
@@ -39,6 +43,8 @@ local function ValidateLoadout(v,client)
         if type(g)=="table" then
             local link=ItemLink(g.link)
             local id=Int(g.id,2147483647) and g.id>0 and g.id or nil
+            if link and id and tonumber(link:match("|Hitem:(%d+)"))~=id then link=nil end
+            if id and not link then out.gearPartial=true end
             if link or id then
                 out.gear[slot]={link=link,id=id,name=Clean(g.name,120),icon=Int(g.icon,2147483647) and g.icon or nil,
                     quality=Int(g.quality,8) and g.quality or nil,level=Int(g.level,10000) and g.level or nil}
@@ -108,6 +114,7 @@ local function CaptureLoadout(api,client)
         local link=ItemLink(Read(api.GetInventoryItemLink,"string","player",slot))
         local id=ID(Read(api.GetInventoryItemID,"number","player",slot))
         local icon=ID(Read(api.GetInventoryItemTexture,"number","player",slot))
+        if link and id and tonumber(link:match("|Hitem:(%d+)"))~=id then link=nil end
         if link or id then
             o.gear[slot]={id=id,link=link,name=link and link:match("|h%[([^|]+)%]|h"),
                 icon=icon,quality=Read(api.GetInventoryItemQuality,"number","player",slot),

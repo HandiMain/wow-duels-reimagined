@@ -50,6 +50,10 @@ Retail(167105,"colossus-smash","Warrior",{"offense"},"An attack that increases d
 Retail(12294,"mortal-strike","Warrior",{"offense"},"A direct weapon attack.","Review the timing of your attacks.")
 Retail(772,"rend","Warrior",{"offense"},"Applies a bleeding effect.","Review the timing of the application; uptime is not recorded.")
 Retail(227847,"bladestorm","Warrior",{"offense"},"A spinning area attack.","Recorded events are not necessarily separate casts.")
+Retail(163201,"execute","Warrior",{"offense"},"A finishing attack.","Review the timing of your attacks.")
+Retail(280735,"execute","Warrior",{"offense"},"An Execute-family attack.","Review the timing of your attacks.")
+-- A same-name secondary spell is not another verified manual activation.
+Add("retail","bladestorm-effect","Warrior",{"secondary"},"A Bladestorm-related damage event.","Recorded events are not necessarily separate casts.","https://www.wowhead.com/spell=50622; https://drustvar.com/pvp-spells/warrior",{{50622}})
 -- Reference candidates retained rather than merged into primary ability events.
 Add("retail","charge-related","Warrior",{"secondary"},"A Charge-related event marked as a candidate secondary effect.","Do not count this as an additional verified player input.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{126664}})
 Add("retail","odyns-fury-related","Warrior",{"secondary"},"An Odyn's Fury-related event marked as a candidate secondary effect.","Keep this observation separate from confirmed casts and do not infer a button press.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{385060},{385061},{385062}})
