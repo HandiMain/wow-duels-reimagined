@@ -48,6 +48,7 @@ local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMot
     Client={IsSupported=function()return true end},
     Motion={Stop=noop,Value=function(k,_,to,_,fn)fn(k,to);return true end},
     UpdateNotices={GetBuild=function()return "1.0.0","beta" end},
+    CompetitiveLifecycle={GetRematchMode=function(id)if id==1 then return "unranked" end end},
     DuelDetection={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return noop end},
     DuelMeterResearch={IsCollecting=function(id)return collecting==id end,EnableAutomatic=function(fn)deliver=fn;return true end},
     CountdownAudio={Stop=noop,PlayResult=function()plays=plays+1 end}}
@@ -62,6 +63,8 @@ local function FinishDuel(id)
 end
 FinishDuel(1)
 assert(DuelsReimaginedResult:IsShown() and plays==1)
+local function Seen(value)for _,f in ipairs(frames)do if f.text==value then return true end end end
+assert(Seen("Unranked duel"))
 assert(R.GetMeterPresentationStatus()=="Banner shown: Collecting... / Collecting... / Collecting...")
 Advance(105);collecting=nil
 assert(deliver("complete",1,{damage=163560,taken=33455})==true)

@@ -66,13 +66,8 @@ local function NewLoadout(parent,changed)
     local function GearTooltip(b)
         if not TooltipOwner(b) then return end
         local g=b.item
-        if g and g.link then
-            local ok=pcall(GameTooltip.SetHyperlink,GameTooltip,g.link)
-            if ok then
-                GameTooltip:AddLine(L("Recorded at duel start"),.8,.72,.47)
-                GameTooltip:Show();return
-            end
-        end
+        if ns.Tooltips and ns.Tooltips.ShowReviewItem and ns.Tooltips.ShowReviewItem(b,g,false) then return end
+        if not TooltipOwner(b) then return end
         GameTooltip:SetText(L(b.slotName or "Equipment"))
         if g and g.empty then GameTooltip:AddLine(L("Empty at duel start"),.8,.8,.8)
         elseif g then

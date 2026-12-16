@@ -414,3 +414,39 @@ function Tooltips.BindReviewSpell(region,source)
     region:HookScript("OnHide",Clear)
     region:HookScript("OnMouseDown",Clear)
 end
+
+-- Shared native equipment tooltip for historical loadouts and comparisons.
+-- Prefer the saved hyperlink. Base item data is not the historical variant.
+function Tooltips.ShowReviewItem(owner,item,current)
+    local t=GameTooltip
+    if not t or not owner or type(item)~="table" or item.empty or not ns.RuntimeSafety then return false end
+    local safe,combat=ns.RuntimeSafety.ReadFive(InCombatLockdown)
+    if not safe or combat~=false then return false end
+    local link=ns.RuntimeSafety.Plain(item.link,nil,"string")
+    local id=ns.RuntimeSafety.Plain(item.id,nil,"number")
+    local validID=id and id>=1 and id<=2147483647 and id%1==0
+    local function Try(fn,value)
+        if type(fn)~="function" then return false end
+        local ok=pcall(function()
+            t:SetOwner(owner,"ANCHOR_RIGHT")
+            fn(t,value)
+        end)
+        if not ok or not ReviewOwns(owner) then return false end
+        if type(t.NumLines)=="function" then
+            local good,n=pcall(t.NumLines,t)
+            local count=good and ns.RuntimeSafety.Plain(n,nil,"number")
+            if not count or count<=0 then return false end
+        end
+        return true
+    end
+    local exact=link and #link<=1024 and not link:find("[%c]") and
+        (link:match("^|c%x%x%x%x%x%x%x%x|Hitem:[%d:%-]+|h%[[^|]+%]|h|r$") or link:match("^|Hitem:[%d:%-]+|h%[[^|]+%]|h$"))
+    local full=exact and Try(t.SetHyperlink,link)
+    if not full and not (validID and (Try(t.SetItemByID,id) or Try(t.SetHyperlink,"item:"..id))) then
+        if ReviewOwns(owner) then pcall(t.Hide,t) end
+        return false
+    end
+    t:AddLine(L(full and (current and "Current snapshot" or "Recorded at duel start") or "Base item shown; some recorded details are missing."),.85,.75,.53,true)
+    t:Show()
+    return ReviewOwns(owner)
+end

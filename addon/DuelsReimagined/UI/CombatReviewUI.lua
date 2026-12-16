@@ -24,7 +24,7 @@ local function Time(ms)return string.format("%.2fs",ms/1000)end
 function R.KnowledgeLines(client,id)
     local K=ns.AbilityKnowledge
     local entry=K and K.Get(client,id)
-    if not entry then return {L("Ability knowledge: Unknown"), L("Not researched for this client. Recorded events remain available.")},nil end
+    if not entry then return {L("Unclassified ability"), L("This ability has not been categorized yet.")},nil end
     local scope=entry.client=="retail" and "Retail" or "Forever"
     local title=K.CategoryText(entry,L).." | "..scope..(entry.rank and F(" | Rank %s",tostring(entry.rank)) or "")
     return {"|cffffda8b"..L("Ability knowledge").."|r",title,L(entry.purpose)},entry
@@ -232,7 +232,7 @@ function R.New(parent)
     local dragX,dragPan,dragMoved,dragRevision
     local summary=Panel(f);local crest=ns.Chrome.Icon(summary,"Hall")
     local outcome=Text(summary,"",23,C.pale);local client=Text(summary,"",12,C.muted)
-    local metric={};for i,name in ipairs({"Elapsed (countdown)","Recorded events","Restricted","Capacity omitted"}) do
+    local metric={};for i,name in ipairs({"Elapsed (countdown)","Recorded events","Unavailable","Record limit"}) do
         metric[i]={name=Text(summary,name,11,C.muted),value=Text(summary,"",18,C.pale)}
     end
     local tools=CreateFrame("Frame",nil,f);local tabs={}
@@ -623,7 +623,7 @@ function R.New(parent)
         listTitle:SetText(browse.library and F("Ability library (%d)",#browse.groups) or F("Observed spell events (%d)",#items))
         if not browse.coverageData and ns.AbilityKnowledge and ns.AbilityKnowledge.Coverage then browse.coverageData=ns.AbilityKnowledge.Coverage(record) end
         local c=browse.coverageData
-        browse.coverage:SetText(c and F("%d known • %d unknown spell IDs",c.known,c.unknown) or "")
+        browse.coverage:SetText(c and F("%d categorized • %d unclassified",c.known,c.unknown) or "")
         Offset(0);if width>0 then PaintList();PaintDetail();PaintTimeline() end
     end
     local function LayoutTimelineHeader(compact)

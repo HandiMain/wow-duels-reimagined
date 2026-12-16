@@ -96,6 +96,16 @@ owner.hooks.OnEnter(owner);assert(GameTooltip.owner==owner)
 driver.scripts.OnEvent(driver,"PLAYER_REGEN_DISABLED");assert(not GameTooltip.owner and not next(driver.events))
 combat=true;owner.hooks.OnEnter(owner);assert(not GameTooltip.owner);combat=false
 print("Review spell native tooltip owner: PASS")
+do
+    function GameTooltip:SetHyperlink(link)self.link=link;self.lines=1 end
+    function GameTooltip:SetItemByID(id)self.itemID=id;self.lines=1 end
+    local exact="|Hitem:154029:0:0|h[Recorded Helm]|h"
+    assert(Tooltips.ShowReviewItem(owner,{id=154029,link=exact},false) and GameTooltip.link==exact)
+    assert(Tooltips.ShowReviewItem(owner,{id=154029},false) and GameTooltip.itemID==154029)
+    assert(not Tooltips.ShowReviewItem(owner,{empty=true},false))
+    combat=true;assert(not Tooltips.ShowReviewItem(owner,{id=154029},false));combat=false
+    print("Historical item tooltip: PASS")
+end
 
 -- Reusing prepared groups must preserve raw and grouped behavior, including
 -- channel links, exact event keys and query/category intersections.

@@ -259,7 +259,7 @@ function A.Story(record,analysis,translate,format)
             context=A.ContextAt(analysis,row.ms)}
     end
     local first=analysis.activations[1]
-    if first then Add(first.row,"Opening activation","opening",first.row.name) end
+    if first then Add(first.row,"Opening ability","opening",first.row.name) end
     local longest
     for _,chain in ipairs(analysis.sequences) do
         if not longest or #chain>#longest then longest=chain end

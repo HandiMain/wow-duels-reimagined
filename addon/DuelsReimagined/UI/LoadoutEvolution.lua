@@ -28,9 +28,8 @@ local function Tip(b)
     local g=b.item
     if not GameTooltip or not g then return end
     GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-    if g.link and pcall(GameTooltip.SetHyperlink,GameTooltip,g.link) then
-        GameTooltip:AddLine(L(b.current and "Current snapshot" or "Recorded at duel start"),.8,.72,.47)
-    else GameTooltip:SetText(Item(g))end
+    if ns.Tooltips and ns.Tooltips.ShowReviewItem and ns.Tooltips.ShowReviewItem(b,g,b.current) then return end
+    GameTooltip:SetOwner(b,"ANCHOR_RIGHT");GameTooltip:SetText(Item(g))
     GameTooltip:Show()
 end
 -- Only model-authored gear detail segments are eligible for lookup.

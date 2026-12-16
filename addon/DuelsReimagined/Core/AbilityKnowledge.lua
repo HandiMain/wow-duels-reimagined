@@ -44,6 +44,12 @@ Retail(100,"charge","Warrior",{"utility"},"A gap-closing movement ability associ
 Retail(335097,"crushing-blow","Warrior",{"offense"},"An offensive attack associated with Fury Warrior talents.","Review offensive sequences without treating separate effects as confirmed inputs.")
 Retail(376079,"champions-spear","Warrior",{"offense","control"},"An area attack associated with restricting enemy movement.","Review the setup timing; enemy movement and tether application are not recorded.")
 Retail(385059,"odyns-fury","Warrior",{"offense"},"An area damage ability.","Review its timing among other offensive observations. Damage and hits are not measured.")
+-- Retail spell records cross-checked after the Arms live review; no variant
+-- inference or raw event changes.
+Retail(167105,"colossus-smash","Warrior",{"offense"},"An attack that increases damage pressure.","Review its timing with your other attacks.")
+Retail(12294,"mortal-strike","Warrior",{"offense"},"A direct weapon attack.","Review the timing of your attacks.")
+Retail(772,"rend","Warrior",{"offense"},"Applies a bleeding effect.","Review the timing of the application; uptime is not recorded.")
+Retail(227847,"bladestorm","Warrior",{"offense"},"A spinning area attack.","Recorded events are not necessarily separate casts.")
 -- Reference candidates retained rather than merged into primary ability events.
 Add("retail","charge-related","Warrior",{"secondary"},"A Charge-related event marked as a candidate secondary effect.","Do not count this as an additional verified player input.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{126664}})
 Add("retail","odyns-fury-related","Warrior",{"secondary"},"An Odyn's Fury-related event marked as a candidate secondary effect.","Keep this observation separate from confirmed casts and do not infer a button press.","TrufiGCD Modules/Settings/InnerBlocklist.lua; local Warrior probe",{{385060},{385061},{385062}})

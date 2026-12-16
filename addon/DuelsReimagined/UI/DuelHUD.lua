@@ -1058,7 +1058,9 @@ local function Paint()
         note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or "Waiting for Blizzard countdown"))
     elseif shownResult then
         state:SetText(H.PresentationText(shownResult.text));timer:SetText(shownResult.duration)
-        note:SetText(H.PresentationText(shownResult.rating))
+        local lifecycle=ns.CompetitiveLifecycle
+        local mode=lifecycle and lifecycle.GetRematchMode and lifecycle.GetRematchMode(shownResult.cycle)
+        note:SetText(H.PresentationText(mode=="unranked" and "Unranked duel" or shownResult.rating))
     elseif seriesBusy then
         state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else
@@ -1148,7 +1150,7 @@ local function Receive(s)
                 and s.last.finishObserved==true and s.last.resultObserved==true and s.last.conflict==false
             shownResult={text=confirmed and (labels[s.last.outcome] or "Result unknown") or "Result unknown",
                 duration=TimeText(type(s.last.endedAt)=="number" and countdownUntil and s.last.endedAt-countdownUntil or nil),
-                rating="Rating not confirmed",untilTime=Now()+6,outcome=confirmed and s.last.outcome or nil}
+                rating="Rating not confirmed",cycle=s.last.id,untilTime=Now()+6,outcome=confirmed and s.last.outcome or nil}
         end
         activeID,acceptedAt,countdownUntil=nil,nil,nil
     end

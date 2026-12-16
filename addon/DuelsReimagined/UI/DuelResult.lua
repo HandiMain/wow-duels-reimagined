@@ -633,6 +633,13 @@ local function PaintStats(p)
     end
     statsSettled=fraction>=1
 end
+local function RefreshRankLabel(data)
+    if not data or not data.live or data.series or data.privateTournament or data.tournament then return end
+    local L=ns.CompetitiveLifecycle
+    if not data.unranked and L and L.GetRematchMode and L.GetRematchMode(data.auditCycle)=="unranked" then
+        data.unranked=true;rank.label:SetText(Tr("Unranked duel"))
+    end
+end
 local function Progress(v)
     local p=math.max(0,math.min(1,v))
     visibleProgress=p
@@ -644,6 +651,7 @@ local function Progress(v)
     strip:SetAlpha(math.max(0,math.min(1,(p-.34)*1.6)))
     PaintVignette()
     PaintStats(p)
+    RefreshRankLabel(current)
     if current and current.series then
         local scoreAlpha=math.max(0,math.min(1,(p-.20)*2.1))
         seriesScore:SetAlpha(scoreAlpha)
@@ -654,8 +662,8 @@ end
 local function PaintMeterTotals(data)
     if not data.live or data.series or data.privateTournament or data.tournament then return end
     local totals=data.meterTotals
-    if totals then detail:SetText(Tr("Meter session totals (local)"))
-    elseif data.meterCollecting then detail:SetText(Tr("Collecting combat totals..."))
+    if totals then detail:SetText(Tr("Combat summary (meter)"))
+    elseif data.meterCollecting then detail:SetText(Tr("Calculating results..."))
     else detail:SetText(Tr("Locally observed result")) end
     for i,key in ipairs({"damage","taken","healing"}) do
         local n=totals and totals[key]
@@ -967,6 +975,7 @@ function R.Refresh()
     if S.Get("reduceMotion") or S.Get("duelFinaleCamera")~=true then StopCamera(true) end
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear(true) end;return end
     if pending and pending.cameraGraceUntil and not WantsCamera(pending) then ResolvePending() end
+    RefreshRankLabel(current)
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()
