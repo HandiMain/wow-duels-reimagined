@@ -225,6 +225,43 @@ Warlock|o:267171,111898,48181,442726,205180,265187,1122,686,348,172,980,30108,11
         end
     end
 end
+-- Explicit racial activation candidates. Keep client variants distinct;
+-- do not import cooldowns, aura providers, or character eligibility.
+do
+    local source="Client-scoped racial ability catalogue; see ability catalogue documentation"
+    local function R(client,key,tags,ids)
+        for _,id in ipairs(ids)do
+            if not entries[client][id] then
+                Add(client,key,"Shared",tags,names[tags[1]],"Recorded events are not necessarily separate casts.",source,{{id}})
+            end
+        end
+    end
+    for _,client in ipairs({"retail","forever"})do
+        R(client,"will-of-the-forsaken",{"utility","escape"},{7744})
+        R(client,"war-stomp",{"control"},{20549})
+        R(client,"blood-fury",{"offense"},{20572})
+        R(client,"stoneform",{"defense","dispel"},{20594})
+        R(client,"escape-artist",{"utility","escape"},{20589})
+    end
+    R("retail","blood-fury",{"offense"},{33697,33702})
+    R("retail","berserking",{"offense"},{26297})
+    R("forever","berserking",{"offense"},{20554})
+    R("retail","shadowmeld",{"utility"},{58984})
+    R("forever","shadowmeld",{"utility"},{20580})
+    R("retail","will-to-survive",{"utility","escape"},{59752})
+    R("forever","will-to-survive",{"utility"},{1259718})
+    R("forever","read-ley-line",{"utility"},{1259705})
+    R("forever","skysight",{"utility"},{1259686})
+    R("retail","arcane-torrent",{"utility","dispel"},{202719,50613,25046,69179,80483,155145,129597,232633,28730})
+    R("retail","gift-of-the-naaru",{"healing"},{28880,59543,59545,121093,59544,59547,59548,59542})
+    R("retail","fireblood",{"defense","dispel"},{265221})
+    R("retail","bull-rush",{"control","mobility"},{255654})
+    R("retail","darkflight",{"utility","mobility"},{68992})
+    R("retail","rocket-jump",{"utility","mobility"},{69070})
+    R("retail","quaking-palm",{"control"},{107079})
+    R("retail","lights-judgement",{"offense"},{255647})
+    R("retail","wing-buffet",{"control"},{357214})
+end
 local specificCounterplay={
     ["ice-block"]="Review whether you held major offensive cooldowns around this protective activation; its actual end is not observed.",
     ["divine-shield"]="Review whether you held major offensive cooldowns until the protection was no longer relevant; its actual end is not observed.",

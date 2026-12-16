@@ -241,3 +241,32 @@ do
     assert(#ag==2 and not am[1],"ambiguous channel reference must not absorb a cast")
     print("Review channel reference projection: PASS (exact links, chronological list, raw preservation, ambiguous boundaries)")
 end
+
+-- Exact racial families and client exclusions: never infer a player's race,
+-- spec, or cooldown from the presence of a catalogue entry.
+do
+    for _,client in ipairs({"retail","forever"})do
+        assert(K.PrimaryRole(client,7744)=="utility" and K.Matches(client,{id=7744},"escape"))
+        assert(K.PrimaryRole(client,20549)=="control")
+        assert(K.PrimaryRole(client,20572)=="offense")
+        assert(K.PrimaryRole(client,20594)=="defense" and K.Matches(client,{id=20594},"dispel"))
+    end
+    assert(K.PrimaryRole("retail",26297)=="offense" and not K.Get("forever",26297))
+    assert(K.PrimaryRole("forever",20554)=="offense" and not K.Get("retail",20554))
+    assert(K.Get("forever",1259718) and not K.Get("retail",1259718))
+    assert(K.Get("retail",59752) and not K.Get("forever",59752))
+    assert(K.Get("retail",58984) and not K.Get("forever",58984))
+    assert(K.Get("forever",20580) and not K.Get("retail",20580))
+    assert(K.Family("retail",20572)==K.Family("retail",33702))
+    assert(K.Family("retail",28880)==K.Family("retail",59544))
+    assert(K.PrimaryRole("retail",28880)=="healing")
+    assert(K.Matches("retail",{id=28730},"dispel") and not K.Get("forever",28730))
+    assert(not K.Get("retail",65116),"mapped aura must not become an active racial")
+    local record={client="forever",elapsed=1000,rows={
+        {ms=100,id=126664,name="Unknown",event="success",category="unclassified"},
+        {ms=200,id=20554,name="Berserking",event="success",ref=2}
+    }}
+    assert(A.Analyze(record).success==2 and #U.Project(record,false,"all","")==2)
+    assert(#U.Project(record,true,"all","")==2)
+    print("Review racial coverage: PASS (client variants, families, active IDs, unknown visibility)")
+end
