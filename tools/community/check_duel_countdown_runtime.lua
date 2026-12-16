@@ -1002,10 +1002,10 @@ prefs.reduceMotion=true
 snap={scope="LOCAL",state="idle"}
 local n=#played
 assert(R.Preview("won") and #played==n+1)
-assert(played[#played][1]:find("Victory\\victory1.ogg",1,true) and played[#played][2]=="Music")
+assert(played[#played][1]:find("Victory\\victory1.mp3",1,true) and played[#played][2]=="Music")
 V.Refresh();assert(A.GetDiagnosticResources().handles==1)
 assert(R.Preview("lost") and #played==n+2)
-assert(played[#played][1]:find("Defeat\\defeat2.ogg",1,true) and played[#played][2]=="Dialog")
+assert(played[#played][1]:find("Defeat\\defeat2.mp3",1,true) and played[#played][2]=="Dialog")
 prefs.duelVictorySounds=false
 assert(R.Preview("won") and #played==n+2 and A.GetDiagnosticResources().handles==0)
 prefs.duelVictorySounds=true
@@ -1038,8 +1038,8 @@ prefs.duelVictorySoundPack="victory:victory1";prefs.duelDefeatSoundPack="defeat:
 local base="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\"
 assert(A.Play(3) and played[#played][1]==base.."Countdown\\Overwatch\\Ana\\3.ogg")
 assert(A.PlayFight() and played[#played][1]==base.."Fight\\mortal_kombat.ogg")
-assert(A.PlayResult("victory") and played[#played][1]==base.."Victory\\victory1.ogg")
-assert(A.PlayResult("defeat") and played[#played][1]==base.."Defeat\\defeat2.ogg")
+assert(A.PlayResult("victory") and played[#played][1]==base.."Victory\\victory1.mp3")
+assert(A.PlayResult("defeat") and played[#played][1]==base.."Defeat\\defeat2.mp3")
 ns.SoundPacks=nil
 assert(A.Play(2) and played[#played][1]:find("CountdownTick.mp3",1,true))
 assert(prefs.duelCountdownSoundPack=="pack:Overwatch/Ana")

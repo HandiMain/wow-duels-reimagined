@@ -113,6 +113,22 @@ C_Timer.NewTimer=function()error("unavailable")end
 assert(A.Play("preview",PlaySoundFile,"no timer","SFX",2))
 assert(A.GetDiagnosticResources().timers==0);A.Stop("preview")
 assert(A.GetDiagnosticResources().timers==0)
+-- The longest original result sample exceeds the old ten-second clamp.
+-- No second limit timer is added to actual world result sound.
+C_Timer.NewTimer=function(seconds,fn)
+    local t={seconds=seconds,fn=fn};function t:Cancel()self.cancelled=true end
+    timers[#timers+1]=t;return t
+end
+assert(A.Play("preview",PlaySoundFile,"long-result","SFX",10.464))
+t=timers[#timers];id=#calls
+assert(math.abs(t.seconds-10.464)<.001 and playing[id] and A.GetDiagnosticResources().timers==1)
+A.Stop("preview");assert(t.cancelled and A.GetDiagnosticResources().timers==0)
+assert(A.Play("victory",PlaySoundFile,"long-result","SFX",10.464))
+id=#calls;assert(A.GetDiagnosticResources().timers==0)
+A.Stop("victory",550);assert(stopped[#stopped].id==id and stopped[#stopped].fade==550)
+assert(A.Play("notification",PlaySoundFile,"long-notification","SFX",11,true))
+assert(timers[#timers].seconds==10,"other audio owners keep their former bound")
+A.Stop("notification")
 print("C18 sound deadlines: PASS (expiry, cancellation, replacement, rejection, preemption, custom-only, unavailable handle/scheduler)")
 
 -- Result exit uses the real visual duration, not a second audio deadline.

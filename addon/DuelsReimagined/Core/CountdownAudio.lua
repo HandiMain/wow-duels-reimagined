@@ -91,11 +91,11 @@ local function RefreshCatalog()
                     if i>128 then break end
                     if type(p)=="table" and type(p.key)=="string" and #p.key<=80 and p.key:match("^[%w_%-]+$") and
                         type(p.label)=="string" and #p.label<=80 and type(p.duration)=="number" and
-                        p.duration>=.05 and p.duration<=5.3 then
+                        p.duration>=.05 and p.duration<=12 then
                         local key=kind..":"..p.key
                         if not resultPacks[kind][key] then
                             local folder=kind=="victory" and "Victory" or "Defeat"
-                            local entry={key=key,label=p.label,path=PACK_ROOT..folder.."\\"..p.key..".ogg"}
+                            local entry={key=key,label=p.label,duration=p.duration,path=PACK_ROOT..folder.."\\"..p.key..".mp3"}
                             resultPacks[kind][key]=entry;resultOrder[kind][#resultOrder[kind]+1]=entry
                         end
                     end
@@ -399,8 +399,12 @@ function A.PlayResult(which,preview,world)
     local owner=preview and (world and "resultPreview" or "preview") or which
     if preview and not Audio.CanPlay(owner) then return false end
     A.Stop(preview and owner or "preview")
+    -- A standalone sample gets the complete bundled recording plus a
+    -- small cleanup margin. World result sound remains owned by the
+    -- presentation's existing fade/exit, not by a fixed audio cutoff.
+    local seconds=choice and choice.duration+.25 or 5.85
     local played=PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
-        Settings.Get(prefix.."AudioChannel") or "SFX",owner,5.85)
+        Settings.Get(prefix.."AudioChannel") or "SFX",owner,seconds)
     if played then A.RememberSound(setting,key,preview) end
     return played
 end

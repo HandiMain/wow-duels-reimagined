@@ -98,6 +98,29 @@ local function result()
     local path=played[#played][1];A.Stop("victory");now=now+6;return path
 end
 check(result()~=result(),"victory shuffle")
+-- Use the shipped original catalogue, not fabricated short fixture media,
+-- to verify that Studio resolves the longest result and allows its full length.
+local priorManifest=ns.SoundPacks
+local sampleTimers={}
+C_Timer={NewTimer=function(seconds,fn)
+    local timer={seconds=seconds,fn=fn};function timer:Cancel()self.cancelled=true end
+    sampleTimers[#sampleTimers+1]=timer;return timer
+end}
+assert(loadfile(root.."Core/SoundPacks.lua"))("DuelsReimagined",ns)
+S.SetSoundRandom("duelVictorySoundPack",false)
+S.Set("duelVictorySoundPack","victory:victory8")
+check(A.PreviewCue("victory"),"long original result preview")
+local sample=sampleTimers[#sampleTimers]
+check(played[#played][1]:find("Victory\\victory8.mp3",1,true)~=nil,"original MP3 path")
+check(sample and math.abs(sample.seconds-10.464)<.001,"full source duration plus cleanup margin")
+A.Stop("preview");check(sample.cancelled,"explicit sample cancellation")
+S.Set("duelDefeatSoundPack","defeat:defeat1")
+check(A.PreviewCue("defeat"),"long original defeat preview")
+sample=sampleTimers[#sampleTimers]
+check(played[#played][1]:find("Defeat\\defeat1.mp3",1,true)~=nil and math.abs(sample.seconds-9.523)<.001,"full defeat preview")
+A.Stop("preview")
+ns.SoundPacks=priorManifest
+C_Timer=nil
 local nk=S.GetNotificationSoundKey("achievement")
 check(S.Get(nk)=="notification:default","notification default")
 local choices=A.GetNotificationChoices("achievement",S.Get(nk))

@@ -159,7 +159,11 @@ function A.Play(owner,fn,path,channel,seconds,bounded)
     if key then failures[key]=nil end
     if not Readable(handle) or not Number(handle) then handle=nil end
     local now=Clock()
-    local duration=Number(seconds) and math.max(.05,math.min(10,seconds)) or policy.seconds
+    -- Result originals include clips slightly longer than ten seconds.
+    -- Only the preview/result owners may use that longer bound. The
+    -- world result still fades through its existing visual lifecycle.
+    local limit=(owner=="preview" or owner=="victory" or owner=="defeat" or owner=="resultPreview") and 12 or 10
+    local duration=Number(seconds) and math.max(.05,math.min(limit,seconds)) or policy.seconds
     local old=slots[policy.lane]
     local entry={owner=owner,handle=handle,expires=now and now+duration or nil}
     slots[policy.lane]=entry

@@ -65,7 +65,9 @@ class PrivatePackageTests(unittest.TestCase):
                 self.assertFalse(any("DuelsReimagined_SoundPacks/" in n for n in names))
                 self.assertIn("DuelsReimagined/Core/SoundPacks.lua", names)
                 self.assertEqual(len([n for n in names if n.startswith(
-                    "DuelsReimagined/Media/Sounds/Packs/") and n.endswith(".ogg")]), 412)
+                    "DuelsReimagined/Media/Sounds/Packs/") and n.endswith(".ogg")]), 395)
+                self.assertEqual(len([n for n in names if n.startswith(
+                    "DuelsReimagined/Media/Sounds/Packs/") and n.endswith(".mp3")]), 17)
             with self.assertRaises(FileExistsError):
                 package.build(sha, a)
             self.assertEqual(a.read_bytes(), b.read_bytes())
@@ -99,7 +101,8 @@ class PrivatePackageTests(unittest.TestCase):
         expected.update(f"Countdown/{key}/{digit}.ogg" for key in keys(groups) for digit in (1, 2, 3))
         for folder, entries in (("Fight", keys(fight)), ("Defeat", keys(defeat)),
                                 ("Victory", keys(victory)), ("Interface", cues)):
-            expected.update(f"{folder}/{key}.ogg" for key in entries)
+            extension = "mp3" if folder in ("Victory", "Defeat") else "ogg"
+            expected.update(f"{folder}/{key}.{extension}" for key in entries)
         # Notification entries are a separate family, not victory clips.
         for category in ("update", "promotion", "achievement", "record", "tournament", "warning"):
             self.assertRegex(notifications, r"\b" + category + r"=\{\}",
@@ -143,10 +146,47 @@ class PrivatePackageTests(unittest.TestCase):
             if path.endswith(".ogg"):
                 original[path] = oid.decode()
         self.assertEqual(len(original), 412)
+        # The seventeen original result recordings were restored from
+        # the user's source archive rather than retaining shortened OGGs.
+        replaced = {path for path in original if path.startswith(("Victory/", "Defeat/"))}
+        self.assertEqual(len(replaced), 17)
         for path, oid in original.items():
+            if path in replaced:
+                self.assertFalse((root / path).exists(), path)
+                continue
             data = (root / path).read_bytes()
             self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(),
                              oid, path)
+
+    def test_result_recordings_remain_original(self):
+        # Original uploads from vicdef.rar. Do not truncate or re-encode
+        # these assets to fit a presentation timer; fade in the audio owner.
+        original_blobs = {
+            "Defeat/defeat1.mp3": "47fc1d72177b985577d18db032b052508e001ac4",
+            "Defeat/defeat2.mp3": "c804e35682c2476f108e899385bc8650fc09f30d",
+            "Defeat/defeat3.mp3": "cd086f74bdd1e1ea18bf4a9d91b399376b66a25b",
+            "Defeat/defeat4.mp3": "8ff8f28c64f45422074f80894aebf82096bf5f99",
+            "Defeat/defeat5.mp3": "462783e6fbeb588362290a0904ec3730e9d5c12b",
+            "Defeat/defeat6.mp3": "d052d2f1e529d6dd8370c429864bef24191261cc",
+            "Defeat/defeat7.mp3": "1faefd1a95405f6ecd296238671b3a31c8da4284",
+            "Victory/victory1.mp3": "d05eed1adc0852030c24ef74d66a4b6d69336861",
+            "Victory/victory2.mp3": "957f90e12aeccfb4d5d9ec4f4b8cd8fa25f2137d",
+            "Victory/victory3.mp3": "fadfd20171d4f8630f64bf14c1f8531f11e11065",
+            "Victory/victory4.mp3": "2ba06e5c903c80cf6b38ca441029b57cd72cbafa",
+            "Victory/victory5.mp3": "db0dcc57d12cc53ff7525ed0f8a9fb76a4bd3a19",
+            "Victory/victory6.mp3": "e267d76d8f1c76758f719e32d38ce60c153fcc88",
+            "Victory/victory7.mp3": "5e78c8b7bf95d2c7418f733eafd9109d21fc9cb2",
+            "Victory/victory8.mp3": "b5a300c647b3effee48f68cd076023618edab642",
+            "Victory/victory9.mp3": "ecca050d71f4d51960b71e2faf73631cc621ba15",
+            "Victory/victory10.mp3": "ff101229cae3a44679db1e59927af3d7fd85f7f6",
+        }
+        root = package.ROOT / "addon/DuelsReimagined/Media/Sounds/Packs"
+        for name, oid in original_blobs.items():
+            data = (root / name).read_bytes()
+            self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(), oid, name)
+        self.assertEqual({p.relative_to(root).as_posix() for folder in ("Victory", "Defeat")
+                          for p in (root / folder).glob("*.mp3")}, set(original_blobs))
+        self.assertFalse(any(p for folder in ("Victory", "Defeat") for p in (root / folder).glob("*.ogg")))
 
 
 if __name__ == "__main__":
