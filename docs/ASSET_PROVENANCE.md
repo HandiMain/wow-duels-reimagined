@@ -255,7 +255,7 @@ Source inspection at fd4b377af7c7b47ef096cb3f5d9ebe4064207b04. This is a release
 
 | Main-addon audio | Git blob | Public redistribution status |
 |---|---|---|
-| Media/Sounds/CountdownTick.mp3 | 20255e7347b6761b443efceccd4918fb30fc77da | Source and permission evidence still needed |
+| Media/Sounds/CountdownTick.mp3 | 20255e7347b6761b443efceccd4918fb30fc77da | Retired from current package December 16; historical blob remains in Git history |
 | Media/Sounds/Notifications/Achievement.mp3 | ef355c8d9ba8721fad79df44a03f581bfdb0be81 | User-supplied; public rights not established |
 | Media/Sounds/Notifications/General.mp3 | 6cd6a693a28d882b1f99ebfcb085096cc3b27d1a | User-supplied; private implementation approved, public rights not established |
 | Media/Sounds/Notifications/RankPromotion.mp3 | 80476e35942961d0dd732b78d81fc4637239c927 | Source and permission evidence still needed |

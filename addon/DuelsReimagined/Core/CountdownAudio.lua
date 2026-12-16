@@ -3,8 +3,6 @@ local _,ns=...
 -- belong to AudioPlayback, and duel timing stays with the countdown controller.
 local A={};ns.CountdownAudio=A
 local Settings,Audio=ns.Settings,ns.AudioPlayback
-local TICK="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\CountdownTick.mp3"
-local DEFAULT="builtin:tick"
 local PACK_ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Packs\\"
 local groups,available,fightPacks,fightOrder={},{},{},{}
 local resultPacks,resultOrder={victory={},defeat={}},{victory={},defeat={}}
@@ -238,11 +236,11 @@ function A.ResolveRecordNotificationSound(key) return SharedPath(key) end
 function A.GetSharedSoundCount() return #SharedChoices() end
 function A.IsAvailable(key)
     RefreshCatalog()
-    return key==DEFAULT or available[key]~=nil or SharedPath(key)~=nil
+    return available[key]~=nil or SharedPath(key)~=nil
 end
 function A.GetChoices(selected)
     RefreshCatalog()
-    local out={{key=DEFAULT,label="Duels - Metallic Tick"}}
+    local out={}
     for _,g in ipairs(groups) do
         out[#out+1]={key=g.key,label=g.label.." ("..#g.packs..")",heading=true}
         for _,p in ipairs(g.packs) do
@@ -250,18 +248,18 @@ function A.GetChoices(selected)
         end
     end
     AppendShared(out)
-    if selected and not A.IsAvailable(selected) then
+    if selected and selected~="builtin:tick" and not A.IsAvailable(selected) then
         out[#out+1]={key=selected,label=(SharedName(selected) or selected:gsub("^pack:","")).." (unavailable)"}
     end
     return out
 end
 function A.IsFightAvailable(key)
     RefreshCatalog()
-    return key==DEFAULT or fightPacks[key]~=nil or SharedPath(key)~=nil
+    return fightPacks[key]~=nil or SharedPath(key)~=nil
 end
 function A.GetFightChoices(selected)
     RefreshCatalog()
-    local out={{key=DEFAULT,label="Duels - Metallic Tick"}}
+    local out={}
     local cats,order={},{}
     for _,p in ipairs(fightOrder) do
         if not cats[p.category] then cats[p.category]={};order[#order+1]=p.category end
@@ -275,7 +273,7 @@ function A.GetFightChoices(selected)
         end
     end
     AppendShared(out)
-    if selected and not A.IsFightAvailable(selected) then
+    if selected and selected~="builtin:tick" and not A.IsFightAvailable(selected) then
         local name=SharedName(selected)
         out[#out+1]={key=selected,label=name and (name.." (unavailable)") or (selected=="fight:mortal_kombat" and "Mortal Kombat" or selected:gsub("^fight:","")).." (pack unavailable)"}
     end
@@ -283,11 +281,11 @@ function A.GetFightChoices(selected)
 end
 function A.IsResultAvailable(kind,key)
     RefreshCatalog()
-    return resultPacks[kind]~=nil and (key==DEFAULT or resultPacks[kind][key]~=nil or SharedPath(key)~=nil)
+    return resultPacks[kind]~=nil and (resultPacks[kind][key]~=nil or SharedPath(key)~=nil)
 end
 function A.GetResultChoices(kind,selected)
     RefreshCatalog()
-    local out={{key=DEFAULT,label="Duels - Metallic Tick"}}
+    local out={}
     local choices=resultOrder[kind] or {}
     if #choices>0 then
         local group="result:"..kind
@@ -295,7 +293,7 @@ function A.GetResultChoices(kind,selected)
         for _,p in ipairs(choices) do out[#out+1]={key=p.key,label=p.label,group=group,displayLabel=p.label} end
     end
     AppendShared(out)
-    if selected and not A.IsResultAvailable(kind,selected) then
+    if selected and selected~="builtin:tick" and not A.IsResultAvailable(kind,selected) then
         local name=SharedName(selected) or selected:gsub("^"..kind..":",""):gsub("^(%a+)(%d+)$","%1 %2")
         out[#out+1]={key=selected,label=name.." (unavailable)"}
     end
@@ -318,7 +316,19 @@ function A.Stop(which,fade)
     end
 end
 local function PlayPath(path,channel,owner,seconds)
+    if not path then return false end
     return Audio.Play(owner,PlaySoundFile,path,channel,seconds)
+end
+-- Resolve the saved selection first; unavailable providers retain their saved
+-- key, but play the category default when the bundled catalogue has it.
+local function ResolveCue(map,setting,key)
+    local shared=SharedPath(key)
+    local choice=map[key]
+    if not shared and not choice then
+        key=Settings.GetDefault(setting)
+        choice=map[key]
+    end
+    return key,choice,shared
 end
 local function BeginStage(preview,owner)
     if preview and not Audio.CanPlay(owner) then return false end
@@ -364,9 +374,8 @@ function A.Play(stage,preview,context,world)
         countdownSelections[owner]=selection
     end
     selection.stage=stage
-    local key=selection.key
-    local choice=available[key]
-    local path=SharedPath(key) or (choice and choice.folder..stage..".ogg") or TICK
+    local key,choice,shared=ResolveCue(available,setting,selection.key)
+    local path=shared or (choice and choice.folder..stage..".ogg")
     local played=PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",owner,1)
     if played then A.RememberSound(setting,key,preview) end
     return played
@@ -377,13 +386,11 @@ function A.PlayFight(preview,context,world)
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelFightSounds") then return nil end
     RefreshCatalog()
     local setting=Settings.CountdownKey(context,"duelFightSoundPack")
-    local key=A.SelectSound(setting,preview,A.IsFightAvailable)
-    local choice=fightPacks[key]
-    local shared=SharedPath(key)
+    local key,choice,shared=ResolveCue(fightPacks,setting,A.SelectSound(setting,preview,A.IsFightAvailable))
     -- SharedMedia supplies no duration metadata. Keep the existing bounded
     -- stage timer and allow up to five seconds for an arbitrary clip.
     local duration=shared and 4.95 or choice and choice.duration or .5
-    if PlayPath(shared or (choice and choice.path) or TICK,Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",owner,duration+.05) then
+    if PlayPath(shared or (choice and choice.path),Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",owner,duration+.05) then
         A.RememberSound(setting,key,preview)
         return duration
     end
@@ -394,8 +401,7 @@ function A.PlayResult(which,preview,world)
     if Settings.Get("duelResultVisual")~=true or Settings.Get(prefix.."Sounds")~=true then return false end
     RefreshCatalog()
     local setting=prefix.."SoundPack"
-    local key=A.SelectSound(setting,preview,function(v)return A.IsResultAvailable(which,v)end)
-    local choice=resultPacks[which][key]
+    local key,choice,shared=ResolveCue(resultPacks[which],setting,A.SelectSound(setting,preview,function(v)return A.IsResultAvailable(which,v)end))
     local owner=preview and (world and "resultPreview" or "preview") or which
     if preview and not Audio.CanPlay(owner) then return false end
     A.Stop(preview and owner or "preview")
@@ -403,7 +409,7 @@ function A.PlayResult(which,preview,world)
     -- small cleanup margin. World result sound remains owned by the
     -- presentation's existing fade/exit, not by a fixed audio cutoff.
     local seconds=choice and choice.duration+.25 or 5.85
-    local played=PlayPath(SharedPath(key) or (choice and choice.path) or TICK,
+    local played=PlayPath(shared or (choice and choice.path),
         Settings.Get(prefix.."AudioChannel") or "SFX",owner,seconds)
     if played then A.RememberSound(setting,key,preview) end
     return played
@@ -438,7 +444,7 @@ function A.GetDiagnosticResources()
 end
 
 -- Inspect the bundled catalogue, not inferred file playback. A damaged
--- installation does not disable the built-in tick or SharedMedia choices.
+-- installation leaves SharedMedia choices usable; missing bundled defaults are silent.
 function A.GetPackStatus()
     RefreshCatalog()
     local countdown=0

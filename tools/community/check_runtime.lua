@@ -256,7 +256,7 @@ _G.DuelsReimaginedCharacterPreferences.preferenceV1.values.visualLayouts={countd
 lx,ly,ls=Settings.GetVisualLayout("countdown")
 Check(lx==.5 and ly==.5 and ls==1,"invalid visual layout fallback")
 Check(Settings.Get("duelCountdownSounds")==true and Settings.Get("duelCountdownAudioChannel")=="SFX","countdown audio defaults")
-Check(Settings.Get("duelCountdownSoundPack")=="builtin:tick","built-in cue default")
+Check(Settings.Get("duelCountdownSoundPack")=="pack:Overwatch/Wrecking Ball","bundled Wrecking Ball default")
 Settings.Set("duelCountdownAudioChannel","Dialog")
 Check(Settings.Get("duelCountdownAudioChannel")=="Dialog","channel persisted")
 Settings.Set("duelCountdownAudioChannel","invalid")
@@ -268,7 +268,7 @@ Check(not Settings.Get("duelCountdownSounds") and Settings.Get("duelCountdownVis
 Settings.Reset("duelCountdownSounds")
 Check(Settings.Get("duelCountdownSounds"),"sounds default ON")
 Settings.Set("duelCountdownSoundPack","pack:absent")
-Check(Settings.Get("duelCountdownSoundPack")=="builtin:tick","unregistered pack rejected")
+Check(Settings.Get("duelCountdownSoundPack")=="pack:Overwatch/Wrecking Ball","unregistered pack rejected")
 Check(Settings.Get("duelResultVisual")==true and Settings.Get("duelResultVignette")==true,"result defaults")
 Settings.Set("duelResultVignette",false)
 Check(not Settings.Get("duelResultVignette") and Settings.Get("duelResultVisual"),"independent vignette toggle")
@@ -280,6 +280,7 @@ Settings.Set("duelFightSounds",false)
 Check(not Settings.Get("duelFightSounds") and Settings.Get("duelCountdownSounds"),"independent FIGHT toggle")
 Settings.Reset("duelFightSounds");Settings.Reset("duelFightAudioChannel")
 Settings.Set("duelFightSoundPack","builtin:tick")
+Check(Settings.Get("duelFightSoundPack")=="fight:mortal_kombat","retired metallic tick rejected")
 Settings.Reset("duelFightSoundPack")
 Check(Settings.Get("duelFightSoundPack")=="fight:mortal_kombat","FIGHT default reset even without local pack")
 local oldAudio=ns.CountdownAudio
@@ -296,7 +297,10 @@ Check(Settings.Get("duelCountdownSoundPack")=="lsm:Bell & Gong","unregistered sh
 Settings.Reset("duelCountdownSoundPack");Settings.Reset("duelFightSoundPack")
 ns.CountdownAudio=oldAudio
 Check(Settings.Get("duelVictorySounds") and Settings.Get("duelDefeatSounds"),"result sounds default on")
-Check(Settings.Get("duelVictorySoundPack")=="victory:victory1" and Settings.Get("duelDefeatSoundPack")=="defeat:defeat2","result sound defaults")
+Check(Settings.Get("duelVictorySoundPack")=="victory:victory1" and Settings.Get("duelDefeatSoundPack")=="defeat:defeat4","result sound defaults")
+for _,context in ipairs({"ranked","showdown"}) do
+    Check(Settings.GetDefault(context.."CountdownSoundPack")=="pack:Overwatch/Wrecking Ball" and Settings.GetDefault(context.."FightSoundPack")=="fight:mortal_kombat","scoped sound defaults: "..context)
+end
 Settings.Set("duelVictoryAudioChannel","Music")
 Check(Settings.Get("duelVictoryAudioChannel")=="Music" and Settings.Get("duelDefeatAudioChannel")=="SFX","independent result channels")
 Settings.Set("duelDefeatSounds",false)

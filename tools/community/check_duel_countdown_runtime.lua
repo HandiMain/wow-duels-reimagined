@@ -59,6 +59,12 @@ local ns={Settings={Get=function(k)
         if context=="showdown" or context=="ranked" then return context..key:gsub("^duel","") end
         return key
     end,GetSoundFavorites=function()return {},false end,
+    GetDefault=function(k)
+        if k:find("CountdownSoundPack",1,true) then return "pack:Overwatch/Wrecking Ball" end
+        if k:find("FightSoundPack",1,true) then return "fight:mortal_kombat" end
+        if k=="duelVictorySoundPack" then return "victory:victory1" end
+        if k=="duelDefeatSoundPack" then return "defeat:defeat4" end
+    end,
     GetCountdown=function(context,key)
         if context=="showdown" or context=="ranked" then
             local suffix=key:gsub("^duel","")
@@ -434,7 +440,7 @@ local played,stopped={},{}
 PlaySoundFile=function(path,channel)played[#played+1]={path,channel};return true,#played end
 StopSound=function(id)stopped[#stopped+1]=id end
 ns.SoundPacks={version=1,groups={
-    {label="Overwatch",packs={{key="Overwatch/Ana",label="Ana"},{key="../bad",label="Bad"}}},
+    {label="Overwatch",packs={{key="Overwatch/Ana",label="Ana"},{key="Overwatch/Wrecking Ball",label="Wrecking Ball"},{key="../bad",label="Bad"}}},
     {label="Unreal Tournament",packs={{key="Unreal Tournament - 99",label="99"}}},
 },fight={{key="mortal_kombat",label="Mortal Kombat",category="Voices",duration=1.358},
     {key="sword_slice1",label="Sword Slice 1",category="Sword effects",duration=.74}}}
@@ -444,7 +450,7 @@ local A=ns.CountdownAudio
 prefs.duelCountdownVisual=true;prefs.duelCountdownSounds=true
 prefs.duelCountdownSoundPack="pack:Overwatch/Ana";prefs.duelCountdownAudioChannel="Dialog"
 local choices=A.GetChoices(prefs.duelCountdownSoundPack)
-assert(#choices==5 and choices[2].heading and choices[3].group==choices[2].key)
+assert(#choices==5 and choices[1].heading and choices[2].group==choices[1].key)
 assert(A.IsAvailable("pack:Overwatch/Ana") and not A.IsAvailable("pack:../bad"))
 local start=now
 assert(V.Preview() and #played==1 and played[1][1]:find("Overwatch\\Ana\\3.ogg",1,true) and played[1][2]=="Dialog")
@@ -458,7 +464,7 @@ prefs.duelCountdownSounds=true;prefs.duelCountdownVisual=false
 assert(V.Preview());Advance(now+4);assert(#played==3)
 prefs.duelCountdownVisual=true
 prefs.duelCountdownSoundPack="pack:Missing"
-assert(V.Preview() and played[4][1]:find("CountdownTick.mp3",1,true))
+assert(V.Preview() and played[4][1]:find("Overwatch\\Wrecking Ball\\3.ogg",1,true))
 V.Refresh();assert(A.GetDiagnosticResources().handles==0)
 local n=#played
 V.SetLayoutDraft(.5,.5,1);V.ShowLayoutSample();assert(#played==n);V.EndLayoutDraft()
@@ -468,7 +474,7 @@ print("Countdown audio: PASS (3/2/1 only, category grouping, channel, disabled g
 prefs.duelCountdownVisual=true;prefs.duelCountdownSounds=false
 prefs.duelFightSounds=true;prefs.duelFightSoundPack="fight:mortal_kombat";prefs.duelFightAudioChannel="Master"
 local c=A.GetFightChoices("fight:mortal_kombat")
-assert(#c==5 and c[2].heading and c[3].key=="fight:mortal_kombat")
+assert(#c==4 and c[1].heading and c[2].key=="fight:mortal_kombat")
 local before=#played
 local start=now
 assert(V.Preview() and #played==before)
@@ -487,7 +493,7 @@ assert(played[#played][1]:find("Fight\\sword_slice1.ogg",1,true))
 V.Refresh();assert(A.GetDiagnosticResources().handles==0)
 print("FIGHT audio: PASS (independent gates/channel, grouped choices, one handle, full tail, cleanup)")
 
--- Missing/corrupt bundled data must not disable the default metallic tick.
+-- Missing/corrupt bundled data must not resurrect the retired metallic tick.
 local originalManifest=ns.SoundPacks
 ns.SoundPacks=nil
 local state,number,finish=A.GetPackStatus()
@@ -495,10 +501,10 @@ assert(state=="invalid" and number==0 and finish==0)
 assert(not A.IsFightAvailable("fight:mortal_kombat"))
 ns.SoundPacks={version=1,groups=originalManifest.groups}
 state,number,finish=A.GetPackStatus()
-assert(state=="partial" and number==2 and finish==0)
+assert(state=="partial" and number==3 and finish==0)
 ns.SoundPacks=originalManifest
 state,number,finish=A.GetPackStatus()
-assert(state=="partial" and number==2 and finish==2)
+assert(state=="partial" and number==3 and finish==2)
 assert(A.IsFightAvailable("fight:mortal_kombat"))
 print("Bundled catalogue validation: PASS (absent, incomplete, restored; no companion discovery)")
 
@@ -555,14 +561,14 @@ print("Boundary audio mock: PASS (SharedMedia, native cue, unavailable selection
 registry["Bell & Gong"]=nil
 assert(not A.IsAvailable("lsm:Bell & Gong") and A.GetSharedSoundCount()==1)
 assert(A.GetChoices("lsm:Bell & Gong")[#A.GetChoices("lsm:Bell & Gong")].label=="Bell & Gong (unavailable)")
-assert(A.Play(3) and played[#played][1]:find("CountdownTick.mp3",1,true))
+assert(A.Play(3) and played[#played][1]:find("Overwatch\\Wrecking Ball\\3.ogg",1,true))
 assert(prefs.duelCountdownSoundPack=="lsm:Bell & Gong")
 LibStub=nil
 assert(A.GetSharedSoundCount()==0 and not A.IsFightAvailable("lsm:Sword - Heavy"))
-assert(A.PlayFight()==.5 and played[#played][1]:find("CountdownTick.mp3",1,true))
+assert(A.PlayFight()==1.358 and played[#played][1]:find("Fight\\mortal_kombat.ogg",1,true))
 A.Stop()
 LibStub=savedLibStub
-prefs.duelCountdownSoundPack="builtin:tick";prefs.duelFightSoundPack="fight:mortal_kombat"
+prefs.duelCountdownSoundPack="pack:Overwatch/Wrecking Ball";prefs.duelFightSoundPack="fight:mortal_kombat"
 print("SharedMedia sound: PASS (late discovery, grouped choices, exact keys, independent channels, repeat cue, bounded tail, missing fallback)")
 
 -- Duel end presentation is a local evidence consumer and never writes records.
@@ -782,8 +788,13 @@ assert(A.Play(3) and played[#played][1]==base.."Countdown\\Overwatch\\Ana\\3.ogg
 assert(A.PlayFight() and played[#played][1]==base.."Fight\\mortal_kombat.ogg")
 assert(A.PlayResult("victory") and played[#played][1]==base.."Victory\\victory1.mp3")
 assert(A.PlayResult("defeat") and played[#played][1]==base.."Defeat\\defeat2.mp3")
+-- Custom Defeat 2 remains valid; unavailable choices resolve to the new defaults.
+prefs.duelDefeatSoundPack="defeat:missing";assert(A.PlayResult("defeat") and played[#played][1]==base.."Defeat\\defeat4.mp3")
+prefs.duelVictorySoundPack="victory:missing";assert(A.PlayResult("victory") and played[#played][1]==base.."Victory\\victory1.mp3")
 ns.SoundPacks=nil
-assert(A.Play(2) and played[#played][1]:find("CountdownTick.mp3",1,true))
+local priorPlayed=#played
+assert(not A.Play(2) and #played==priorPlayed)
+assert(not A.IsAvailable("builtin:tick") and not A.IsFightAvailable("builtin:tick") and not A.IsResultAvailable("victory","builtin:tick"))
 assert(prefs.duelCountdownSoundPack=="pack:Overwatch/Ana")
 ns.SoundPacks=bundled
 assert(A.Play(2) and played[#played][1]==base.."Countdown\\Overwatch\\Ana\\2.ogg")

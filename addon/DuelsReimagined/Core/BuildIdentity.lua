@@ -1,4 +1,4 @@
 -- Generated offline from all packaged file blob identities, excluding this file.
 -- Advertised source identity, not runtime attestation.
 local _,ns=...
-ns.BuildIdentity={schema=1,sourceFingerprint="b7776dbd2bf63472282be5c883126a04a6f1975f"}
+ns.BuildIdentity={schema=1,sourceFingerprint="015f5deb1a0d07e32d8b1252c155d2e60b739a41"}

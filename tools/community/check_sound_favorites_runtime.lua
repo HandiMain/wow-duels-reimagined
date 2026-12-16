@@ -147,12 +147,15 @@ check(A.PreviewCue("notification","achievement"),"notification second Studio sam
 check(played[#played][1]~=prior,"notification direct preview remembers accepted sample")
 A.Stop("preview")
 S.Reset(nk);check(S.Get(nk)=="notification:default" and #S.GetSoundFavorites(nk)==0,"notification reset")
-DuelsReimaginedCharacterPreferences.preferenceV1.values.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","pack:VoiceB"},random=true}
+DuelsReimaginedCharacterPreferences.preferenceV1.values.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","builtin:tick","pack:VoiceB"},random=true}
 check(#S.GetSoundFavorites(key)==2,"corrupt entries and duplicates filtered")
 local saved=DuelsReimaginedCharacterPreferences;DuelsReimaginedCharacterPreferences={preferenceV1={version=1,values={duelCountdownSoundPack="pack:VoiceB"}}}
 check(#S.GetSoundFavorites(key)==0 and S.Get(key)=="pack:VoiceB","new saved root read")
 DuelsReimaginedCharacterPreferences=saved
 S.Reset(key);f,random=S.GetSoundFavorites(key)
-check(#f==0 and not random and S.Get(key)=="builtin:tick","reset clears only associated favorites")
+check(#f==0 and not random and S.Get(key)=="pack:Overwatch/Wrecking Ball","reset clears only associated favorites")
 check(#S.GetSoundFavorites("duelFightSoundPack")==2,"other cue favorites preserved")
+check(not S.ToggleSoundFavorite(key,"builtin:tick"),"retired tick cannot be starred")
+DuelsReimaginedCharacterPreferences.preferenceV1.values.duelCountdownSoundPack="builtin:tick"
+check(S.Get(key)=="pack:Overwatch/Wrecking Ball","legacy tick resolves to new default")
 print("Sound favorites runtime: PASS ("..checks.." checks)")

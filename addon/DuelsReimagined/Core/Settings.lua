@@ -72,11 +72,11 @@ local function ValidRecordSound(value)
 end
 local function ValidCountdownPack(value)
     return type(value)=="string" and #value<=128 and
-        (value=="builtin:tick" or value:match("^pack:[%w _%-%/]+$")~=nil or ValidSharedSound(value))
+        (value:match("^pack:[%w _%-%/]+$")~=nil or ValidSharedSound(value))
 end
 local function ValidFightPack(value)
     return type(value)=="string" and #value<=128 and
-        (value=="builtin:tick" or value:match("^fight:[%w_%-]+$")~=nil or ValidSharedSound(value))
+        (value:match("^fight:[%w_%-]+$")~=nil or ValidSharedSound(value))
 end
 local notificationSoundKeys={
     notificationUpdateSoundPack="update",notificationPromotionSoundPack="promotion",
@@ -91,10 +91,10 @@ local resultSoundKeys={
     duelVictorySoundPack="victory",duelDefeatSoundPack="defeat",
 }
 local resultChannelKeys={duelVictoryAudioChannel="victory",duelDefeatAudioChannel="defeat"}
-local resultDefaults={victory="victory:victory1",defeat="defeat:defeat2"}
+local resultDefaults={victory="victory:victory1",defeat="defeat:defeat4"}
 local function ValidResultSound(value,kind)
     return type(value)=="string" and #value<=128 and
-        (value=="builtin:tick" or ValidSharedSound(value) or value:match("^"..kind..":[%w_%-]+$")~=nil)
+        (ValidSharedSound(value) or value:match("^"..kind..":[%w_%-]+$")~=nil)
 end
 local allowedCountdownStyles={}
 for _,choice in ipairs(countdownStyles) do allowedCountdownStyles[choice.key]=true end
@@ -276,7 +276,7 @@ function Settings.GetDefault(key)
     if resultSoundKeys[key] then return resultDefaults[resultSoundKeys[key]] end
     if resultChannelKeys[key] then return "SFX" end
     if key=="duelCountdownStyle" then return "impact" end
-    if key=="duelCountdownSoundPack" then return "builtin:tick" end
+    if key=="duelCountdownSoundPack" then return "pack:Overwatch/Wrecking Ball" end
     if key=="duelCountdownAudioChannel" or key=="duelFightAudioChannel" or key=="interfaceSoundChannel" then return "SFX" end
     if key=="duelFightSoundPack" then return "fight:mortal_kombat" end
     if key=="duelCountdownFont" then return "default" end
@@ -1737,7 +1737,7 @@ function Settings.Get(key)
     end
     if key=="duelCountdownSoundPack" then
         local v=db and db[key]
-        return ValidCountdownPack(v) and v or "builtin:tick"
+        return ValidCountdownPack(v) and v or Settings.GetDefault(key)
     end
     if key=="duelFightSoundPack" then
         local v=db and db[key]
@@ -1953,9 +1953,9 @@ function Settings.Set(key, value)
     if scoped then
         if not ValidScopedCountdown(key,value) then return end
         local base=scoped.base
-        if base=="duelCountdownSoundPack" and value~="builtin:tick" and
+        if base=="duelCountdownSoundPack" and value~=Settings.GetDefault(key) and
             (not ns.CountdownAudio or not ns.CountdownAudio.IsAvailable(value)) then return end
-        if base=="duelFightSoundPack" and value~="fight:mortal_kombat" and value~="builtin:tick" and
+        if base=="duelFightSoundPack" and value~="fight:mortal_kombat" and
             (not ns.CountdownAudio or not ns.CountdownAudio.IsFightAvailable(value)) then return end
         local db=WriteDB()
         if db[key]==value then return end
@@ -2008,7 +2008,7 @@ function Settings.Set(key, value)
     local kind=resultSoundKeys[key] or resultChannelKeys[key]
     if kind then
         if resultSoundKeys[key] then
-            if not ValidResultSound(value,kind) or value~=resultDefaults[kind] and value~="builtin:tick" and
+            if not ValidResultSound(value,kind) or value~=resultDefaults[kind] and
                 (not ns.CountdownAudio or not ns.CountdownAudio.IsResultAvailable(kind,value)) then return end
         elseif type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end
@@ -2020,10 +2020,10 @@ function Settings.Set(key, value)
     if key=="duelCountdownSoundPack" or key=="duelCountdownAudioChannel" or
         key=="duelFightSoundPack" or key=="duelFightAudioChannel" then
         if key=="duelCountdownSoundPack" then
-            if not ValidCountdownPack(value) or value~="builtin:tick" and
+            if not ValidCountdownPack(value) or value~=Settings.GetDefault(key) and
                 (not ns.CountdownAudio or not ns.CountdownAudio.IsAvailable(value)) then return end
         elseif key=="duelFightSoundPack" then
-            if not ValidFightPack(value) or value~="fight:mortal_kombat" and value~="builtin:tick" and
+            if not ValidFightPack(value) or value~="fight:mortal_kombat" and
                 (not ns.CountdownAudio or not ns.CountdownAudio.IsFightAvailable(value)) then return end
         elseif type(value)~="string" or not allowedCountdownChannels[value] then return end
         local db=WriteDB();if db[key]==value then return end
