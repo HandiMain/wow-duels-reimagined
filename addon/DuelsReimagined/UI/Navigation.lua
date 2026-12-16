@@ -110,6 +110,7 @@ local primaryKeys = { hall = true, leaderboard = true, matchhistory = true, achi
 local lowerRailKeys = {options=true,studio=true}
 local railButtons, primaryButtons, lowerRailButtons, subButtons = {}, {}, {}, {}
 local patchDot, patchPulse
+local profileShortcut
 -- The page heading now belongs to Window.content, not the subcategory bar.
 
 local currentSection, currentPage
@@ -555,6 +556,24 @@ for index, section in ipairs(sections) do
     end -- Patch Notes uses its own vertical selector; no hidden horizontal buttons.
 end
 
+-- My Profile uses the existing profile action until its dedicated main
+-- window page is designed. Do not persist a popup as a workspace page.
+do
+    local button=CreateFrame("Button",nil,Window.rail)
+    button:SetSize(HALL_BUTTON_WIDTH,HALL_BUTTON_HEIGHT)
+    local visual=Style.MenuButton(button,"profile",L("My Profile"),{primary=true,selectionGlow=true,recordsSidebar=true})
+    profileShortcut={key="profile",button=button,label=visual.label}
+    table.insert(primaryButtons,2,profileShortcut)
+    button:SetScript("OnClick",function()
+        if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("page") end
+        ns.CompetitiveUI.OpenMyProfile()
+    end)
+    ns.Tooltips.Bind(button,function()return ns.Tooltips.Context.Section("profile",L("My Profile"))end)
+    if ns.Feedback and ns.Feedback.RegisterDiscoveryAnchor then
+        ns.Feedback.RegisterDiscoveryAnchor("profile",button)
+    end
+end
+
 -- Compact Back control belongs to the content header, not the Hall rail.
 -- Navigation remains the sole owner of its state and history.
 backButton = Style.BackButton(Window.content, L("Back"))
@@ -719,6 +738,7 @@ ns.Navigation = {
                 if subButtons[i] and subButtons[i][j] then subButtons[i][j].label:SetText(page.label) end
             end
         end
+        if profileShortcut then profileShortcut.label:SetText(string.upper(L("My Profile"))) end
         if backButton and backButton.label then backButton.label:SetText(L("Back")) end
         -- ResumeWorkspace uses the normal page renderer on first open.
     end,

@@ -1450,6 +1450,13 @@ do
         addonstatus={81,207,30,33},
     }
     function Style.RecordsPageGlyph(texture,key)
+        if key=="profile" then
+            -- Reuse the character bust from the Duelist Action Wheel.
+            texture:SetTexture(PLATE_ROOT.."DuelistWheelProfile.png")
+            texture:SetTexCoord(0,1,0,1)
+            if ns.Chrome then ns.Chrome.Sharp(texture) end
+            return true,1,38,38
+        end
         local spec=unifiedGlyphs[key]
         if not spec then return false end
         local x,y,w,h=unpack(spec)

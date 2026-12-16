@@ -70,11 +70,11 @@ class RecordsSidebar(unittest.TestCase):
                 width = min(214, w*.95)
                 pitch = h*.060
                 height = pitch
-                centers = [h*.095+i*pitch for i in range(7)]
+                centers = [h*.095+i*pitch for i in range(8)]
                 self.assertLessEqual(width, w)
                 self.assertGreaterEqual(centers[0]-height/2, 0)
                 lower = [h-(h*.325+(2-i-.5)*pitch) for i in range(2)]
-                self.assertGreaterEqual(lower[0]-height/2-(centers[-1]+height/2),h*.069)
+                self.assertGreaterEqual(lower[0]-height/2-(centers[-1]+height/2),h*.009)
                 self.assertAlmostEqual(lower[-1]+height/2,h*.675)
                 self.assertLess(lower[-1]+height/2,h*1060/1564)
                 self.assertEqual(height, pitch)
@@ -83,6 +83,22 @@ class RecordsSidebar(unittest.TestCase):
                 scale=min(height/55,width/290,1.15)
                 self.assertLessEqual(43*scale,width*.20)
                 self.assertLessEqual(39*scale,height*.71)
+
+    def test_profile_shortcut_reuses_navigation_and_profile_owners(self):
+        nav = (A / "UI/Navigation.lua").read_text()
+        style = (A / "UI/Style.lua").read_text()
+        competitive = (A / "UI/CompetitiveUI.lua").read_text()
+        feedback = (A / "UI/Feedback.lua").read_text()
+        self.assertIn('table.insert(primaryButtons,2,profileShortcut)', nav)
+        self.assertIn('Style.MenuButton(button,"profile",L("My Profile")', nav)
+        self.assertIn('ns.CompetitiveUI.OpenMyProfile()', nav)
+        self.assertIn('ns.Feedback.RegisterDiscoveryAnchor("profile",button)', nav)
+        self.assertIn('profileShortcut.label:SetText(string.upper(L("My Profile")))', nav)
+        self.assertIn('texture:SetTexture(PLATE_ROOT.."DuelistWheelProfile.png")', style)
+        self.assertTrue((A / "Media/Skin/DuelistWheelProfile.png").is_file())
+        self.assertNotIn("profileLink", competitive)
+        self.assertNotIn("Open Hall > My Profile", feedback)
+        self.assertNotIn("Open Hall, then My Profile", feedback)
 
     def test_transient_rim_never_paints_center(self):
         import re

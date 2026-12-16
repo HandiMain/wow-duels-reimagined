@@ -726,7 +726,6 @@ local function HallGeometry(w,h)
         railY=railY,progressY=progressY,progressH=math.min(18,heroH-progressY)}
 end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight")
-local profileLink=Action(hall,"My Profile",function()U.OpenMyProfile()end)
 local hero=CreateFrame("Frame",nil,hall)
 local emblem=Rank(hero,240,true,true)
 if ns.LivingSurfaces then ns.LivingSurfaces.Accent(emblem,emblem,{strength=.7}) end
@@ -829,7 +828,7 @@ hall:HookScript("OnHide",function()
     for _,socket in ipairs(sockets) do M.Stop(socket.fill,1) end
 end)
 local function RenderHero(d,p,rank,currentSlot,w,h,g)
-    local topH,rightW,cx=g.topH,g.rightW,g.cx
+    local topH,cx=g.topH,g.cx
     -- One texture and one geometry owner. A source-only checkout retains
     -- the previous fallback until the complete artwork pack is installed.
     local sceneSlot=(currentSlot==0 or ns.HallRankArtworkInstalled==true) and rankScenes[currentSlot] and currentSlot or nil
@@ -862,11 +861,8 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local lineY=h*.044-lineH/2
     Place(titleL,hall,cx-titleW/2-9-lineW,lineY,lineW,lineH)
     Place(titleR,hall,cx+titleW/2+9,lineY,lineW,lineH)
-    -- Back remains owned by Navigation; its Hall-only anchor is x=w-62,
-    -- y=22. Profile sits on the same row with an eight-unit gap.
+    -- Back remains owned by Navigation; My Profile is on the sidebar.
     hall.dataLabel:Hide()
-    local profileW=math.min(116,math.max(78,rightW-76))
-    Place(profileLink,hall,w-70-profileW,22,profileW,24)
     if S.ConstrainText then S.ConstrainText(sub,titleBoxW,h*.035,8) end
     Place(hero,hall,cx-g.heroW/2,g.heroY,g.heroW,g.heroH)
     local center=g.heroW/2
