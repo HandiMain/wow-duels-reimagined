@@ -59,7 +59,19 @@ def verify_release(toc, notes, ledger):
         raise ValueError("Release archive must be newest first")
     return version
 
+def verify_launch_calendar(version, storage):
+    # The first public release must never inherit the temporary rehearsal epoch.
+    if version == "1.0.0" and re.findall(r"^local PEER_EPOCH=(\d+)\b", storage, re.M) != ["1798156800"]:
+        raise ValueError("Restore the December 25 launch season before release")
+
 class ReleaseVersionTests(unittest.TestCase):
+    def test_launch_calendar_rejects_rehearsal(self):
+        verify_launch_calendar("1.0.0", "local PEER_EPOCH=1798156800")
+        with self.assertRaises(ValueError):
+            verify_launch_calendar("1.0.0", "local PEER_EPOCH=1797292800")
+        with self.assertRaises(ValueError):
+            verify_launch_calendar("1.0.0", "")
+
     def test_metadata_and_unreleased_ledger(self):
         toc = (ADDON/"DuelsReimagined.toc").read_text()
         v, c = metadata(toc)
@@ -67,6 +79,7 @@ class ReleaseVersionTests(unittest.TestCase):
         ledger = (ROOT/"CHANGELOG.md").read_text()
         if c == "release":
             self.assertEqual(verify_release(toc, notes, ledger), v)
+            verify_launch_calendar(v, (ADDON/"Core/CompetitiveStorage.lua").read_text())
         else:
             self.assertIn("## [Unreleased]", ledger)
         self.assertIn("Core\\UpdateNotices.lua\nCore\\Presence.lua", toc)
@@ -93,6 +106,7 @@ if __name__ == "__main__":
         try:
             version=verify_release((ADDON/"DuelsReimagined.toc").read_text(),
                 (ADDON/"UI/PatchNotesData.lua").read_text(), (ROOT/"CHANGELOG.md").read_text())
+            verify_launch_calendar(version, (ADDON/"Core/CompetitiveStorage.lua").read_text())
         except ValueError as exc:
             raise SystemExit("Release guard: BLOCKED — "+str(exc))
         print("Release metadata/archive guard passed for "+version+"; full preflight, live evidence and explicit approval still required.")
