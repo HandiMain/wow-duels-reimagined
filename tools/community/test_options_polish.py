@@ -25,7 +25,7 @@ class ApprovedOptionsPolishTests(unittest.TestCase):
         self.assertIn('function Style.ConstrainButtonLabel(',s)
         self.assertIn('fs.GetUnboundedStringWidth or fs.GetStringWidth',s)
         self.assertIn('FitLabelFont(entry)',s)
-        self.assertIn('entry.size * scale',s)
+        self.assertRegex(s,r'entry\.size\s*\*\s*scale')
         self.assertIn('button:HookScript("OnSizeChanged"',s)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',n)
         self.assertIn('Style.MenuButton(button,glyph,label,{footerDock=true',f)

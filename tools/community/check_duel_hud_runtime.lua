@@ -588,7 +588,11 @@ do
     deferred.Style.ApplyTheme("AnotherFont.ttf")
     assert(early.face=="AnotherFont.ttf" and late.face==early.face and ordinary.face==early.face and bound.face==early.face)
     deferred.Style.ApplyTheme(nil)
-    assert(late.face=="Fonts\\MORPHEUS.TTF","default display role still works when no font override is selected")
+    local expected=STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    assert(early.face==expected and late.face==expected and ordinary.face==expected and bound.face==expected,
+        "display, ordinary and bound labels share the client default when no override is selected")
+    assert(late.size==24 and ordinary.size==12*config.fontScale and bound.flags=="OUTLINE",
+        "unified family retains size and outline policy")
     print("Deferred shared font registration: PASS (late profile, native labels, bound font, live theme switch, default)")
 end
 

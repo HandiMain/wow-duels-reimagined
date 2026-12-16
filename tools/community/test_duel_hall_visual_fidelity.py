@@ -36,12 +36,14 @@ class VisualFidelityTests(unittest.TestCase):
         self.assertIn('sub:SetSize(174, 35)', n)
         self.assertIn('DuelTabIcons.tga', n)
 
-    def test_readable_display_font_does_not_override_user_font_choice(self):
+    def test_all_display_roles_share_the_selected_interface_font(self):
         style, options = lua("UI/Style.lua"), lua("UI/Options.lua")
         self.assertIn('function Style.Text(parent, value, size, color, outline, role)', style)
         self.assertIn('role=role', style)
         self.assertIn('fontPath or', style)
-        self.assertIn('entry.role == "display" and "Fonts\\\\MORPHEUS.TTF"', style)
+        self.assertIn('ns.Fonts.GetInterfacePath()', style)
+        self.assertNotIn('MORPHEUS.TTF', style.upper())
+        self.assertIn('STANDARD_TEXT_FONT or "Fonts\\\\FRIZQT__.TTF"', style)
         self.assertIn('StudioPlates.png', options)
         self.assertNotIn('local heading = Style.Text(header, title', options)
         self.assertIn('function Style.Skin(parent, fill, opts)', style)

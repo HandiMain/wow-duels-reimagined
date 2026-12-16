@@ -84,7 +84,7 @@ local function CheckButton(key,title,primary,danger)
     local surface=v.surface
     assert(surface.parent==b and surface.mouse==false and #b.textures==0)
     assert(#surface.labels==1 and b.label==v.label and b.icon==v.icon)
-    assert(v.label.text==(primary and title:upper() or title) and not v.label.wrap)
+    assert(v.label.text==title and not v.label.wrap)
     -- Patch Notes uses the shared footer medallion atlas; uniqueness is atlas-local.
     local expectedAtlas=not primary and key=="patchnotes" and "FooterMedallions.tga" or "DRMenuEmblems.png"
     assert(v.icon.path:find(expectedAtlas,1,true),key.." wrong emblem atlas")
@@ -205,7 +205,7 @@ for _,entry in ipairs(buttons) do assert(entry.v.label.face=="Fonts\\FRIZQT__.TT
 local future=Button(166,68)
 local v=S.MenuButton(future,"future","Duel Arena",{primary=true,emblemTexture="Interface\\Icons\\INV_Misc_QuestionMark",emblemAspect=1})
 assert(v.icon.path=="Interface\\Icons\\INV_Misc_QuestionMark")
-assert(v.label.text=="DUEL ARENA" and v.surface.textures[1].path:find("DRMenuPlates.png",1,true))
+assert(v.label.text=="Duel Arena" and v.surface.textures[1].path:find("DRMenuPlates.png",1,true))
 -- The opt-in navigation glow preserves the V01 light owner and does not
 -- affect handbook or ordinary controls. No geometry changes on selection.
 for _,key in ipairs({"hall","options"}) do
