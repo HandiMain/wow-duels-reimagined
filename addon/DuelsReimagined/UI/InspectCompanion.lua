@@ -52,7 +52,7 @@ local obstacleNames={"CharacterFrame","InspectFrame","InspectUITabs","InspectFra
     "CharacterFrameTab1","CharacterFrameTab2","CharacterFrameTab3","CharacterFrameModeTabs",
     "CharacterFrameInsetRight","EUI_CharSheet_StatsPanel","InspectModelFrame","InspectModelFramebg",
     "CCS_InspectCompare","CCS_TalentCompareframe","ccsmi_sf","CCSf","ccs_sf","ccsm_sf","ccsrf_sf","NarciMiniTalentTree"}
-local function Bounds(frame)
+function I.Bounds(frame)
     local scale=Read(UIParent.GetEffectiveScale,UIParent)
     local area,anchor=I.Rect(UIParent,scale),I.Rect(frame,scale)
     if not area or not anchor then return end
@@ -68,7 +68,8 @@ local function Bounds(frame)
     for _,name in ipairs(obstacleNames)do if not Add(_G[name]) then return end end
     local talents=_G.NarciMiniTalentTree
     if Visible(talents) and not Add(talents.SideTab) then return end
-    if ns.Window and not Add(ns.Window.frame) then return end
+    -- The main Duels window may cover the companion, but cannot move it.
+    -- Only native sheets and their provider extensions participate in docking.
     return area,anchor,obstacles
 end
 local function Loaded(name)
@@ -183,7 +184,7 @@ end
 local function Ensure()
     if panel then return end
     panel=CreateFrame("Frame",nil,UIParent)
-    panel:SetSize(W,H);panel:SetFrameStrata("DIALOG");panel:EnableMouse(true);panel:Hide()
+    panel:SetSize(W,H);panel:SetFrameStrata("HIGH");panel:EnableMouse(true);panel:Hide()
     S.Skin(panel,C.body,{corner=12,depth=false,shine=0,shade=0,rim=0})
     S.Plate(panel,"profileShell",{corner=12,center=false,layer="OVERLAY",sublevel=2})
     panel.title=Text(panel,18,C.pale,10,7,222,25,"CENTER")
@@ -209,6 +210,10 @@ local function Ensure()
         local slot=ns.PersonalRecordsUI.ProfileSkin.Surface(panel,"row")
         Place(slot,panel,55+(i-1)*45,230,41,38)
         slot.icon=slot:CreateTexture(nil,"ARTWORK");slot.icon:SetPoint("CENTER");slot.icon:SetSize(30,30)
+        slot.laurel=S.ProfileMark(slot,4)
+        slot.laurel:SetPoint("CENTER");slot.laurel:SetSize(32,32)
+        slot.number=Text(slot,12,C.pale,0,0,41,38,"CENTER")
+        slot.number:SetText(tostring(i))
         slot:EnableMouse(true)
         if ns.Tooltips then ns.Tooltips.Bind(slot,function()
             local row=slot.row
@@ -219,7 +224,7 @@ local function Ensure()
     panel.action=Action(panel,"View Duelist Profile",Click)
     Place(panel.action,panel,10,274,222,26)
     compactButton=Action(UIParent,"View Duelist Profile",Click)
-    compactButton:SetFrameStrata("DIALOG");compactButton:SetSize(CW,CH);compactButton:Hide()
+    compactButton:SetFrameStrata("HIGH");compactButton:SetSize(CW,CH);compactButton:Hide()
     if ns.DiagnosticAudit then
         ns.DiagnosticAudit.RegisterUIRoot("Inspect companion",panel)
         ns.DiagnosticAudit.RegisterUIRoot("Inspect companion button",compactButton)
@@ -231,13 +236,14 @@ local function Paint(v,mode)
     if own then p=LocalProfile(v) else p,cached,waiting=Snapshot(v) end
     local stats=p and p.stats
     local report=p and p.rating
+    local unranked=own and p and p.unranked==true
     local pins=p and p.appearance and p.appearance.pins or {}
     local canRequest=not own and not p and not waiting and ns.PublicProfile.CanRequest(v.guid,v)
     local state=own and (p and "Local data" or "Local data unavailable") or p and (cached and "CACHED • NOT LIVE" or "SHARED PROFILE • PEER REPORTED")
         or waiting and "Requesting profile..." or requestedGuid==v.guid and "Profile unavailable" or "Duelist Profile"
     local action=own and "Open My Profile" or p and "View Duelist Profile" or waiting and "Waiting" or "Request profile"
     local key=table.concat({mode,v.guid,v.name or "",L(state),L(action),tostring(canRequest),
-        tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
+        tostring(unranked),tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
         tostring(report and report.peak),tostring(stats and stats.wins),tostring(stats and stats.losses),
         tostring(stats and stats.winRate),table.concat(pins,",")},"|")
     if key==lastKey then return end
@@ -245,11 +251,15 @@ local function Paint(v,mode)
     Set(panel.title,L("Duelist Profile"));Set(panel.name,v.name or v.fullName)
     Set(panel.source,L(state))
     local rank=report and ns.SeasonRules.Rank(report.rating,report.placed==1 and ns.SeasonRules.PLACEMENT_CREDIT or 0,report.placed==1 and ns.SeasonRules.MIN_RIVALS or 0)
+    if unranked and not rank then rank=ns.SeasonRules.Rank(ns.SeasonRules.START,0,0) end
+    panel.rank.Paint(rank,report and report.rating,report and report.season,own and "LOCAL" or "PUBLIC_PROFILE")
+    -- The default crest is neutral art if no rank was shared. Do not expose
+    -- an Unranked tooltip or status as a factual claim about an unknown peer.
+    panel.rank:EnableMouse(rank~=nil)
+    panel.rank:Show()
     if rank then
-        panel.rank.Paint(rank,report.rating,report.season,own and "LOCAL" or "PUBLIC_PROFILE")
         Set(panel.rankName,rank.division and F("%s %s",L(rank.name),({"I","II","III","IV"})[rank.division]) or L(rank.name))
     else Set(panel.rankName,L("Rating unavailable")) end
-    panel.rank:SetShown(rank~=nil)
     Set(panel.rating,report and report.rating);Set(panel.season,report and F("Season %d",report.season))
     local values={stats and stats.wins,stats and stats.losses,stats and stats.winRate and string.format("%.1f%%",stats.winRate*100)}
     for i,m in ipairs(panel.metrics)do Set(m.caption,L(m.label));Set(m.value,values[i])end
@@ -258,6 +268,7 @@ local function Paint(v,mode)
     for i,slot in ipairs(panel.slots)do
         local pin=pins[i];slot.row=pin and model and model.byId[pin] or nil
         slot.icon:SetShown(slot.row~=nil)
+        slot.laurel:SetShown(slot.row==nil);slot.number:SetShown(slot.row==nil)
         if slot.row then ns.AchievementUI.PaintAchievementIcon(slot.icon,pin,false,slot) end
     end
     for _,button in ipairs({panel.action,compactButton})do
@@ -274,7 +285,7 @@ local function Tick(dt)
     end
     local v=mode=="own" and OwnIdentity() or mode=="inspect" and Identity(hooked)
     if not v or (mode=="inspect" and v.guid~=boundGuid) or ns.CompetitiveUI.IsPlayerCardOpen() then Hide();return end
-    local area,anchor,obstacles=Bounds(frame)
+    local area,anchor,obstacles=I.Bounds(frame)
     if not area then Hide();return end
     local x,y=I.FindDock(area,anchor,obstacles,W,H)
     local small=false

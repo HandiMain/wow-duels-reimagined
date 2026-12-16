@@ -214,7 +214,7 @@ for _,client in ipairs({"retail","forever"}) do
             CompetitivePreview={IsActive=function()return simulated[index]end,
                 Local=function()
                     reads[index]=reads[index]+1
-                    return {scope="LOCAL",client=client,recordingDisabled=false,personal={wins=2,losses=0,unknown=0},
+                    return {scope="LOCAL",client=client,recordingDisabled=false,peerReason="disabled",personal={wins=2,losses=0,unknown=0},
                         matches={{id="one",kind="standard",outcome="won",time=1790000000},
                                  {id="two",kind="standard",outcome="won",time=1790000001}}}
                 end},
@@ -238,7 +238,7 @@ for _,client in ipairs({"retail","forever"}) do
     local own=assert(A.LocalSummary())
     assert(own.scope=="LOCAL" and own.stats.wins==2 and own.stats.losses==0)
     assert(own.showcase.scope=="LOCAL" and #own.appearance.pins==3)
-    assert(not own.rating and #inbox==0 and not A.Snapshot().enabled,"self summary must not contact a peer")
+    assert(own.unranked==true and not own.rating and #inbox==0 and not A.Snapshot().enabled,"self summary identifies known unranked without contacting a peer")
     reads[1]=0
     assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.RequestFor(people[2].guid));local q=Deliver()

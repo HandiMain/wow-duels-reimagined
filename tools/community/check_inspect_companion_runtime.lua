@@ -56,4 +56,21 @@ local selfSheet=box(12,180,550,660)
 local mythic=box(558,180,1218,820)
 x,y=I.FindDock(box(0,0,1800,900),selfSheet,{selfSheet,mythic},242,308)
 assert(x==1226 and y==352,"self sheet avoids independently scaled Mythic+ side panel")
+-- Main-window visibility cannot alter the companion's character-relative dock.
+local function liveFrame(x,y,w,h,shown)
+    local f=frame(x,y,w,h,1)
+    f.IsVisible=function()return shown end
+    f.GetWidth=function()return w end;f.GetHeight=function()return h end
+    return f
+end
+UIParent=liveFrame(0,0,1400,850,true)
+CharacterFrame=liveFrame(12,180,538,480,true)
+ns.Window={frame=liveFrame(100,50,1200,750,true)}
+local a,b,obstacles=I.Bounds(CharacterFrame)
+local px,py=I.FindDock(a,b,obstacles,242,308)
+assert(px==558 and py==352,"main window covers without moving the companion")
+ns.Window.frame.IsVisible=function()return false end
+a,b,obstacles=I.Bounds(CharacterFrame)
+local nx,ny=I.FindDock(a,b,obstacles,242,308)
+assert(nx==px and ny==py,"closing main window restores the same dock")
 print("Inspect companion geometry and provider detection: PASS")

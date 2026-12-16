@@ -375,7 +375,17 @@ local function ReadProfile(compact)
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
         if compact then
-            return {scope="LOCAL",guid=data.me,rating=ReadRating(data),stats=stats,
+            local report=ReadRating(data)
+            local unranked=false
+            if not data.storageReason and not report then
+                unranked=data.peerReason=="disabled" or data.peerReason=="no_evidence"
+                if data.peerEvidence and data.me and type(data.current)=="number" and data.current>0
+                    and data.view and data.view.ProfileSummary then
+                    local own=data.view.ProfileSummary(data.me,data.current)
+                    unranked=own==nil or own.state=="inactive" and own.rating==nil
+                end
+            end
+            return {scope="LOCAL",guid=data.me,rating=report,unranked=unranked,stats=stats,
                 appearance={pins=pins},showcase=showcase}
         end
         local titles=ns.DuelistTitles.Model(awards)
