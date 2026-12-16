@@ -21,7 +21,8 @@ for _,client in ipairs({"forever","retail"}) do
             frames[#frames+1]=frame
             return frame
         end
-        for _,path in ipairs({"Core/CompetitiveScope.lua","Core/PersonalHistory.lua","Core/Challenges.lua",
+        for _,path in ipairs({"Core/CompetitiveScope.lua","Core/ResultConfirmation.lua","Core/MatchLedger.lua",
+            "Core/PersonalHistory.lua","Core/Challenges.lua",
             "Core/CompetitiveStorage.lua","Core/CompetitiveLifecycle.lua","Core/Achievements.lua",
             "Core/DuelistTitles.lua","Core/PersonalRecords.lua","Core/Rivalries.lua","Core/ClassMatchups.lua","UI/CompetitivePreview.lua"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
