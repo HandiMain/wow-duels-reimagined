@@ -68,7 +68,7 @@ for _,client in ipairs({"retail","forever"}) do
     B.Receive(q.body,q.sender);assert(#inbox==1 and reads==1,"reply throttle")
     local reply=Take()
     A.Receive(reply.body,c.fullName);assert(A.Snapshot().state=="checking")
-    A.Receive(reply.body:gsub("|s1%-e2%-a%-2|","|wrong|"),reply.sender);assert(A.Snapshot().state=="checking")
+    A.Receive(reply.body:gsub("|s1%-e2%-r1%-a%-2|","|wrong|"),reply.sender);assert(A.Snapshot().state=="checking")
     A.Receive(reply.body:gsub("|first|seasoned|challenger|","|first|first|challenger|"),reply.sender)
     assert(A.Snapshot().state=="checking","duplicate pins rejected")
     A.Receive(reply.body:gsub("|bronze|bronze|","|unknown|bronze|"),reply.sender)
@@ -134,8 +134,12 @@ for _,kind in ipairs({"retail","forever"}) do
     local snapshot=assert(ns.PublicProfile.NewInspectionPreview(person,model,kind,"Realm"))
     assert(snapshot.profile.peer.guid==person.guid and snapshot.profile.appearance.pins[1]=="first")
     assert(snapshot.profile.stats.wins==12 and snapshot.profile.stats.total==21 and snapshot.profile.stats.details.fastest==18)
-    assert(snapshot.profile.rating==nil and snapshot.profile.history==nil and model.stats.wins==1)
+    assert(snapshot.profile.rating and snapshot.profile.rating.rating==1745 and snapshot.profile.rating.peak==1810)
+    assert(snapshot.profile.rating.season==1 and snapshot.profile.rating.placed==1 and snapshot.profile.history==nil and model.stats.wins==1)
     assert(not ns.PublicProfile.Snapshot().enabled and not ns.PublicProfile.HasCached(person.guid))
+    model.rating={season=1,rating=1600,peak=1500,placed=1}
+    local invalid=assert(ns.PublicProfile.NewInspectionPreview(person,model,kind,"Realm"))
+    assert(invalid.profile.rating==nil,"invalid rating cannot be serialized")
     model.background="invalid"
     assert(not ns.PublicProfile.NewInspectionPreview(person,model,kind,"Realm"))
 end

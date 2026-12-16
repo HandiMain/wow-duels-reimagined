@@ -85,7 +85,7 @@ local function Rank(parent,size,division,inspect)
         local d=rankData
         if not d then return nil end
         local rank=d.rank
-        local body=d.scope=="SIMULATED" and L("SIMULATED") or ""
+        local body=d.scope=="SIMULATED" and L("SIMULATED") or d.scope=="PUBLIC_PROFILE" and L("SHARED PROFILE • PEER REPORTED") or ""
         if d.season and d.season>0 then body=body..(body~="" and "  •  " or "")..F("Season %d",d.season) end
         local function Line(value) body=body..(body~="" and "\n" or "")..value end
         if not rank or rank.provisional or type(d.rating)~="number" then
@@ -1188,15 +1188,15 @@ function U.CreateOpponentStatistics(profile)
     local heading=T(summary,"Player Statistics",19,C.pale)
     local caption=T(summary,"",12,C.muted)
     local metrics=Metrics(summary,{"Recorded duels","Wins","Losses","Win rate","Unresolved"})
-    local records=Panel(body,"profilePanel",11)
+    local records=ns.PersonalRecordsUI and ns.PersonalRecordsUI.ProfileSkin and ns.PersonalRecordsUI.ProfileSkin.Surface(body,"major") or Panel(body,"profilePanel",11)
     local recordTitle=T(records,"Personal Records",19,C.pale)
     local recordNote=T(records,"Retained duels • Countdown included • UTC days",12,C.muted)
     local labels={"Current streak","Best win streak","Longest loss streak","Average duel","Shortest victory","Longest duel","Most wins in a day","Most duels in a day","Most wins vs one rival","Consecutive duel days"}
     local keys={"signedStreak","bestStreak","worstStreak","averageDuration","fastest","longest","dailyWins","dailyDuels","rival","days"}
     local rows={}
     for i,label in ipairs(labels) do
-        local row=Panel(records,"profileMetrics",7)
-        row.caption=T(row,label,13,C.muted);row.value=T(row,"—",19,C.pale,"RIGHT")
+        local row=ns.PersonalRecordsUI and ns.PersonalRecordsUI.ProfileSkin and ns.PersonalRecordsUI.ProfileSkin.Surface(records,"card") or Panel(records,"profileMetrics",7)
+        row.caption=T(row,label,13,C.pale);row.value=T(row,"—",19,C.pale,"RIGHT")
         rows[i]=row
     end
     local together=U.CreateHistoryTogetherPane(body)
@@ -1324,7 +1324,7 @@ drag:SetFrameLevel(profile:GetFrameLevel()+6)
 drag:EnableMouse(true);drag:RegisterForDrag("LeftButton")
 drag:SetScript("OnDragStart",function() W.CloseChoices();card:StartMoving() end)
 drag:SetScript("OnDragStop",function() card:StopMovingOrSizing() end)
-local close=ns.Header.CreateCloseButton(card)
+local close=ns.Header.CreateCloseButton(card,true)
 close:SetPoint("TOPRIGHT",card,"TOPRIGHT",-12,-12)
 close:SetFrameLevel(profile:GetFrameLevel()+7)
 close:SetScript("OnClick",function() card:Hide() end)
@@ -1572,6 +1572,11 @@ function profile.Render()
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
     local hasProfile=p~=nil
     if not p then p={id=profileId,stats={},seasons={}} end
+    if shared and shared.rating then
+        local r=shared.rating
+        p.rating,p.peakRating=r.rating,r.peak
+        p.rank=ns.SeasonRules.Rank(r.rating,r.placed==1 and ns.SeasonRules.PLACEMENT_CREDIT or 0,r.placed==1 and ns.SeasonRules.MIN_RIVALS or 0)
+    end
     local v=p.identity
     if own and d.scope=="LOCAL" and ns.Group.ReadCompetitiveIdentity then
         local identity=ns.Group.ReadCompetitiveIdentity("player")
@@ -1646,8 +1651,8 @@ function profile.Render()
     local iconX=overview and w-rankW-icon-6 or w-icon-14
     Place(profileView.heroScene,profileView.profileHero,math.max(12,iconX-200),3,220,math.min(137,heroH-6))
     Place(profileView.profileEmblem,profileView.profileHero,iconX,overview and (heroH-icon)/2 or 6,icon,icon)
-    profileView.profileEmblem.Paint(p.rank,p.rating,profileSeason,d.scope)
-    profileView.profileEmblem:SetShown(not shared)
+    profileView.profileEmblem.Paint(p.rank,p.rating,shared and shared.rating and shared.rating.season or profileSeason,card.inspectionPreview and "SIMULATED" or d.scope)
+    profileView.profileEmblem:SetShown(not shared or overview and shared.rating~=nil)
     local left=overview and 18 or 12
     local identityWidth=overview and math.max(60,iconX-left-8) or w-rankW-20
     if S.ResizeText then S.ResizeText(profileView.profileName,overview and 32 or 25) end
@@ -1667,7 +1672,7 @@ function profile.Render()
         ns.PlayerShowcase.PaintPortrait(profileView.identityIcon,profileId,shared and not privateCached and "LOCAL" or d.scope,v)
     end
     Place(profileView.profileIdentity,profileView.profileHero,left+identityInset,identityY,math.max(1,identityWidth-identityInset),20)
-    Set(profileView.profileIdentity,v and ((race and race.." " or "")..(v.class or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
+    Set(profileView.profileIdentity,v and ((race and race.." " or "")..((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[v.class]) or (type(v.class)=="string" and v.class:sub(1,1)..v.class:sub(2):lower()) or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
     Place(profileView.profileRealm,profileView.profileHero,overview and left or equipped and left+120 or left,overview and (equipped and 79 or 63) or equipped and 82 or 65,math.max(1,identityWidth-(not overview and equipped and 120 or 0)),18)
     Set(profileView.profileRealm,v and v.realm or "—")
     if S.ConstrainText then
@@ -1679,7 +1684,7 @@ function profile.Render()
     Place(profileView.rankStatus,profileView.profileHero,rankX,heroH*.20,rankW,20)
     if S.ResizeText then S.ResizeText(profileView.profileRank,overview and 25 or 22) end
     Place(profileView.profileRank,profileView.profileHero,rankX,overview and heroH*.36 or 64,rankW,overview and 30 or 22)
-    if shared then Set(profileView.profileRank,"Not shared",nil,"source") else Set(profileView.profileRank,p.rank,nil,"rank") end
+    if shared and not shared.rating then Set(profileView.profileRank,"Not shared",nil,"source") else Set(profileView.profileRank,p.rank,nil,"rank") end
     local placement=Placement(d,p,profileSeason)
     if placement then Set(profileView.profileRank,"Placement %s",nil,"format",CreditText(placement)) end
     Place(profileView.profileRankCaption,profileView.profileHero,rankX,overview and heroH*.58 or 86,rankW,overview and 20 or 16)
@@ -1687,7 +1692,8 @@ function profile.Render()
         S.ConstrainText(profileView.profileRank,rankW,overview and 30 or 22,12)
         S.ConstrainText(profileView.profileRankCaption,rankW,overview and 20 or 16,9)
     end
-    if shared then Set(profileView.profileRankCaption,"Rating unavailable",nil,"source")
+    if shared and shared.rating then Set(profileView.profileRankCaption,Number(p.rating).."  •  "..F("Season %d",shared.rating.season))
+    elseif shared then Set(profileView.profileRankCaption,"Rating unavailable",nil,"source")
     elseif p.rating then Set(profileView.profileRankCaption,Number(p.rating)..(p.position and "  •  #"..p.position or ""))
     elseif placement then Set(profileView.profileRankCaption,"%d / %d rivals",nil,"format",placement.rivals,placement.required)
     else Set(profileView.profileRankCaption,"No active rating",nil,"source") end
@@ -1749,6 +1755,27 @@ function profile.Render()
     Place(profileView.profileGraphPanel,profile,x,graphY,w,graphH)
     if d.current>0 then Set(profileView.profileGraphTitle,"Rating Progression — Season %d",nil,"format",profileSeason)
     else Set(profileView.profileGraphTitle,"Rating Progression",nil,"source") end
+    profileView.profileGraph:SetShown(not shared)
+    profileView.graphDivider:SetShown(not shared)
+    if shared then
+        profileView.profileGraph.Paint({})
+        Set(profileView.profileGraphTitle,"Rating status",nil,"source")
+        profileView.profileGraphPanel:SetShown(shared.rating~=nil)
+        if shared.rating then
+            Place(profileView.graphSummary,profileView.profileGraphPanel,12,43,w-24,graphH-55)
+            FitMetrics(profileView.profileGraphMetrics,profileView.graphSummary,6,6,w-36,math.max(1,graphH-67))
+            for _,metric in ipairs(profileView.profileGraphMetrics) do
+                metric:Show();metric.line:Hide()
+                if metric.profileIcon then metric.profileIcon:Hide() end
+                local mw=(w-36)/2
+                metric.caption:SetJustifyH("CENTER");metric.value:SetJustifyH("CENTER")
+                Place(metric.caption,metric,4,10,mw-8,20)
+                Place(metric.value,metric,4,34,mw-8,32)
+            end
+            Set(profileView.profileGraphMetrics[1].value,Number(p.peakRating))
+            Set(profileView.profileGraphMetrics[2].value,Number(p.rating))
+        end
+    else
     local graphSide=overview and math.floor(w*.255) or 0
     if profileView.graphIcon then
         Place(profileView.graphIcon,profileView.profileGraphPanel,10,7,26,26)
@@ -1761,6 +1788,7 @@ function profile.Render()
     profileView.graphDivider:SetAlpha(.38)
     for i,metric in ipairs(profileView.profileGraphMetrics) do
         metric:SetShown(overview);metric.line:Hide()
+        if metric.profileIcon then metric.profileIcon:SetShown(overview) end
         local mh=(graphH-22)/2
         local mw=math.max(1,graphSide-8)
         Place(metric,profileView.graphSummary,4,2+(i-1)*mh,mw,mh)
@@ -1780,8 +1808,16 @@ function profile.Render()
         profileView.profileGraph.Paint(points)
         if profileView.profileGraphPanel.atmosphere then profileView.profileGraphPanel.atmosphere:SetPopulated(#points>0) end
     end
+    end -- local rating chart only
+    if shared then
+        if profileView.graphIcon then
+            Place(profileView.graphIcon,profileView.profileGraphPanel,10,7,26,26)
+            Place(profileView.profileGraphTitle,profileView.profileGraphPanel,40,7,w-52,26)
+        end
+    end
     if overview or profileTabs.active=="Achievements" then
         local ay=overview and h-awardH-44 or statY
+        if overview and shared and not shared.rating then ay=graphY end
         local ah=overview and awardH or h-ay
         Place(profileView.profileAwards,profile,x,ay,w,ah)
         if profileView.awardIcon then

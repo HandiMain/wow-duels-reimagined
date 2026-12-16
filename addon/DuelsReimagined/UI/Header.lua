@@ -14,11 +14,11 @@ local manualPeek, moving, folded = false, false, false
 local expandedHeight = frame:GetHeight()
 local alphaWhilePeeking = 0.16
 
-local function HeaderButton(name, title, detail, parent, withoutTooltip, compact)
+local function HeaderButton(name, title, detail, parent, withoutTooltip, compact, modern)
     local b = CreateFrame("Button", nil, parent or header)
     -- Native controls retain their hover, pressed and tooltip behavior.
     -- The three compact utility controls share a 32px visual height.
-    local mainHeader = parent == nil and not compact
+    local mainHeader = (parent == nil or modern) and not compact
     local size = compact or (name == "Close" and 24 or 29)
     if mainHeader then
         if name=="Close" then
@@ -134,8 +134,8 @@ end
 -- Keep one close-button art/interaction owner: the small popup X is exactly
 -- the normal header X (same forged red plate, icon, hover and click feedback),
 -- but has no tooltip in an already self-explanatory dialog.
-function Header.CreateCloseButton(parent)
-    return HeaderButton("Close", "Close", "Close dialog", parent, true)
+function Header.CreateCloseButton(parent, modern)
+    return HeaderButton("Close", "Close", "Close dialog", parent, true, nil, modern)
 end
 
 -- HUD controls share the same plated icon, hover, press and motion owner.

@@ -64,7 +64,7 @@ local function Decode(fields,client)
 end
 -- Optional public aggregate, explicitly negotiated via the request nonce.
 -- Older V2 peers still receive/return the original appearance-only packet.
--- No rating, peer identities, timestamps or individual observations travel.
+-- No individual observations, opponent identities or timestamps travel.
 local function Counts(w,l,u)
     local function Valid(n)return type(n)=="number" and n>=0 and n<=8192 and n==math.floor(n) end
     if not Valid(w) or not Valid(l) or not Valid(u) or w+l+u>8192 then return nil end
@@ -132,6 +132,32 @@ local function ReadDetails(data)
         end
     end
     return Details(values)
+end
+-- Optional display-only current-season snapshot. Never enters ranked evidence.
+-- Older peers understand the s1-e2 prefix and ignore the r1 capability.
+local function RatingReport(value)
+    if type(value)~="table" then return nil end
+    local function Int(v,min,max)return type(v)=="number" and v>=min and v<=max and v==math.floor(v) end
+    local season,rating,peak,placed=value.season,value.rating,value.peak,value.placed
+    if not Int(season,1,64) or not Int(rating,1,1000000000) or not Int(peak,rating,1000000000)
+        or not Int(placed,0,1) then return nil end
+    return {season=season,rating=rating,peak=peak,placed=placed}
+end
+local function EncodeRating(value)
+    local r=RatingReport(value)
+    if r then return table.concat({r.season,r.rating,r.peak,r.placed},",") end
+end
+local function DecodeRating(value)
+    if type(value)~="string" or #value>27 then return nil end
+    local s,r,p,b=value:match("^(%d+),(%d+),(%d+),([01])$")
+    return RatingReport({season=tonumber(s),rating=tonumber(r),peak=tonumber(p),placed=tonumber(b)})
+end
+local function ReadRating(data)
+    if not data.peerEvidence or not data.me or type(data.current)~="number" or data.current<1
+        or not data.view or not data.view.ProfileSummary then return nil end
+    local p=data.view.ProfileSummary(data.me,data.current)
+    if not p or type(p.rank)~="table" or type(p.rank.provisional)~="boolean" then return nil end
+    return RatingReport({season=data.current,rating=p.rating,peak=p.peakRating,placed=p.rank.provisional and 0 or 1})
 end
 local function Build(api)
     local function Evidence(code) if api.evidence then pcall(api.evidence,code) end end
@@ -210,7 +236,7 @@ local function Build(api)
         if not Active(now) then return false,"Player address unavailable or communication restricted." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
-        local nonce="s1-e2-"..api.prefix.."-"..seq
+        local nonce="s1-e2-r1-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -261,6 +287,7 @@ local function Build(api)
             local encoded=Encode(data,api.kind)
             if not encoded then return end
             local response=table.concat({"A",nonce,api.kind,me.guid,from,encoded},"|")
+            local baseResponse=response
             if nonce:sub(1,3)=="s1-" and type(data.stats)=="table" then
                 local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
                 if stats then
@@ -274,16 +301,32 @@ local function Build(api)
                     end
                 end
             end
+            if nonce:sub(1,9)=="s1-e2-r1-" then
+                local rating=EncodeRating(data.rating)
+                if rating then
+                    local stats=type(data.stats)=="table" and Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
+                    local counts=stats and table.concat({stats.wins,stats.losses,stats.unknown},",") or "-"
+                    local detail=stats and EncodeDetails(data.details) or "-"
+                    local extended=table.concat({baseResponse,counts,detail,rating},"|")
+                    if #extended<=237 then response=extended end
+                end
+            end
             if #response<=237 then pcall(api.send,response,sender) end
-        elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-" or #fields==14 and nonce:sub(1,6)=="s1-e2-") and Active(now) and pending and pending.nonce==nonce
+        elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-" or #fields==14 and nonce:sub(1,6)=="s1-e2-" or #fields==15 and nonce:sub(1,9)=="s1-e2-r1-") and Active(now) and pending and pending.nonce==nonce
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
             if not model then return end
-            local stats
-            if #fields>=13 then stats=DecodeCounts(fields[13]);if not stats then return end end
-            if #fields==14 then stats.details=DecodeDetails(fields[14]);if not stats.details then return end end
+            local stats,rating
+            if #fields>=13 and not (#fields==15 and fields[13]=="-") then
+                stats=DecodeCounts(fields[13]);if not stats then return end
+            end
+            if #fields>=14 and not (#fields==15 and fields[14]=="-") then
+                if not stats then return end
+                stats.details=DecodeDetails(fields[14]);if not stats.details then return end
+            end
+            if #fields==15 then rating=DecodeRating(fields[15]);if not rating then return end end
             pending=nil
-            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,expires=now+TTL}
+            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,rating=rating,expires=now+TTL}
             -- Only a validated reply populates this single session-local
             -- entry. No SavedVariables, refresh-on-read, or rank data.
             local archived=Copy(received);archived.expires=nil
@@ -333,7 +376,7 @@ local function ReadProfile()
         for _,id in ipairs(showcase.saved) do if showcase.byId[id] then pins[#pins+1]=id end end
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
-        return {title=titles.equipped,background=collections.equipped.background,
+        return {rating=ReadRating(data),title=titles.equipped,background=collections.equipped.background,
             border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats,
             details=stats and not data.recordingDisabled and ReadDetails(data) or nil}
     end)
@@ -353,6 +396,7 @@ function P.NewInspectionPreview(identity,model,kind,home)
     local normalize=ns.OpponentDiscovery.NormalizeSender
     if peer.guid==viewer.guid or normalize(peer.fullName)==normalize(viewer.fullName) then return nil end
     local sample=Copy(model)
+    sample.rating=sample.rating or {season=1,rating=1745,peak=1810,placed=1}
     sample.stats={wins=12,losses=8,unknown=1}
     sample.details={signedStreak=-2,bestStreak=4,worstStreak=3,averageDuration=72,fastest=18,longest=120,dailyWins=6,dailyDuels=9,rival=4,days=3}
     local a,b

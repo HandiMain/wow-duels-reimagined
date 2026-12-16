@@ -164,7 +164,7 @@ class CompetitiveUI(unittest.TestCase):
         for token in ('CreateFrame("Frame","DuelsReimaginedPlayerCard",UIParent)',
                       'card:SetMovable(true)', 'card:SetClampedToScreen(true)',
                       'card:StartMoving()', 'card:StopMovingOrSizing()',
-                      'ns.Header.CreateCloseButton(card)', 'U.OpenPlayerCard=OpenProfile',
+                      'ns.Header.CreateCloseButton(card,true)', 'U.OpenPlayerCard=OpenProfile',
                       'RemoveSpecial("DuelsReimaginedWindow")',
                       'ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)',
                       'profileSeason=v;profile.Render()end,card)'):
@@ -213,6 +213,18 @@ class CompetitiveUI(unittest.TestCase):
         self.assertNotIn('RequestFor(',ui.split('function profile.Render()',1)[1].split('card:HookScript("OnHide"',1)[0])
         self.assertIn('not ns.CompetitivePreview.IsActive()',ui)
         self.assertNotIn('PublicProfile.Request(',ui)
+
+    def test_inspect_rating_is_optional_display_only(self):
+        profile=read("Core/PublicProfile.lua")
+        ui=read("UI/CompetitiveUI.lua")
+        self.assertIn('data.view.ProfileSummary(data.me,data.current)',profile)
+        self.assertIn('if not data.peerEvidence',profile)
+        self.assertIn('nonce:sub(1,9)=="s1-e2-r1-"',profile)
+        self.assertIn('if #extended<=237 then response=extended end',profile)
+        self.assertIn('rating=DecodeRating(fields[15])',profile)
+        self.assertIn('p.rating,p.peakRating=r.rating,r.peak',ui)
+        self.assertIn('profileView.profileGraph:SetShown(not shared)',ui)
+        self.assertIn('ns.SeasonRules.Rank(r.rating',ui)
 
     def test_public_profile_sharing_has_no_preference(self):
         settings=read("Core/Settings.lua")
