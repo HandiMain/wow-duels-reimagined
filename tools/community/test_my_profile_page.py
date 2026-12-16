@@ -53,9 +53,11 @@ for _,w in ipairs({750,800,1024,1136,1400,1800}) do
         local g=P.Geometry(w,h)
         assert(g.portraitW>0 and g.rightW>0 and g.bottomH>0 and g.awardsH>0)
         assert(math.abs(g.rightX+g.rightW-w)<.001)
+        assert(g.height<=h and g.height<=w*.565+.001)
+        assert(math.abs(2*g.offsetY+g.height-h)<.001)
         assert(math.abs(g.awardsY+g.awardsH-g.topH)<.001)
         assert(g.identityH<g.statsY and g.statsY+g.statsH<g.awardsY)
-        assert(g.bottomY>g.topH and math.abs(g.bottomY+g.bottomH-h)<.001)
+        assert(g.bottomY>g.topH and math.abs(g.bottomY+g.bottomH-g.height)<.001)
         assert(g.recordsW+g.gap<w)
     end
 end

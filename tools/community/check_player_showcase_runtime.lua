@@ -42,6 +42,7 @@ end
 function methods:ClearModel() self.unit=nil end
 function methods:SetFacing(v) self.facing=v end
 function methods:SetPortraitZoom(v) self.zoom=v end
+function methods:RefreshCamera() self.cameraFits=(rawget(self,"cameraFits") or 0)+1 end
 local function Frame(parent,kind)
     local f=setmetatable({parent=parent,shown=true,scripts={},events={},kind=kind},{__index=function(_,k)return methods[k] or (type(k)=="string" and k:match("^[A-Z]") and noop or nil) end})
     frames[#frames+1]=f
@@ -105,7 +106,15 @@ assert(not crest:IsVisible() and HasTexture(K.ShowcaseTextureFor({id="faction"},
 pane.Paint("Player-1-ME","SIMULATED",{class="WARRIOR",faction="Neutral"})
 assert(not crest:IsVisible())
 pane.Paint("Player-1-ME","LOCAL",identity)
-assert(#models==1 and models[1].unit=="player" and models[1]:GetAlpha()==1)
+assert(#models==1 and models[1].unit=="player" and models[1]:GetAlpha()==0)
+local function Settle()
+    for _,m in ipairs(models)do
+        local tick=m.scripts.OnUpdate
+        if tick then tick(m) end
+    end
+end
+Settle()
+assert(models[1]:GetAlpha()==1 and not models[1].scripts.OnUpdate)
 assert(P.Race("Player-1-ME","LOCAL")=="Human" and not P.Race("Player-1-ME","SIMULATED"))
 local ownLoads=models[1].unitLoads
 Event("PLAYER_TARGET_CHANGED");Event("PLAYER_FOCUS_CHANGED")
@@ -114,7 +123,7 @@ pane.Paint("Player-1-ME","SIMULATED",identity)
 assert(not models[1].unit)
 for _,f in ipairs(frames) do assert(not next(f.events),"simulated view releases live events") end
 pane.Paint("Player-1-ME","LOCAL",identity)
-assert(models[1].unit=="player")
+assert(models[1].unit=="player");Settle()
 local overlay
 for _,f in ipairs(frames) do if f.scripts.OnMouseWheel then overlay=f end end
 assert(overlay and overlay:IsVisible())
@@ -122,6 +131,14 @@ overlay.scripts.OnMouseDown(overlay,"LeftButton");assert(overlay.scripts.OnUpdat
 x=50;overlay.scripts.OnUpdate();assert(models[1].facing>0)
 overlay.scripts.OnMouseWheel(overlay,4);assert(models[1].zoom==.4)
 mouse=false;overlay.scripts.OnUpdate();assert(not overlay.scripts.OnUpdate)
+local fitted,loaded,face,zoom=models[1].cameraFits,models[1].unitLoads,models[1].facing,models[1].zoom
+pane.SetIdentityInset(62)
+for _=1,20 do models[1].scripts.OnSizeChanged(models[1]) end
+assert(models[1].cameraFits==fitted and models[1].unitLoads==loaded)
+Settle()
+assert(models[1].cameraFits==fitted+1 and models[1].unitLoads==loaded and models[1].facing==face and models[1].zoom==zoom)
+assert(not models[1].scripts.OnUpdate,"resize fit must not poll")
+pane.SetIdentityInset(0);Settle()
 mode=false;pane.Paint("Player-1-ME","LOCAL",identity)
 assert(models[1].unit==nil and HasTexture("portrait:player"))
 mode=true;pane.Paint("Player-1-RIVAL","LOCAL",identity)
@@ -132,7 +149,7 @@ target="Player-1-RIVAL";Event("PLAYER_TARGET_CHANGED");assert(models[1].unit=="t
 combat=true;Event("PLAYER_REGEN_DISABLED");assert(models[1].unit==nil)
 combat=false;Event("PLAYER_REGEN_ENABLED");assert(models[1].unit=="target")
 pane:Hide()
-assert(models[1].unit==nil and not overlay.scripts.OnUpdate)
+assert(models[1].unit==nil and not overlay.scripts.OnUpdate and not models[1].scripts.OnUpdate)
 for _,f in ipairs(frames) do assert(not next(f.events)) end
 pane:Show();pane.Paint("Player-1-ME","LOCAL",identity);assert(#models==1 and models[1].unit=="player")
 local preview=Frame(root,"Frame")
@@ -213,8 +230,12 @@ do
     clock=11;pane.Paint("Player-1-ME","LOCAL",identity)
     assert(model.unitLoads==loads+1,"bounded retry on next paint")
     model.scripts.OnModelLoaded(model)
-    assert(model:GetAlpha()==1)
-    pane:Hide();assert(not model.unit)
+    assert(model:GetAlpha()==0 and model.scripts.OnUpdate)
+    Settle()
+    assert(model:GetAlpha()==1 and not model.scripts.OnUpdate)
+    model.scripts.OnSizeChanged(model)
+    assert(model.scripts.OnUpdate)
+    pane:Hide();assert(not model.unit and not model.scripts.OnUpdate)
     methods.SetUnit=original;GetTime=savedTime
 end
 print("Player model pending-load reuse: PASS")

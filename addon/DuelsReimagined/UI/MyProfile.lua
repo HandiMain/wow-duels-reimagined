@@ -34,10 +34,10 @@ local function Rate(n)return type(n)=="number" and string.format("%.1f%%",n*100)
 local function Streak(n)return type(n)=="number" and n~=0 and F(n>0 and "%dW" or "%dL",math.abs(n)) or "—" end
 local function Go(section,key)return ns.Navigation.SelectKey(section,key) end
 local function Refresh()U.Refresh()end
-local function Panel(parent,plate)
+local function Panel(parent,plate,corner)
     local f=CreateFrame("Frame",nil,parent)
     S.Skin(f,C.body,{corner=10,edge=C.goldDim,shine=.08,shade=.10,rim=0})
-    S.Plate(f,plate or "profilePanel",{corner=12,center=false,layer="BORDER",sublevel=2})
+    S.Plate(f,plate or "profilePanel",{corner=corner or 12,center=false,layer="BORDER",sublevel=2})
     return f
 end
 local function Button(parent,label,fn,bright)
@@ -75,13 +75,14 @@ end
 -- One fixed composition, fitted to the actual existing main content bounds.
 -- The approved lower panels span the full width, not just the right column.
 function P.Geometry(w,h)
-    local gap=math.max(5,math.min(12,w*.010,h*.025))
-    local bottomH=math.min(170,h*.255)
-    local topH=math.max(1,h-bottomH-gap)
+    local height=math.min(h,w*.565)
+    local gap=math.max(5,math.min(14,w*.010,height*.025))
+    local bottomH=height*.255
+    local topH=math.max(1,height-bottomH-gap)
     local portraitW=math.floor((w-gap)*.36)
     local identityH=math.floor(topH*.35)
-    local statsH=math.min(74,math.floor(topH*.16))
-    return {gap=gap,topH=topH,bottomY=topH+gap,bottomH=bottomH,
+    local statsH=math.floor(topH*.16)
+    return {height=height,offsetY=(h-height)/2,gap=gap,topH=topH,bottomY=topH+gap,bottomH=bottomH,
         portraitW=portraitW,rightX=portraitW+gap,rightW=w-portraitW-gap,
         identityH=identityH,statsY=identityH+gap,statsH=statsH,
         awardsY=identityH+statsH+2*gap,awardsH=math.max(1,topH-identityH-statsH-2*gap),
@@ -92,8 +93,9 @@ local function Metrics(parent,full)
     local defs={{"Wins","IconWin"},{"Losses","IconLoss"},{"Win Rate","IconRate"},{"Highest Rating","IconPeak"}}
     if full then defs[5]={"Current Streak","IconStreak"};defs[6]={"Best Streak","IconStreak"} end
     for i,def in ipairs(defs)do
-        local cell={icon=S.InfoArt(f,def[2]),label=Text(f,def[1],12,C.muted),value=Text(f,nil,22,C.pale)}
-        if i==4 and S.ProfileMark then cell.icon:Hide();cell.icon=S.ProfileMark(f,3) end
+        local mark=({1,nil,2,3})[i]
+        local icon=mark and S.ProfileMark(f,mark) or S.InfoArt(f,def[2])
+        local cell={icon=icon,label=Text(f,def[1],13,C.muted),value=Text(f,nil,25,C.pale)}
         if i>1 then cell.rule=Rule(f) end
         f.cells[i]=cell
     end
@@ -102,7 +104,7 @@ local function Metrics(parent,full)
         local values={known and Number(stat.wins or 0) or "—",known and Number(stat.losses or 0) or "—",
             known and Rate(stat.winRate) or "—",Number(peak),known and Streak(stat.signedStreak or stat.currentStreak) or "—",known and Streak(stat.bestStreak) or "—"}
         for i,cell in ipairs(f.cells)do
-            local x=(i-1)*cw;local size=math.max(12,math.min(34,h*.58,cw*.25))
+            local x=(i-1)*cw;local size=math.max(12,math.min(42,h*.66,cw*.27))
             Place(cell.icon,f,x+7,(h-size)/2,size,size)
             local tx=x+size+14;local tw=math.max(1,cw-size-20)
             local lh=math.min(20,h*.38)
@@ -128,22 +130,27 @@ end
 local function BuildOverview(v)
     local o=CreateFrame("Frame",nil,v.body);o:SetAllPoints(v.body);o:Hide()
     o.portrait=CreateFrame("Frame",nil,o)
-    o.nameplate=Panel(o.portrait,"profileSlot")
-    o.name=Text(o.nameplate,nil,21,C.pale,"CENTER")
-    o.identity=Text(o.nameplate,nil,11,C.text,"CENTER")
-    o.realm=Text(o.nameplate,nil,11,C.muted,"CENTER")
-    o.hero=Panel(o,"profileShell")
+    o.nameplate=Panel(o.portrait,"profilePortrait",20)
+    o.name=Text(o.nameplate,nil,22,C.pale,"CENTER")
+    o.identity=Text(o.nameplate,nil,13,C.text,"CENTER")
+    o.realm=Text(o.nameplate,nil,12,C.muted,"CENTER")
+    o.classIcon=o.nameplate:CreateTexture(nil,"ARTWORK",nil,2)
+    o.hero=Panel(o,"profileShell",24)
+    -- One continuous scene under the identity; no exposed edge between a
+    -- solid card and a rectangular image. Keep art below live text.
     o.scene=o.hero:CreateTexture(nil,"BACKGROUND",nil,4)
-    o.scene:SetTexture(ROOT.."ProfileHeader.png");o.scene:SetTexCoord(0,1,40/256,216/256);o.scene:SetAlpha(.85)
+    o.scene:SetTexture(ROOT.."ProfileHeader.png");o.scene:SetAlpha(.92)
     o.fade=o.hero:CreateTexture(nil,"ARTWORK",nil,-1)
-    o.fade:SetColorTexture(.045,.037,.031,.78)
+    o.fade:SetTexture("Interface\\Buttons\\WHITE8X8")
+    o.fade:SetVertexColor(.045,.037,.031,1)
     if o.fade.SetGradient and CreateColor then
-        pcall(o.fade.SetGradient,o.fade,"HORIZONTAL",CreateColor(.045,.037,.031,.94),CreateColor(.045,.037,.031,0))
-    end
-    o.rank=U.CreateRankEmblem(o.hero,128,true,true)
-    o.heroName=Text(o.hero,nil,29,C.pale)
-    o.heroIdentity=Text(o.hero,nil,13,C.text)
-    o.heroTitle=Text(o.hero,nil,14,C.gold)
+        local ok=pcall(o.fade.SetGradient,o.fade,"HORIZONTAL",CreateColor(.045,.037,.031,.96),CreateColor(.045,.037,.031,0))
+        if not ok then o.fade:SetColorTexture(.045,.037,.031,.58) end
+    else o.fade:SetColorTexture(.045,.037,.031,.58) end
+    o.rank=U.CreateRankEmblem(o.hero,128,false,true)
+    o.heroName=Text(o.hero,nil,34,C.pale)
+    o.heroIdentity=Text(o.hero,nil,15,C.text)
+    o.heroTitle=Text(o.hero,nil,15,C.gold)
     o.heroRealm=Text(o.hero,nil,12,C.muted)
     o.metrics=Metrics(o,false)
     o.highlights=S.InformationPanel(o,"Achievement Highlights","IconRank")
@@ -154,8 +161,8 @@ local function BuildOverview(v)
         slot.holder=CreateFrame("Frame",nil,slot)
         slot.icon=slot.holder:CreateTexture(nil,"ARTWORK",nil,1);slot.icon:SetAllPoints(slot.holder)
         slot.empty=S.ProfileMark(slot,4)
-        slot.label=Text(slot,nil,13,C.pale,"CENTER")
-        slot.detail=Text(slot,nil,11,C.muted,"CENTER")
+        slot.label=Text(slot,nil,16,C.pale,"CENTER")
+        slot.detail=Text(slot,nil,12,C.muted,"CENTER")
         slot.rule=Rule(slot)
         slot:EnableMouse(true)
         ns.Tooltips.Bind(slot,function()
@@ -163,12 +170,12 @@ local function BuildOverview(v)
         end)
         o.slots[i]=slot
     end
-    o.records=S.InformationPanel(o,"Personal Records","IconStats")
+    o.records=S.InformationPanel(o,"Personal Records",function(parent)return S.ProfileMark(parent,2)end)
     o.recordRows={}
     for i,def in ipairs({{"Longest Winning Streak",3},{"Fastest Victory",nil},{"Most Fought Class",nil},{"Peak Rating",7}})do
         local r=CreateFrame("Frame",nil,o.records.Body)
         r.icon=def[2] and S.ProfileMark(r,def[2]) or S.InfoArt(r,i==2 and "IconSeason" or "IconDuel")
-        r.label=Text(r,def[1],12,C.text);r.value=Text(r,nil,13,C.pale,"RIGHT");r.rule=Rule(r)
+        r.label=Text(r,def[1],14,C.text);r.value=Text(r,nil,15,C.pale,"RIGHT");r.rule=Rule(r)
         o.recordRows[i]=r
     end
     o.activity=S.InformationPanel(o,"Recent Activity","IconSeason")
@@ -177,8 +184,8 @@ local function BuildOverview(v)
     o.rows={}
     for i=1,3 do
         local r=CreateFrame("Button",nil,o.activity.Body);r:RegisterForClicks("LeftButtonUp")
-        r.icon=S.InfoArt(r,"IconDuel");r.name=Text(r,nil,12,C.text)
-        r.outcome=Text(r,nil,12,C.muted);r.date=Text(r,nil,11,C.muted,"RIGHT");r.rule=Rule(r)
+        r.icon=S.ProfileMark(r,1);r.name=Text(r,nil,14,C.text)
+        r.outcome=Text(r,nil,14,C.muted);r.date=Text(r,nil,12,C.muted,"RIGHT");r.rule=Rule(r)
         local hover=S.Fill(r,C.selected,"BACKGROUND");hover:SetAllPoints(r);hover:SetAlpha(0)
         r:SetScript("OnEnter",function()hover:SetAlpha(.18)end)
         r:SetScript("OnLeave",function()hover:SetAlpha(0)end)
@@ -192,35 +199,59 @@ local function BuildOverview(v)
 end
 local function LayoutOverview(v,d,m,w,h)
     local o=v.overview;local g=P.Geometry(w,h)
+    Place(o,v.body,0,g.offsetY,w,g.height)
     Place(o.portrait,o,0,0,g.portraitW,g.topH)
-    local plateH=math.min(55,g.topH*.16)
+    local plateH=math.min(68,g.topH*.18)
     local showcase=EnsureShowcase(v);showcase.Reparent(o.portrait)
-    showcase.SetProfileFrame(true)
-    Place(showcase,o.portrait,0,0,g.portraitW,g.topH-plateH+3)
-    showcase:Show()
-    showcase.Paint(d.me,d.scope,m.identity,m.appearance,true)
-    local plateW=g.portraitW*.88
-    Place(o.nameplate,o.portrait,(g.portraitW-plateW)/2,g.topH-plateH,plateW,plateH)
+    showcase.SetProfileFrame(true,true)
+    -- Same outer border spans both the scene and the inset identity plaque.
+    Place(showcase,o.portrait,0,0,g.portraitW,g.topH)
+    showcase.SetIdentityInset(plateH+7)
+    local plateW=g.portraitW*.84
+    Place(o.nameplate,o.portrait,(g.portraitW-plateW)/2,g.topH-plateH-7,plateW,plateH)
     o.nameplate:SetFrameLevel(showcase:GetFrameLevel()+5)
     Set(o.name,m.name);Set(o.identity,m.shortIdentity);Set(o.realm,m.realm)
-    Fit(o.name,o.nameplate,8,1,plateW-16,plateH*.43,10)
-    Fit(o.identity,o.nameplate,8,plateH*.43,plateW-16,plateH*.29,8)
-    Fit(o.realm,o.nameplate,8,plateH*.70,plateW-16,plateH*.27,8)
+    local class=m.identity and m.identity.class
+    local classSize=math.min(30,plateH*.50)
+    o.classIcon:SetShown(type(class)=="string" and class:match("^[A-Z]+$")~=nil)
+    if type(class)=="string" and class:match("^[A-Z]+$") then
+        o.classIcon:SetTexture("Interface\\Icons\\ClassIcon_"..class);o.classIcon:SetTexCoord(.07,.93,.07,.93)
+    end
+    Place(o.classIcon,o.nameplate,12,(plateH-classSize)/2,classSize,classSize)
+    local inset=math.min(classSize+18,plateW*.23)
+    Fit(o.name,o.nameplate,inset,2,plateW-2*inset,plateH*.43,10)
+    Fit(o.identity,o.nameplate,inset,plateH*.43,plateW-2*inset,plateH*.29,8)
+    Fit(o.realm,o.nameplate,inset,plateH*.70,plateW-2*inset,plateH*.27,8)
+    showcase:Show()
+    showcase.Paint(d.me,d.scope,m.identity,m.appearance,true)
 
     local rw,ih=g.rightW,g.identityH
     Place(o.hero,o,g.rightX,0,rw,ih)
-    Place(o.scene,o.hero,rw*.33,3,rw*.67-3,ih-6)
-    Place(o.fade,o.hero,rw*.33,3,rw*.43,ih-6)
-    local badge=math.min(ih-12,rw*.25,148)
+    Place(o.scene,o.hero,3,3,rw-6,ih-6)
+    local aspect=(rw-6)/math.max(1,ih-6)
+    local sourceAspect=1024/176
+    local u,vv=0,0
+    if aspect<sourceAspect then u=(1-aspect/sourceAspect)/2
+    else vv=(1-sourceAspect/aspect)/2 end
+    o.scene:SetTexCoord(u,1-u,(40+176*vv)/256,(216-176*vv)/256)
+    Place(o.fade,o.hero,3,3,rw*.80,ih-6)
+    local badge=math.min(ih*.88,rw*.25,174)
     Place(o.rank,o.hero,9,(ih-badge)/2,badge,badge)
     local p=m.profile
     o.rank.Paint(p and p.rank,p and p.rating,d.current,d.scope)
     local tx=badge+22;local tw=rw-tx-12
-    Set(o.heroName,m.name);Fit(o.heroName,o.hero,tx,ih*.13,tw,ih*.29,12)
-    Set(o.heroIdentity,m.longIdentity);Fit(o.heroIdentity,o.hero,tx,ih*.44,tw,ih*.19,9)
-    Set(o.heroTitle,m.title and L(m.title) or "");Fit(o.heroTitle,o.hero,tx,ih*.64,tw,ih*.16,9)
+    local line=math.min(32,ih*.24)
+    local titleH=math.min(24,ih*.17)
+    local subH=math.min(20,ih*.16)
+    local block=line+subH+subH+(m.title and titleH or 0)+8
+    local y=math.max(6,(ih-block)/2)
+    Set(o.heroName,m.name);Fit(o.heroName,o.hero,tx,y,tw,line,12)
+    Set(o.heroIdentity,m.longIdentity);Fit(o.heroIdentity,o.hero,tx,y+line+3,tw,subH,9)
+    o.heroTitle:SetShown(m.title~=nil)
+    Set(o.heroTitle,m.title and L(m.title) or "");Fit(o.heroTitle,o.hero,tx,y+line+subH+4,tw,titleH,9)
     local source=d.storageReason and "Local data unavailable" or d.recordingDisabled and "Local • Recording disabled" or "Local data"
-    Set(o.heroRealm,m.realm.." • "..L(source));Fit(o.heroRealm,o.hero,tx,ih*.81,tw,ih*.15,8)
+    Set(o.heroRealm,m.realm.." • "..L(source))
+    Fit(o.heroRealm,o.hero,tx,y+line+subH+(m.title and titleH or 0)+6,tw,subH,8)
 
     Place(o.metrics,o,g.rightX,g.statsY,rw,g.statsH)
     o.metrics.Paint(rw,g.statsH,m.stat,m.peak,m.known)
@@ -231,15 +262,19 @@ local function LayoutOverview(v,d,m,w,h)
     for i,slot in ipairs(o.slots)do
         local id=m.pins.saved[i];local row=id and m.pins.byId[id]
         slot.row=row;Place(slot,o.highlights.Body,(i-1)*(cw+gap),0,cw,sh)
-        local size=math.max(12,math.min(cw*.57,sh*.56,76))
-        Place(slot.holder,slot,(cw-size)/2,3,size,size);Place(slot.empty,slot,(cw-size)/2,3,size,size)
+        local labelH=math.max(11,math.min(22,sh*.18))
+        local detailH=math.max(10,math.min(18,sh*.15))
+        local size=math.max(12,math.min(cw*.60,sh-labelH-detailH-16,94))
+        local block=size+labelH+detailH+12
+        local top=math.max(2,(sh-block)/2)
+        Place(slot.holder,slot,(cw-size)/2,top,size,size);Place(slot.empty,slot,(cw-size)/2,top,size,size)
         slot.holder:SetShown(row~=nil);slot.empty:SetShown(row==nil)
         if row then ns.AchievementUI.PaintAchievementIcon(slot.icon,row.id,false,slot.holder) end
-        local line=math.min(sh-25,size+7);Place(slot.rule,slot,7,line,cw-14,1)
+        local line=top+size+4;Place(slot.rule,slot,7,line,cw-14,1)
         Set(slot.label,row and L(row.title) or L(id and "Unavailable" or "Empty"))
-        Fit(slot.label,slot,5,line+1,cw-10,math.max(10,(sh-line)*.55),8)
+        Fit(slot.label,slot,5,line+2,cw-10,labelH,8)
         Set(slot.detail,row and L("Achievement") or L("No achievement selected"))
-        Fit(slot.detail,slot,5,line+math.max(10,(sh-line)*.55),cw-10,math.max(8,(sh-line)*.40),8)
+        Fit(slot.detail,slot,5,line+labelH+4,cw-10,detailH,8)
     end
 
     local bw=g.recordsW;local aw=w-bw-g.gap
@@ -254,10 +289,11 @@ local function LayoutOverview(v,d,m,w,h)
         Number(m.peak)}
     for i,r in ipairs(o.recordRows)do
         Place(r,o.records.Body,0,(i-1)*rh,rw2,rh)
-        local size=math.min(22,rh-2)
+        local size=math.max(1,math.min(26,rh-2))
         if i==3 then
-            r.icon:SetTexture(most and ("Interface\\Icons\\ClassIcon_"..most.class) or "Interface\\Icons\\INV_Misc_QuestionMark")
-            r.icon:SetTexCoord(.07,.93,.07,.93)
+            -- A clean neutral icon when no class has been observed.
+            r.icon:SetTexture(most and ("Interface\\Icons\\ClassIcon_"..most.class) or "Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\InfoPanel\\IconDuel.png")
+            r.icon:SetTexCoord(most and .07 or 0,most and .93 or 1,most and .07 or 0,most and .93 or 1)
         end
         Place(r.icon,r,2,(rh-size)/2,size,size)
         Fit(r.label,r,size+9,0,rw2*.66-size-9,rh,8)

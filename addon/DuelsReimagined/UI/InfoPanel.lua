@@ -27,7 +27,7 @@ function S.InformationPanel(parent,title,icon)
     local label=S.Text(f,title,18,C.pale,nil,"display")
     label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
     if ns.Localization then ns.Localization.Bind(label,title) end
-    local glyph=icon and Art(f,icon,"ARTWORK",1)
+    local glyph=type(icon)=="function" and icon(f) or icon and Art(f,icon,"ARTWORK",1)
     local content=CreateFrame("Frame",nil,f);f.Body=content;f.Title=label
     local bodyArt
     function f.SetBodyArt(name)

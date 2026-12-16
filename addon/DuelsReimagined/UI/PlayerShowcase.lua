@@ -324,14 +324,14 @@ function P.Create(parent,profileDecor)
     local border=P.CreateBorder(panel)
     -- Separate extracted rim on a non-interactive layer above the live
     -- PlayerModel. Non-default collectible borders keep their own painter.
-    local portraitFrame,profileFrameWanted
+    local portraitFrame,portraitPlate,profileFrameWanted
     local defaultRim=border.skin and border.skin.groups and border.skin.groups[4]
     local defaultRimAlpha=defaultRim and defaultRim:GetAlpha()
     if profileDecor then
         portraitFrame=CreateFrame("Frame",nil,panel)
         portraitFrame:SetAllPoints(panel);portraitFrame:EnableMouse(false)
         portraitFrame:SetFrameLevel(panel:GetFrameLevel()+4)
-        S.Plate(portraitFrame,"profilePortrait",{corner=23,center=false,layer="ARTWORK",sublevel=1})
+        portraitPlate=S.Plate(portraitFrame,"profilePortrait",{corner=23,center=false,layer="ARTWORK",sublevel=1})
         if S.ProfileMark then
             local top=S.ProfileMark(portraitFrame,5,"OVERLAY")
             top:SetSize(82,82);top:SetPoint("CENTER",portraitFrame,"TOP",0,-1)
@@ -340,8 +340,9 @@ function P.Create(parent,profileDecor)
         end
         portraitFrame:Hide()
     end
-    function panel.SetProfileFrame(on)
+    function panel.SetProfileFrame(on,ornate)
         profileFrameWanted=on==true
+        if portraitPlate then portraitPlate:SetStyle(ornate and "profileShell" or "profilePortrait") end
         if portraitFrame and not profileFrameWanted then
             portraitFrame:Hide()
             if defaultRim then defaultRim:SetAlpha(defaultRimAlpha) end
@@ -364,10 +365,12 @@ function P.Create(parent,profileDecor)
     panel:HookScript("OnSizeChanged",function()if panel:IsVisible() then FitCrest() end end)
     crest:SetAlpha(.14);crest:Hide()
     local art,artFaction,artMode,effectArt,effectLayer
+    local identityInset=0
+    local function SceneInset()return identityInset>0 and identityInset+24 or 38 end
     local function FitEffect()
         if not effectArt or effectArt.style=="none" then if effectLayer then effectLayer.Stop() end;return end
         if not panel:IsVisible() then return end
-        local w,h=panel:GetWidth()-12,panel:GetHeight()-44
+        local w,h=panel:GetWidth()-12,panel:GetHeight()-6-SceneInset()
         if w<=0 or h<=0 then return end
         if not effectLayer then effectLayer=P.CreateEffectLayer(panel,backdrop) end
         effectLayer:SetFrameLevel(panel:GetFrameLevel()+3)
@@ -383,7 +386,7 @@ function P.Create(parent,profileDecor)
     local function FitBackdrop()
         local w,h=panel:GetWidth(),panel:GetHeight()
         if art and Read(w) and Read(h) and type(w)=="number" and type(h)=="number" then
-            artMode=P.PaintBackdrop(backdrop,art,artFaction,w-12,h-44,true)
+            artMode=P.PaintBackdrop(backdrop,art,artFaction,w-12,h-6-SceneInset(),true)
         end
     end
     panel:HookScript("OnSizeChanged",function()if panel:IsVisible() then FitBackdrop() end end)
@@ -403,7 +406,7 @@ function P.Create(parent,profileDecor)
     end
     local function Clear()
         ready=false;requestedModel=nil;requestedAt=nil;StopDrag()
-        if model then model:SetAlpha(0);Method(model,"ClearModel");model:Hide() end
+        if model then model:SetScript("OnUpdate",nil);model:SetAlpha(0);Method(model,"ClearModel");model:Hide() end
         if overlay then overlay:Hide() end
     end
     local function Current()
@@ -416,13 +419,45 @@ function P.Create(parent,profileDecor)
         Method(model,"SetFacing",facing)
         Method(model,"SetPosition",0,0,0)
     end
+    -- The model can load before anchor-driven dimensions settle. Refit once
+    -- on the next visible frame, after load or size changes, without another
+    -- SetUnit or permanent update loop. Retain the user's facing and zoom.
+    local function QueueCamera()
+        if not model or not ready or not panel:IsVisible() then return end
+        model:SetScript("OnUpdate",function(self)
+            self:SetScript("OnUpdate",nil)
+            if not panel:IsVisible() or not ready or not requestedModel or not Current() then return end
+            Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
+            caption:SetText(L("Drag to rotate - Scroll to zoom"))
+        end)
+    end
+    function panel.SetIdentityInset(height)
+        local nextInset=math.max(0,tonumber(height) or 0)
+        if nextInset==identityInset then return end
+        identityInset=nextInset
+        backdrop:ClearAllPoints()
+        backdrop:SetPoint("TOPLEFT",panel,"TOPLEFT",6,-6)
+        backdrop:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,SceneInset())
+        caption:ClearAllPoints()
+        local captionY=identityInset>0 and identityInset+4 or captionInset
+        caption:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",7,captionY)
+        caption:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-7,captionY)
+        portrait:ClearAllPoints()
+        portrait:SetPoint("CENTER",panel,"CENTER",0,16+identityInset/2)
+        if model then
+            model:ClearAllPoints()
+            model:SetPoint("TOPLEFT",panel,"TOPLEFT",8,-8)
+            model:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-8,SceneInset()+2)
+        end
+        if panel:IsVisible() then FitBackdrop();FitCrest();FitEffect();QueueCamera() end
+    end
     local function CreateModel()
         if model then return true end
         local ok,frame=pcall(CreateFrame,"PlayerModel",nil,panel)
         if not ok or not frame then return false end
         model=frame
         model:SetPoint("TOPLEFT",panel,"TOPLEFT",8,-8)
-        model:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-8,40)
+        model:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-8,SceneInset()+2)
         model:SetFrameLevel(panel:GetFrameLevel()+1)
         model:SetAlpha(0);model:Hide()
         overlay=CreateFrame("Frame",nil,panel)
@@ -430,9 +465,10 @@ function P.Create(parent,profileDecor)
         overlay:EnableMouse(true);overlay:EnableMouseWheel(true);overlay:Hide()
         model:SetScript("OnModelLoaded",function()
             if not panel:IsVisible() or not requestedModel or not Current() then return end
-            ready=true;requestedAt=nil;Camera();portrait:Hide();model:SetAlpha(1);overlay:Show()
-            caption:SetText(L("Drag to rotate - Scroll to zoom"))
+            ready=true;requestedAt=nil;QueueCamera()
         end)
+        model:HookScript("OnSizeChanged",QueueCamera)
+        panel:HookScript("OnSizeChanged",QueueCamera)
         overlay:SetScript("OnMouseDown",function(self,button)
             if button~="LeftButton" or not ready or not Current() then return end
             local x=Call(GetCursorPosition)
@@ -529,6 +565,7 @@ function P.Create(parent,profileDecor)
     function panel.Reparent(host)
         if panel:GetParent()==host then return end
         panel:SetParent(host);panel:SetFrameLevel(host:GetFrameLevel()+1)
+        panel.SetIdentityInset(0)
         if model then model:SetFrameLevel(panel:GetFrameLevel()+1) end
         if overlay then overlay:SetFrameLevel(model:GetFrameLevel()+1) end
         modelToggle:SetFrameLevel(panel:GetFrameLevel()+5)
