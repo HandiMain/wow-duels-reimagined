@@ -3,7 +3,7 @@ local _,ns=...
 -- rank eligibility, or proof of honest client data.
 local P={}
 ns.OpponentDiscovery=P
-local WAIT,GAP,TTL=8,3,60
+local WAIT,GAP,TTL,RENEW_BEFORE=8,3,60,10
 local PROTOCOL="1"
 local function Plain(v)
     if type(issecretvalue)=="function" then
@@ -49,6 +49,11 @@ local function Build(api)
     local pending,lastProbe,lastReply,seq=nil,-math.huge,-math.huge,0
     local listeners={}
     local confirmed,requester
+    local watched,renewalTimer
+    local ArmRenewal
+    local function CancelRenewal()
+        if renewalTimer then renewalTimer:Cancel();renewalTimer=nil end
+    end
     function D.Subscribe(fn)
         if type(fn)~="function" then return function()end end
         listeners[fn]=true;return function()listeners[fn]=nil end
@@ -63,6 +68,7 @@ local function Build(api)
         state={state=status,reason=why,revision=state.revision+1,scope=api.scope,
             rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer}
         for fn in pairs(listeners) do pcall(fn) end
+        if ArmRenewal then ArmRenewal() end
         if untilTime and status~="checking" then
             local revision=state.revision
             local now=api.now()
@@ -89,11 +95,17 @@ local function Build(api)
     end
     Expire=function(now)
         if pending and now>=pending.deadline then
-            local who=pending.peer
+            local q=pending
             pending=nil
-            Change("unknown","no_reply",who)
-            Evidence("discovery_no_reply")
-        elseif state.expiresAt and now>=state.expiresAt then
+            if q.renewal then
+                -- An unanswered refresh cannot extend the prior verified lifetime.
+                Evidence("discovery_renewal_no_reply")
+            else
+                Change("unknown","no_reply",q.peer)
+                Evidence("discovery_no_reply")
+            end
+        end
+        if state.expiresAt and now>=state.expiresAt then
             confirmed=nil;Change("unknown","confirmation_expired",state.opponent)
         end
     end
@@ -106,45 +118,94 @@ local function Build(api)
             else out[k]=v end
         end
         if now and state.expiresAt and now>=state.expiresAt then
-            out.state="unknown";out.reason=pending and "no_reply" or "confirmation_expired"
+            out.state="unknown";out.reason=pending and not pending.renewal and "no_reply" or "confirmation_expired"
         end
         return out
     end
     function D.GetDiagnosticResources()
         local n=0;for _ in pairs(listeners) do n=n+1 end
-        return {pending=pending and 1 or 0,subscriptions=n}
+        return {pending=pending and 1 or 0,subscriptions=n,timers=renewalTimer and 1 or 0}
     end
     function D.Reset()
+        CancelRenewal();watched=nil
         pending,confirmed,requester=nil,nil,nil
         Change("idle","reset")
     end
-    function D.Probe(unit,expectedGuid,force)
+    function D.Probe(unit,expectedGuid,force,renewal)
         local now=Clock()
         if not now then return false,"clock_unavailable" end
         Expire(now)
         local me,peer=Identity("player"),Identity(unit)
         if not me or not peer or me.guid==peer.guid or me.key==peer.key or
             (expectedGuid and peer.guid~=expectedGuid) then return false,"identity_unavailable" end
+        local recent=state.state=="compatible" and state.opponent and state.opponent.guid==peer.guid
+            and state.expiresAt and now<state.expiresAt
+        if not force and recent then return true,"recent_reply" end
         if pending or now-lastProbe<GAP then return false,"cooldown" end
-        if not force and state.state=="compatible" and state.opponent and state.opponent.guid==peer.guid
-            and state.expiresAt and now<state.expiresAt then return true,"recent_reply" end
+        -- Only a still-valid confirmation for the watched target can be renewed silently.
+        renewal=renewal==true and recent and confirmed~=nil and watched==peer.guid
         local available,why=api.available()
-        if not available then Change("unknown",why or "restricted",peer);return false,why end
+        if not available then
+            if renewal then Evidence("discovery_renewal_refused")
+            else Change("unknown",why or "restricted",peer) end
+            return false,why
+        end
         seq=seq+1
         local nonce=api.noncePrefix.."-"..seq
         local msg=table.concat({"H",nonce,api.kind,PROTOCOL,me.guid,peer.guid},"|")
         lastProbe=now -- refused attempts also throttle
-        confirmed=nil
-        pending={peer=peer,nonce=nonce,deadline=now+WAIT,me=me.guid}
-        Change("checking","request_sent",peer,nil,now+WAIT)
-        Evidence("discovery_attempt")
+        if not renewal then confirmed=nil end
+        pending={peer=peer,nonce=nonce,deadline=now+WAIT,me=me.guid,renewal=renewal}
+        if not renewal then Change("checking","request_sent",peer,nil,now+WAIT) end
+        Evidence(renewal and "discovery_renewal_attempt" or "discovery_attempt")
         local sent,reason=api.send(msg,peer.route)
-        if not sent then pending=nil;Change("unknown",reason or "send_refused",peer);Evidence("discovery_send_refused");return false,reason end
+        if not sent then
+            pending=nil
+            if renewal then Evidence("discovery_renewal_refused")
+            else Change("unknown",reason or "send_refused",peer);Evidence("discovery_send_refused") end
+            return false,reason
+        end
         local request=pending
         if request then api.after(WAIT,function()
             if pending==request then local t=Clock();if t then Expire(t) end end
         end) end
         return true
+    end
+    -- A single cancellable wake, only while the widget watches a confirmed
+    -- idle target. No frame polling and no periodic probes for unknown peers.
+    ArmRenewal=function()
+        if renewalTimer or not watched or not confirmed or confirmed.renewalAttempted or
+            confirmed.peer.guid~=watched or not api.timer then return end
+        local now=Clock()
+        if not now or now>=confirmed.expires then return end
+        local q=confirmed
+        renewalTimer=api.timer(math.max(.1,q.expires-RENEW_BEFORE-now,lastProbe+GAP-now),function()
+            renewalTimer=nil
+            if confirmed~=q or watched~=q.peer.guid or q.renewalAttempted then return end
+            local current=Identity("target")
+            if not current or current.guid~=watched then return end
+            q.renewalAttempted=true
+            D.Probe("target",q.peer.guid,true,true)
+        end)
+    end
+    function D.SetRenewalTarget(guid)
+        guid=Guid(guid)
+        if watched==guid then return end
+        CancelRenewal();watched=guid
+        if not guid then return end
+        local now=Clock()
+        -- Returning from a challenge/combat/hidden state may require one
+        -- fresh probe, but a failed/unknown peer is never repeatedly polled.
+        if now and api.timer and state.opponent and state.opponent.guid==guid and
+            (state.reason=="confirmation_expired" or
+                state.state=="compatible" and state.expiresAt and now>=state.expiresAt) then
+            renewalTimer=api.timer(math.max(.1,lastProbe+GAP-now),function()
+                renewalTimer=nil
+                if watched~=guid then return end
+                local current=Identity("target")
+                if current and current.guid==guid then D.Probe("target",guid,false) end
+            end)
+        else ArmRenewal() end
     end
     local function Offer()
         if type(api.rankOffer)~="function" then return nil end
@@ -221,6 +282,8 @@ local function Build(api)
         pending=nil
         local compatible=client==api.kind and rev==PROTOCOL
         Evidence(compatible and "discovery_compatible" or "discovery_incompatible")
+        if q.renewal then Evidence(compatible and "discovery_renewal_reply" or "discovery_renewal_incompatible") end
+        CancelRenewal()
         q.expires=now+TTL;confirmed=compatible and q or nil
         Change(compatible and "compatible" or "incompatible",
             compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil)
@@ -251,10 +314,12 @@ local live=Build({
     end,
     send=function(body,target) return ns.Communication.Send("D1",body,"WHISPER",target) end,
     after=function(delay,fn) if C_Timer and C_Timer.After then C_Timer.After(delay,fn) end end,
+    timer=function(delay,fn) if C_Timer and C_Timer.NewTimer then return C_Timer.NewTimer(delay,fn) end end,
 })
 P.GetSnapshot=live.GetSnapshot
 P.GetDiagnosticResources=live.GetDiagnosticResources
 P.Subscribe=live.Subscribe
+P.SetRenewalTarget=live.SetRenewalTarget
 P.PublishOffer=live.PublishOffer
 function P.ProbeTarget(force) return live.Probe("target",nil,force==true) end
 ns.Communication.Subscribe("D1",function(body,channel,sender)

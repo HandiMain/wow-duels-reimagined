@@ -58,6 +58,7 @@ local snap={state="idle"}
 local target="target"
 local duelListener,discoveryListener
 local discovery={state="idle"}
+local watchedOpponent
 local rankAvailable,rankReason,rankSelectable=false,"Ranked testing disabled",false
 local probes=0
 local probeCooldown=false
@@ -95,7 +96,7 @@ local ns={
         local id=ID("target");assert(id and (not guid or guid==id.guid),"availability must use current target")
         return challengeAvailable,challengeReason,challengeCode
     end,LaunchWidgetChallenge=function()error("blocked challenge must not launch")end},
-    OpponentDiscovery={Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
+    OpponentDiscovery={SetRenewalTarget=function(guid)watchedOpponent=guid end,Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
     TournamentRegistration={PreviewHasBracket=function()return false end,SubscribePreview=function()return noop end},
     TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,CancelLocalSpectator=noop,GetLocalSpectatorModel=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
     Notifications={Reanchor=function()anchors=anchors+1 end,Refresh=noop,OnTournamentProgress=noop,ClearTournamentPreview=noop}
@@ -191,18 +192,19 @@ Select("NPC");FlushTimers();assert(root:GetHeight()==84 and root.point[5]==top a
 Select("player");assert(root:GetHeight()==84)
 Select("rival");assert(root:GetHeight()==248 and ranked:IsVisible())
 local rival=ID("target")
+assert(watchedOpponent==rival.guid,"idle selected opponent watched")
 Publish({state="requested",challenge={direction="outgoing",opponent=rival,requestConfirmed=true}})
-assert(root:GetHeight()==220 and VisibleText("Challenge pending") and VisibleText("Cancel Request") and not ranked:IsVisible())
+assert(root:GetHeight()==220 and VisibleText("Challenge pending") and VisibleText("Cancel Request") and not ranked:IsVisible() and watchedOpponent==nil)
 Select("bystander");assert(VisibleText("rival") and not VisibleText("bystander"))
-Publish({state="idle"});assert(root:GetHeight()==248)
+Publish({state="idle"});assert(root:GetHeight()==248 and watchedOpponent==ID("target").guid)
 Publish({state="requested",challenge={direction="incoming",opponent=rival}})
-assert(root:GetHeight()==188 and not VisibleText("Cancel Request") and VisibleText("rival"))
+assert(root:GetHeight()==188 and not VisibleText("Cancel Request") and VisibleText("rival") and watchedOpponent==nil)
 Accent(.38,1,.73,.32)
 prefs.reduceMotion=true;H.RefreshReactiveAccent();Accent(.38,1,.73,.32)
 prefs.reduceMotion=false
 now=110
 Publish({state="accepted",active={id=1,opponent=rival,acceptedAt=110,countdown=3},trace={{cycle=1,reason="countdown_observed",time=110}}})
-assert(root:GetHeight()==232 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done"))
+assert(root:GetHeight()==232 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done") and watchedOpponent==nil)
 Accent(.27,1,.75,.39)
 now=115;root:GetScript("OnUpdate")(root,.3);assert(VisibleText("00:02"))
 Accent(.17,.95,.58,.23)
@@ -210,7 +212,7 @@ H.Fold(true);Select(nil);assert(root:GetHeight()==42 and not root:GetScript("OnU
 Accent(0)
 now=117;H.Fold(false);assert(root:GetHeight()==232 and VisibleText("00:04") and VisibleText("rival"))
 now=120;Publish({state="idle",last={id=1,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=120}})
-assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed"))
+assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed") and watchedOpponent==nil)
 Accent(.40,1,.79,.34)
 Select("newtarget");assert(root:GetHeight()==136 and VisibleText("Victory"))
 -- Simulate the real banner owner extending its reading hold for late totals.
@@ -222,7 +224,7 @@ assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07")
 now=130;root:GetScript("OnUpdate")(root,.3)
 assert(root:GetHeight()==136 and VisibleText("00:07"))
 held=false;now=131;root:GetScript("OnUpdate")(root,.3)
-assert(root:GetHeight()==248 and VisibleText("newtarget"))
+assert(root:GetHeight()==248 and VisibleText("newtarget") and watchedOpponent==ID("target").guid)
 ns.DuelResult=oldResult
 Accent(0)
 now=132;Publish({state="accepted",active={id=2,opponent=rival,acceptedAt=132,countdown=3},trace={{cycle=2,reason="countdown_observed",time=132}}})
@@ -233,7 +235,7 @@ now=148;Publish({state="accepted",active={id=3,opponent=rival,acceptedAt=148}})
 now=150;Publish({state="idle",last={id=3,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=true,reason="matching_result_and_finish",endedAt=150}})
 Accent(0)
 now=157;root:GetScript("OnUpdate")(root,.3);Accent(0)
-Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42)
+Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42 and watchedOpponent==nil)
 H.Fold(false);assert(root:GetHeight()==84)
 Select("target");assert(root:GetHeight()==248 and root.point[5]==top and #frames==frameCount)
 print("Adaptive HUD mock: PASS (idle/invalid/selected/pending/incoming/active/result, debounce, target lock, timer, fold, anchor, no new frames)")

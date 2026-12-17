@@ -31,6 +31,60 @@ passed,failed=lifecycleTests.OpponentDiscovery()
 assert(passed==15 and failed==0 and sent==1 and P.GetSnapshot().state=="checking","QA did not change pending live probe")
 print("Opponent discovery simulated protocol and live wiring mock: PASS")
 
+-- Deterministic isolated clocks: a refresh preserves the prior confirmation;
+-- a duel/hidden widget pauses the wake, and no response cannot extend trust.
+do
+    local now,packets,timers,target=100,{},{}, "Player-2-BBB"
+    local function schedule(delay,fn)
+        local t={at=now+delay,fn=fn}
+        function t:Cancel()self.cancelled=true end
+        timers[#timers+1]=t
+        return t
+    end
+    local function advance(to)
+        while true do
+            local first
+            for _,t in ipairs(timers)do
+                if not t.cancelled and t.at<=to and (not first or t.at<first.at) then first=t end
+            end
+            if not first then break end
+            now=first.at;first.cancelled=true;first.fn()
+        end
+        now=to
+    end
+    local D=P.NewSimulated({scope="SIMULATED",kind="retail",now=function()return now end,
+        home=function()return "Home" end,noncePrefix="200-1",
+        identity=function(unit)
+            if unit=="player" then return {guid="Player-1-AAA",fullName="Alpha-Home"} end
+            if unit=="target" and target then return {guid=target,fullName="Beta-Other"} end
+        end,available=function()return true end,
+        send=function(body)packets[#packets+1]=body;return true end,
+        after=schedule,timer=schedule})
+    local function reply(i)
+        local nonce=assert(packets[i]:match("^H|([^|]+)|"))
+        D.Receive("A|"..nonce.."|retail|1|Player-2-BBB|Player-1-AAA","Beta-Other")
+    end
+    D.SetRenewalTarget(target);assert(D.Probe("target"));reply(1)
+    assert(D.GetSnapshot().expiresAt==160 and D.GetDiagnosticResources().timers==1)
+    advance(149);assert(#packets==1)
+    advance(150);assert(#packets==2 and D.GetSnapshot().state=="compatible" and D.GetSnapshot().expiresAt==160)
+    assert(D.Probe("target") and #packets==2,"ordinary event reused the prior confirmation")
+    reply(2);assert(D.GetSnapshot().expiresAt==210 and D.GetDiagnosticResources().timers==1)
+    D.SetRenewalTarget(nil) -- duel/challenge/combat/hidden: no renewal
+    advance(225);assert(#packets==2 and D.GetSnapshot().state=="unknown" and D.GetDiagnosticResources().timers==0)
+    D.SetRenewalTarget(target);advance(226);assert(#packets==3 and D.GetSnapshot().state=="checking")
+    reply(3);assert(D.GetSnapshot().state=="compatible")
+    advance(276);assert(#packets==4 and D.GetSnapshot().state=="compatible")
+    advance(284);assert(D.GetSnapshot().state=="compatible")
+    advance(286);assert(D.GetSnapshot().state=="unknown")
+    reply(4);advance(360);assert(#packets==4 and D.GetSnapshot().state=="unknown","no polling or late trust")
+    assert(D.Probe("target",nil,true));reply(5)
+    D.SetRenewalTarget(nil);target="Player-3-CCC";D.SetRenewalTarget(target)
+    advance(430);assert(#packets==5,"old target never renewed")
+    D.Reset();assert(D.GetDiagnosticResources().timers==0)
+end
+print("Silent opponent renewal: PASS (retained confirmation, pause, resume, timeout, late reply, target cleanup)")
+
 -- Agreement has no live adapter. Guard the existing transport and detector.
 local previous=sent
 assert(loadfile("addon/DuelsReimagined/Core/PeerAgreement.lua"))("DuelsReimagined",ns)

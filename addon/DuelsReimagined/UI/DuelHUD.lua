@@ -984,9 +984,10 @@ local lastRange,lastRangeReason
 local function Paint()
     if not root:IsShown() or not snap then return end
     H.ApplyOpacity()
-    if folded then return end
+    if folded then ns.OpponentDiscovery.SetRenewalTarget(nil);return end
     note:SetTextColor(unpack(C.muted))
     if preview then
+        ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("active")
         selectedTargetGuid=nil;Layout("active")
@@ -1001,6 +1002,7 @@ local function Paint()
     end
     local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
     if sample then
+        ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("idle")
         selectedTargetGuid=nil;Layout("selected",sample)
@@ -1028,6 +1030,8 @@ local function Paint()
             or result=="won" and "victory" or result=="lost" and "defeat" or "idle")
     end
     selectedTargetGuid=kind=="selected" and target.guid or nil
+    ns.OpponentDiscovery.SetRenewalTarget(not Combat() and selectedTargetGuid and
+        (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(selectedTargetGuid)==true) and selectedTargetGuid or nil)
     local actions=(kind=="selected" or kind=="result") and ns.Showdown and ns.Showdown.GetRematchState(snap)
     Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil)
     if kind=="selected" or engaged then
@@ -1271,14 +1275,15 @@ local function ProbeSelected()
     local id=Identity("target");local own=Identity("player")
     if not id or not own or id.guid==own.guid then return end
     if ns.DuelDetection.GetAliveAvailability and ns.DuelDetection.GetAliveAvailability(id.guid)~=true then return end
-    -- One throttled retry on rapid target changes; no repeating network poll.
-    local ok,reason=ns.OpponentDiscovery.ProbeTarget(true)
+    -- Reuse a still-valid confirmation; discovery owns its silent renewal.
+    -- One throttled retry on rapid target changes.
+    local ok,reason=ns.OpponentDiscovery.ProbeTarget(false)
     if not ok and reason=="cooldown" and C_Timer and C_Timer.NewTimer then
         retryTimer=C_Timer.NewTimer(8.1,function()
             retryTimer=nil
             if not root:IsShown() or folded or preview or Combat() or not snap or snap.state~="idle" then return end
             local current=Identity("target")
-            if current and current.guid==id.guid and (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(id.guid)==true) then ns.OpponentDiscovery.ProbeTarget(true);Paint() end
+            if current and current.guid==id.guid and (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(id.guid)==true) then ns.OpponentDiscovery.ProbeTarget(false);Paint() end
         end)
     end
 end
@@ -1292,6 +1297,7 @@ function H.Fold(value,restoring,automatic)
     end
     if want==folded then return end
     StopDrag();StopLayout();CancelProbeRetry();ClearReactiveAccent();folded=want
+    if folded then ns.OpponentDiscovery.SetRenewalTarget(nil) end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
@@ -1350,6 +1356,7 @@ root:SetScript("OnHide",function()
     if familiar.panel then familiar.panel:Hide();familiar.panel.guid=nil end
     if unsubscribe then unsubscribe();unsubscribe=nil end
     if unsubscribeDiscovery then unsubscribeDiscovery();unsubscribeDiscovery=nil end
+    ns.OpponentDiscovery.SetRenewalTarget(nil)
     CancelProbeRetry()
     root:UnregisterAllEvents();SetProfiledUpdate(nil)
     preview=false;activeID,acceptedAt,countdownUntil,shownResult=nil,nil,nil,nil

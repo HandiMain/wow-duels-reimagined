@@ -267,7 +267,7 @@ class DuelHUDTests(unittest.TestCase):
                       'OpponentStatus(selectedTargetGuid,canRank,why,intent)',
                       'note:SetTextColor(unpack(C.muted))'):
             self.assertIn(token,h)
-        self.assertEqual(h.count('ns.OpponentDiscovery.ProbeTarget(true)'),2)
+        self.assertEqual(h.count('ns.OpponentDiscovery.ProbeTarget(false)'),2)
         self.assertIn('ns.OpponentDiscovery.Subscribe(Paint)',h)
         self.assertIn('HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}',h)
 
