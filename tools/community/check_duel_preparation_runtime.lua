@@ -100,7 +100,8 @@ assert(ByKey(rows,"prepInnerFire").spell==10952 and ByKey(rows,"prepFortitude").
 assert(ByKey(rows,"prepShadowform").spell==15473)
 auraList={{name="Inner Fire",spellId=588}}
 rows,states=P.Evaluate();assert(not ByKey(rows,"prepInnerFire") and states.prepInnerFire=="ready")
-restricted=true;rows,states=P.Evaluate();assert(not ByKey(rows,"prepInnerFire") and states.prepInnerFire=="unknown")
+restricted=true;local unknownReasons
+rows,states,_,unknownReasons=P.Evaluate();assert(not ByKey(rows,"prepInnerFire") and states.prepInnerFire=="unknown" and unknownReasons.prepInnerFire=="aura_restricted")
 restricted=false;auraList={{name=secret,spellId=588}}
 rows,states=P.Evaluate();assert(states.prepInnerFire=="unknown")
 auraList={};hp,mana,dur=65,50,18
@@ -112,6 +113,9 @@ rows=P.Evaluate();assert(ByKey(rows,"prepFortitude") and not ByKey(rows,"prepInn
 spec=258;rows=P.Evaluate();assert(ByKey(rows,"prepShadowform"))
 prefs.prepShadowform=false;rows=P.Evaluate();assert(not ByKey(rows,"prepShadowform"));prefs.prepShadowform=true
 P.SetContext(true);assert(driver.events.UNIT_AURA and P.GetDiagnosticResources().sessions==1)
+restricted=true;P.Refresh();local evidence=P.GetCapabilityEvidence();assert(evidence.active and evidence.unknown>0 and #evidence.checks>0)
+evidence.checks[1].reason="private";assert(P.GetCapabilityEvidence().checks[1].reason=="aura_restricted")
+restricted=false;P.Refresh()
 auraList={{name="Power Word: Fortitude",spellId=21562}}
 driver.scripts.OnEvent(driver,"UNIT_AURA","player");Advance(.1)
 rows=P.GetRows();assert(ByKey(rows,"prepFortitude").resolved)
@@ -202,8 +206,10 @@ local state,deadline=R.SpellState(228260,clock);assert(state=="recovering" and d
 charge={currentCharges=1,maxCharges=2};assert(R.SpellState(228260,clock)=="ready")
 charge={currentCharges=0,maxCharges=2,cooldownStartTime=clock,cooldownDuration=20,chargeModRate=1}
 state,deadline=R.SpellState(228260,clock);assert(state=="recovering" and deadline==clock+20)
-charge.currentCharges=secret;assert(R.SpellState(228260,clock)=="unknown")
-charge=nil;cd.isOnGCD=secret;assert(R.SpellState(228260,clock)=="unknown")
+charge.currentCharges=secret;local why
+state,deadline,why=R.SpellState(228260,clock);assert(state=="unknown" and deadline==nil and why=="charge_count_unreadable")
+charge=nil;cd.isOnGCD=secret
+state,deadline,why=R.SpellState(228260,clock);assert(state=="unknown" and why=="cooldown_flags_unreadable")
 cd={isActive=false,isOnGCD=false,startTime=0,duration=0,modRate=1,isEnabled=true}
 C_Spell.IsSpellUsable=function()return false,true end
 local allowed,why=R.Action(21562,clock);assert(not allowed and why=="Not enough resources")

@@ -21,31 +21,33 @@ end
 local function Cooldown(id)
     if C_Spell and type(C_Spell.GetSpellCooldown)=="function" then
         local ok,cd=Read(C_Spell.GetSpellCooldown,id)
-        if not ok or type(cd)~="table" then return nil end
+        if not ok or type(cd)~="table" then return nil,"cooldown_unreadable" end
         local ga,gcd=Field(cd,"isOnGCD")
         local ac,active=Field(cd,"isActive")
         local en,enabled=Field(cd,"isEnabled")
-        if not ga or not ac or not en or enabled==false or enabled==0 then return nil end
+        if not ga or not ac or not en then return nil,"cooldown_flags_unreadable" end
+        if enabled==false or enabled==0 then return nil,"cooldown_disabled" end
         local sa,start=Field(cd,"startTime");local da,duration=Field(cd,"duration");local ra,rate=Field(cd,"modRate")
         if not sa or not da or not ra then
             if gcd==true or type(active)=="boolean" and type(gcd)=="boolean" then return {gcd=gcd,active=active}end
-            return nil
+            return nil,"cooldown_timing_unreadable"
         end
         return {start=Num(start),duration=Num(duration),rate=rate==nil and 1 or Num(rate),gcd=gcd,active=active}
     end
     local ok,start,duration,enabled,rate=Read(GetSpellCooldown,id)
-    if not ok or enabled==0 or enabled==false then return nil end
+    if not ok then return nil,type(GetSpellCooldown)=="function" and "cooldown_unreadable" or "cooldown_api_missing" end
+    if enabled==0 or enabled==false then return nil,"cooldown_disabled" end
     return {start=Num(start),duration=Num(duration),rate=rate==nil and 1 or Num(rate)}
 end
 function R.SpellState(id,now)
-    if not Num(now) then return "unknown" end
+    if not Num(now) then return "unknown",nil,"clock_unavailable" end
     local charges=C_Spell and C_Spell.GetSpellCharges
     if type(charges)=="function" then
         local ok,info=Read(charges,id)
-        if not ok then return "unknown" end
+        if not ok then return "unknown",nil,"charges_unreadable" end
         if info~=nil then
             local ca,current=Field(info,"currentCharges");local ma,max=Field(info,"maxCharges")
-            if not ca or not ma or not Num(current) or not Num(max) or max<1 or current<0 or current>max then return "unknown" end
+            if not ca or not ma or not Num(current) or not Num(max) or max<1 or current<0 or current>max then return "unknown",nil,"charge_count_unreadable" end
             if current>0 then return "ready" end
             local okRate,rate=Field(info,"chargeModRate")
             local deadline=okRate and End(Get(info,"cooldownStartTime"),Get(info,"cooldownDuration"),rate==nil and 1 or rate,now)
@@ -53,29 +55,29 @@ function R.SpellState(id,now)
         end
     elseif type(GetSpellCharges)=="function" then
         local ok,current,max,start,duration,rate=Read(GetSpellCharges,id)
-        if not ok then return "unknown" end
+        if not ok then return "unknown",nil,"charges_unreadable" end
         if current~=nil then
-            if not Num(current) or not Num(max) or max<1 or current<0 or current>max then return "unknown" end
+            if not Num(current) or not Num(max) or max<1 or current<0 or current>max then return "unknown",nil,"charge_count_unreadable" end
             if current>0 then return "ready" end
             local deadline=End(start,duration,rate or 1,now)
             return "recovering",deadline and deadline>now and deadline or nil
         end
     end
-    local cd=Cooldown(id)
-    if not cd then return "unknown" end
+    local cd,why=Cooldown(id)
+    if not cd then return "unknown",nil,why or "cooldown_unreadable" end
     if cd.gcd==true or cd.active==false then return "ready" end
     if cd.duration==0 then return "ready" end
     local deadline=End(cd.start,cd.duration,cd.rate,now)
     if cd.active==true and cd.gcd==false then
         return "recovering",deadline and deadline>now and deadline or nil
     end
-    if not deadline or deadline<=now then return "unknown" end
+    if not deadline or deadline<=now then return "unknown",nil,"cooldown_timing_unreadable" end
     -- Legacy cooldowns have no GCD flag. Match a readable GCD interval,
     -- never interpret a guessed duration threshold as a spell's real cooldown.
     local gcd=Cooldown(61304)
     if gcd and gcd.start==cd.start and gcd.duration==cd.duration then return "ready" end
     if cd.gcd==false or gcd and gcd.duration~=nil then return "recovering",deadline end
-    return "unknown"
+    return "unknown",nil,"gcd_unreadable"
 end
 function R.Action(id,now)
     local state,deadline=R.SpellState(id,now)

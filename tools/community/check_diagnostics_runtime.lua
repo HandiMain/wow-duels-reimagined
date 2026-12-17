@@ -455,7 +455,7 @@ do
         for _,k in ipairs({"detection","communication","storage","history","review","burst","readiness","ranked","profiles","tournament","boundary","wargames"}) do
             rows[#rows+1]={key=k,state=k=="wargames" and "unsupported" or k=="ranked" and status or "available"}
         end
-        return {rows=rows}
+        return {rows=rows,readinessEvidence={active=true,readable=3,unknown=3,cooldown=true,checks={{key="readiness:228260",reason="charges_unreadable"},{key="prepHealth",reason="value_unreadable"},{key="PrivateCharacter",reason="PrivateValue"}}}}
     end
     ns.Client.GetFeatureCapabilities=Projection
     ns.Client.FormatFeatureCapabilities=function()return "Read-only capability detail; not gameplay verification."end
@@ -468,6 +468,11 @@ do
     local r=D.Run()
     Check(Row(r).status=="PASS","normal peer wait and unsupported feature do not fail projection")
     Check(D.BuildReport(r,true):find("Read-only capability detail",1,true),"passing projection still includes technical detail")
+    local report=D.BuildReport(r)
+    Check(report:find("Readiness evidence: active=true; readable=3; unknown=3; cooldown_api=present",1,true),"readiness counts exported")
+    Check(report:find("Readiness unknown: prepHealth=value_unreadable, readiness:228260=charges_unreadable; omitted=1",1,true),"bounded readiness reasons exported")
+    Check(D.IsShareReport(report) and not report:find("PrivateCharacter",1,true),"readiness report privacy")
+    Check(not D.IsShareReport(report:gsub("charges_unreadable","PrivateValue")),"unapproved reason rejected")
     status="unknown";Check(Row(D.Run()).status=="SKIP","unknown feature evidence remains skipped")
     status="problem";Check(Row(D.Run()).status=="WARN","explicit feature problem remains visible")
     ns.Client.GetFeatureCapabilities=original;ns.Client.FormatFeatureCapabilities=originalFormat

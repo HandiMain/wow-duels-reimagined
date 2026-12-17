@@ -120,6 +120,7 @@ function C.GetFeatureCapabilities(includeEvidence)
     local readable=Field(prep,"readable")
     local busy=Read(InCombatLockdown)
     local prepEnabled=Read(Owner(ns.Settings,"Get"),"prepEnabled")
+    out.readinessEvidence={active=prepActive,readable=readable,unknown=unknown,cooldown=cooldown,checks=Field(prep,"checks")}
     Add("readiness","Duel readiness",not ns.DuelPreparation and "problem" or prepEnabled==false and "disabled" or prepEnabled~=true and "unknown" or
         busy~=false and "restricted" or not cooldown and "limited" or
         prepActive and type(unknown)=="number" and unknown>0 and "limited" or "available",

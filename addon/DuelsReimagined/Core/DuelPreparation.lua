@@ -74,7 +74,7 @@ end
 -- Read only complete, accessible helpful aura lists. Nil after a guarded
 -- query is not evidence that a buff is absent. No secret-value bypass.
 local function Auras()
-    if C_Secrets and C_Secrets.ShouldAurasBeSecret and Value(C_Secrets.ShouldAurasBeSecret)~=false then return nil end
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret and Value(C_Secrets.ShouldAurasBeSecret)~=false then return nil,nil,nil,"aura_restricted" end
     local ids,names,expires={}, {},{}
     local function Remember(id,name,expiration)
         ids[id]=true;names[name]=true
@@ -155,15 +155,16 @@ function P.ChecksForClass()
     return out
 end
 function P.Evaluate()
-    local rows,states={},{}
+    local rows,states,unknownReasons={},{},{}
     local now=Num(Value(GetTime))
     local nextDeadline
     local function Schedule(at)
         if now and Num(at) and at>now then nextDeadline=math.min(nextDeadline or at,at)end
     end
-    local function Add(key,ok,title,detail,icon,id,unit,extra,deadline,presentation)
+    local function Add(key,ok,title,detail,icon,id,unit,extra,deadline,presentation,unknownReason)
         if not extra and S.Get(key)~=true then return end
         states[key]=ok==nil and "unknown" or ok and "ready" or "warning"
+        unknownReasons[key]=ok==nil and (unknownReason or "value_unreadable") or nil
         if ok==false then
             if id and D and now then
                 local allowed,why,at=D.Action(id,now);Schedule(at)
@@ -212,13 +213,13 @@ function P.Evaluate()
         Add("prepDurability",d and d>=25,"Low durability",d and d.."% lowest equipped item",136241,nil,nil,nil,nil,{detailKey="%d%% lowest equipped item",detailArg=d})
     end
     local class,spec=Class(),Spec()
-    local ids,names,expires,aurasRead
+    local ids,names,expires,aurasRead,auraReason
     for _,r in ipairs(R.ForClient(ns.Client.Kind())) do
         if r.class==class and (not r.spec or spec==r.spec) and (not r.specs or r.specs[spec]) and S.Get(r.key)==true then
             local id,name,icon=Learned(r.ids)
             if id then
                 if r.kind=="aura" or r.kind=="choiceAura" then
-                    if not aurasRead then ids,names,expires=Auras();aurasRead=true end
+                    if not aurasRead then ids,names,expires,auraReason=Auras();aurasRead=true end
                     local has,expiration=HasAura(ids,names,r.auras or r.ids,expires)
                     local expiring=has==true and now and expiration and expiration>now and expiration-now<=60
                     if expiration and now and expiration>now then
@@ -234,7 +235,7 @@ function P.Evaluate()
                         if has==false and r.kind=="choiceAura" and r.key~="prepLethalPoison" and r.key~="prepUtilityPoison" then
                             AddChoice(r,title,detail,icon,presentation)
                         else
-                            Add(r.key,has,title,detail,icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,presentation)
+                            Add(r.key,has,title,detail,icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,presentation,auraReason or "aura_unreadable")
                         end
                     end
                 elseif r.kind=="weapon" then
@@ -276,22 +277,23 @@ function P.Evaluate()
             identityCache={class=class,spec=spec,client=client,candidates=D.Candidates(families,overrides,Learned,discovered)}
         end
         for _,ability in ipairs(identityCache.candidates)do
-            local state,at=D.SpellState(ability.id,now);Schedule(at)
+            local state,at,why=D.SpellState(ability.id,now);Schedule(at)
             local key="readiness:"..ability.id
             if state=="recovering" then
                 Add(key,false,ability.name,ability.role.." • Recovering",ability.icon,nil,nil,true,at,{titleNative=true,detailKey="%s • Recovering",detailArg=ability.role,detailAuthored=true})
-            else Add(key,state=="ready" and true or nil,nil,nil,nil,nil,nil,true)end
+            else Add(key,state=="ready" and true or nil,nil,nil,nil,nil,nil,true,nil,nil,why)end
         end
         for _,item in ipairs(D.Trinkets(now))do
             Schedule(item.deadline)
             Add("readiness:trinket:"..item.slot,item.ready,"PvP escape trinket","Recovering",item.icon,nil,nil,true,item.deadline)
         end
     end
-    return rows,states,nextDeadline
+    return rows,states,nextDeadline,unknownReasons
 end
 local events=CreateFrame("Frame")
 local active,mode,requestTimer,scanTimer,clearTimer,rows,states,cleared=false,nil,nil,nil,nil,{}, {},{}
 local listener
+local lastUnknown={}
 local readinessTimer
 local Scan
 local function EndRecovery()
@@ -309,7 +311,7 @@ local function Cancel(t)if t then t:Cancel() end end
 local function Notify()if listener then listener() end end
 local function Clear()
     Cancel(scanTimer);scanTimer=nil;Cancel(clearTimer);clearTimer=nil;Cancel(readinessTimer);readinessTimer=nil
-    identityCache=nil;rows,states,cleared={},{},{}
+    identityCache=nil;rows,states,cleared={},{},{};lastUnknown={}
 end
 local function Signature(list)
     local s={}
@@ -345,7 +347,7 @@ local function ArmResolvedExpiry()
     end)
 end
 Scan=function(animate)
-    local nextRows,nextStates,deadline=P.Evaluate()
+    local nextRows,nextStates,deadline,nextUnknown=P.Evaluate()
     Cancel(readinessTimer);readinessTimer=nil
     local now=Num(Value(GetTime))
     if mode=="recovery" and now then
@@ -376,7 +378,7 @@ Scan=function(animate)
             end
         end
     end
-    rows,states,cleared=nextRows,nextStates,keep
+    rows,states,cleared=nextRows,nextStates,keep;lastUnknown=nextUnknown
     if mode=="recovery" and #rows==0 and #cleared==0 then
         EndRecovery();P.Stop()
     end
@@ -461,12 +463,17 @@ end)
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(events,"OnEvent","Preparation Reminders") end
 -- Report only the existing live scan, not the sample or a new spell scan.
 function P.GetCapabilityEvidence()
-    local out={active=P.IsLive(),readable=0,unknown=0}
+    local out={active=P.IsLive(),readable=0,unknown=0,checks={}}
     if not out.active then return out end
-    for _,state in pairs(states)do
-        if state=="unknown" then out.unknown=out.unknown+1
+    for key,state in pairs(states)do
+        if state=="unknown" then
+            out.unknown=out.unknown+1
+            out.checks[#out.checks+1]={key=key,reason=lastUnknown[key] or "value_unreadable"}
         elseif state=="ready" or state=="warning" then out.readable=out.readable+1 end
     end
+    table.sort(out.checks,function(a,b)return a.key<b.key end)
+    -- Bounded detached report; omitted count is derived from the total.
+    for i=#out.checks,7,-1 do out.checks[i]=nil end
     return out
 end
 function P.GetDiagnosticResources()

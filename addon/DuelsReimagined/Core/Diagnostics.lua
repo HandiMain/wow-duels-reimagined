@@ -666,6 +666,45 @@ local function FeatureProjection(s)
     for _,key in ipairs(featureOrder)do if byKey[key] then parts[#parts+1]=key.."="..byKey[key] end end
     return #parts>0 and "Feature states: "..table.concat(parts,", ") or nil
 end
+local prepKeys={}
+for k in ("prepHealth prepMana prepDurability prepPaladinAura prepShield prepFortitude prepShadowform prepIntellect prepMark prepShout prepSkyfury prepBronze prepLethalPoison prepUtilityPoison prepPet prepPetHealth prepSpirit prepShadowProtection prepThorns prepArmor prepAspect prepBlessing prepInnerFire prepWeapon"):gmatch("%S+")do prepKeys[k]=true end
+local prepReasons={}
+for k in ("value_unreadable aura_restricted aura_unreadable clock_unavailable charges_unreadable charge_count_unreadable cooldown_unreadable cooldown_flags_unreadable cooldown_disabled cooldown_timing_unreadable cooldown_api_missing gcd_unreadable"):gmatch("%S+")do prepReasons[k]=true end
+local function PrepKey(k)
+    if type(k)~="string" then return false end
+    local id=k:match("^readiness:(%d+)$")
+    return prepKeys[k] or id and #id<=8 and tonumber(id)>0 and tostring(tonumber(id))==id
+        or k=="readiness:trinket:13" or k=="readiness:trinket:14"
+end
+local function PrepCount(n)
+    return type(n)=="number" and n>=0 and n<=1000 and n%1==0
+end
+local function ReadinessProjection(s)
+    local p=type(Plain(s))=="table" and Plain(s.readinessEvidence)
+    if type(p)~="table" then return nil end
+    local active,readable,unknown,cooldown=Plain(p.active),Plain(p.readable),Plain(p.unknown),Plain(p.cooldown)
+    if type(active)~="boolean" or not PrepCount(readable) or not PrepCount(unknown) or type(cooldown)~="boolean" then return nil end
+    if not active and (readable~=0 or unknown~=0) then return nil end
+    local lines={"Readiness evidence: active="..tostring(active).."; readable="..readable.."; unknown="..unknown.."; cooldown_api="..(cooldown and "present" or "missing")}
+    local checks=Plain(p.checks)
+    local parts,seen={},{}
+    if active and unknown>0 and type(checks)=="table" then
+        for i=1,math.min(6,unknown) do
+            local row=Plain(checks[i])
+            if type(row)=="table" then
+                local k,why=Plain(row.key),Plain(row.reason)
+                if PrepKey(k) and type(why)=="string" and prepReasons[why] and not seen[k] then
+                    seen[k]=true;parts[#parts+1]=k.."="..why
+                end
+            end
+        end
+    end
+    if unknown>0 then
+        table.sort(parts)
+        lines[2]="Readiness unknown: "..(#parts>0 and table.concat(parts,", ") or "none_listed").."; omitted="..(unknown-#parts)
+    end
+    return lines
+end
 local function IntegrationProjection()
     local lines={}
     for _,name in ipairs(integrationOrder)do
@@ -687,6 +726,7 @@ local function Finish(r)
         end
     end
     r.featureDetail=FeatureProjection(r.capabilities)
+    r.readinessDetails=ReadinessProjection(r.capabilities)
     r.integrationDetails=IntegrationProjection()
     r.capabilities=nil
     r.status=r.counts.FAIL and "FAIL" or r.counts.WARN and "WARN" or "PASS"
@@ -927,6 +967,22 @@ local function SafeTechnicalDetail(id,value)
         if counts then return counts end
         if value:match("^%d+ native file playback attempt%(s%); %d+ rejected; %d+ retry attempt%(s%) deferred; %d+ path/channel cooldown%(s%) active%.$") then return value end
     elseif key=="Feature availability" then
+        local active,readable,unknown,api=value:match("^Readiness evidence: active=(%a+); readable=(%d+); unknown=(%d+); cooldown_api=(%a+)$")
+        if (active=="true" or active=="false") and PrepCount(tonumber(readable)) and PrepCount(tonumber(unknown))
+            and (active=="true" or tonumber(readable)==0 and tonumber(unknown)==0)
+            and (api=="present" or api=="missing") then return value end
+        local entries,omitted=value:match("^Readiness unknown: (.+); omitted=(%d+)$")
+        if entries and PrepCount(tonumber(omitted)) then
+            if entries=="none_listed" and tonumber(omitted)>0 then return value end
+            local parts,seen={},{}
+            for part in entries:gmatch("[^,]+")do
+                local k,why=part:match("^%s*([%w:]+)=([%a_]+)$")
+                if not PrepKey(k) or not prepReasons[why] or seen[k] or #parts>=6 then return nil end
+                seen[k]=true;parts[#parts+1]=k.."="..why
+            end
+            table.sort(parts)
+            if #parts>0 and #parts+tonumber(omitted)<=1000 and table.concat(parts,", ")==entries then return value end
+        end
         local fields=value:match("^Feature states: (.+)$")
         if fields then
             local found={}
@@ -992,6 +1048,9 @@ local function TechnicalLines(rows,r)
                 if id=="Health / Feature availability" then
                     local extra={}
                     if type(Plain(r.featureDetail))=="string" then extra[#extra+1]=r.featureDetail end
+                    if type(Plain(r.readinessDetails))=="table" then
+                        for j=1,2 do extra[#extra+1]=Plain(r.readinessDetails[j]) end
+                    end
                     if type(Plain(r.integrationDetails))=="table" then
                         for j=1,3 do extra[#extra+1]=Plain(r.integrationDetails[j]) end
                     end
