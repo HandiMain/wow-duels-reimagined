@@ -1876,7 +1876,7 @@ if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
 end
     if ns.Controller then ns.Controller.RegisterWindow(card) end
 end
-ns.Window.frame:HookScript("OnHide",function()if card and (tournamentCard or privateTournament) then card:Hide() end end)
+ns.Window.frame:HookScript("OnHide",function()if card and (tournamentCard or privateTournament or ns.CompetitivePreview.IsActive()) then card:Hide() end end)
 function U.ClosePlayerCard()if card then card:Hide() end end
 function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end
 function U.StepProfileTab(direction)

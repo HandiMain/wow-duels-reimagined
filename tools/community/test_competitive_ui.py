@@ -166,7 +166,7 @@ class CompetitiveUI(unittest.TestCase):
                       'card:StartMoving()', 'card:StopMovingOrSizing()',
                       'ns.Header.CreateCloseButton(card,true)', 'U.OpenPlayerCard=OpenProfile',
                       'RemoveSpecial("DuelsReimaginedWindow")',
-                      'ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)',
+                      'ns.Window.frame:HookScript("OnHide",function()if card and (tournamentCard or privateTournament or ns.CompetitivePreview.IsActive()) then card:Hide() end end)',
                       'profileSeason=v;profile.Render()end,card)'):
             self.assertIn(token,ui)
         self.assertNotIn('ns.Navigation.SelectKey("leaderboard","profile")',ui)
