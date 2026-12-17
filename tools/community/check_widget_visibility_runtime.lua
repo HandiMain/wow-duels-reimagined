@@ -49,7 +49,7 @@ local function Region()
 end
 local root=Region()
 local function Plain(fn,...)if type(fn)~="function" then return end;local ok,v=pcall(fn,...);if ok then return v end end
-local ns={DuelHUD=H,Client={IsSupported=function()return true end,IsRetail=function()return true end},
+local ns={DuelHUD=H,OpponentDiscovery={SetRenewalTarget=function()end},Client={IsSupported=function()return true end,IsRetail=function()return true end},
     DuelDetection={GetSnapshot=function()return snap end,GetState=function()return snap.state end,Subscribe=function(fn)
         subscriptions=subscriptions+1;listener=fn
         return function()subscriptions=subscriptions-1;listener=nil end

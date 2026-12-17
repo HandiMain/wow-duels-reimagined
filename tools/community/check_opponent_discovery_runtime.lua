@@ -85,6 +85,44 @@ do
 end
 print("Silent opponent renewal: PASS (retained confirmation, pause, resume, timeout, late reply, target cleanup)")
 
+-- Display rank is negotiated by nonce; old peers receive the unchanged wire.
+do
+    local now,packets,rank=100,{},"1,0,0"
+    local a={guid="Player-1-AAA",fullName="Alpha-Home"}
+    local b={guid="Player-2-BBB",fullName="Beta-Other"}
+    local offer="R|1000|"..string.rep("a",64).."|esah"
+    -- Use a valid three-letter population code.
+    offer="R|1000|"..string.rep("a",64).."|esa"
+    local function endpoint(me,other,tag,capable)
+        return P.NewSimulated({scope="SIMULATED",kind="retail",now=function()return now end,
+            home=function()return "Home" end,noncePrefix=tag,identity=function(unit)return unit=="player" and me or other end,
+            available=function()return true end,rankOffer=function()return offer end,
+            rankStatus=capable and function()return rank end or nil,
+            send=function(body)packets[#packets+1]={body=body,sender=me.fullName};return true end,after=function()end})
+    end
+    local x,y=endpoint(a,b,"300-1",true),endpoint(b,a,"300-2",true)
+    assert(x.Probe("target"));y.Receive(packets[1].body,packets[1].sender)
+    local msg=packets[2].body
+    assert(#msg<=237 and msg:match("|S1,0,0$"))
+    x.Receive(msg:gsub("|S1,0,0$","|S1,0,1"),packets[2].sender)
+    assert(x.GetSnapshot().state=="checking")
+    x.Receive(msg,"Wrong-Other");assert(x.GetSnapshot().state=="checking")
+    x.Receive(msg,packets[2].sender)
+    assert(x.GetSnapshot().rankDisplay=="1,0,0" and x.GetSnapshot().rankOffer==offer and not x.GetSnapshot().rankEligible)
+    now=104;rank="1,1600,1";y.PublishOffer()
+    x.Receive(packets[3].body,packets[3].sender)
+    assert(x.GetSnapshot().rankDisplay=="1,1600,1" and x.GetSnapshot().expiresAt==160)
+    now=170;local old=endpoint(a,b,"300-3",false)
+    assert(old.Probe("target"));y.Receive(packets[4].body,packets[4].sender)
+    assert(not packets[5].body:find("|S",1,true))
+    old.Receive(packets[5].body,packets[5].sender)
+    assert(old.GetSnapshot().state=="compatible" and not old.GetSnapshot().rankDisplay)
+    assert(P.ProjectLocalRank(nil,nil,a.guid,true,"no_evidence").label=="Unranked")
+    assert(not P.ProjectLocalRank(nil,nil,a.guid,false,"no_evidence"))
+    assert(not P.ProjectLocalRank(nil,nil,a.guid,true,"invalid_evidence"))
+end
+print("Discovery display rank: PASS (explicit zero, numeric rank, identity, malformed, old wire, no eligibility)")
+
 -- Agreement has no live adapter. Guard the existing transport and detector.
 local previous=sent
 assert(loadfile("addon/DuelsReimagined/Core/PeerAgreement.lua"))("DuelsReimagined",ns)

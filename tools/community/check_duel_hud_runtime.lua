@@ -96,7 +96,13 @@ local ns={
         local id=ID("target");assert(id and (not guid or guid==id.guid),"availability must use current target")
         return challengeAvailable,challengeReason,challengeCode
     end,LaunchWidgetChallenge=function()error("blocked challenge must not launch")end},
-    OpponentDiscovery={SetRenewalTarget=function(guid)watchedOpponent=guid end,Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
+    OpponentDiscovery={SetRenewalTarget=function(guid)watchedOpponent=guid end,
+        ProjectLocalRank=function(_,_,guid,own,reason)
+            if own and reason=="no_evidence" then return {name="Unranked",label="Unranked",provisional=true} end
+        end,
+        PeerDisplayRank=function(guid)
+            if discovery.state=="compatible" and discovery.opponent and discovery.opponent.guid==guid then return discovery.displayRank,discovery.displayRating end
+        end,Subscribe=function(fn)discoveryListener=fn;return Subscribe()end,GetSnapshot=function()return discovery end,ProbeTarget=function()probes=probes+1;if probeCooldown then return false,"cooldown" end;return true end},
     TournamentRegistration={PreviewHasBracket=function()return false end,SubscribePreview=function()return noop end},
     TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,CancelLocalSpectator=noop,GetLocalSpectatorModel=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
     Notifications={Reanchor=function()anchors=anchors+1 end,Refresh=noop,OnTournamentProgress=noop,ClearTournamentPreview=noop}
@@ -296,8 +302,8 @@ local function Recognition(t,color)
     error("Missing recognition label: "..t)
 end
 local green,amber,grey,red={.46,.85,.44},{.96,.71,.25},{.62,.64,.68},{1,.43,.38}
-local function Reply(status,reason,who,offer)
-    discovery={state=status,reason=reason,opponent=who,rankOffer=offer};discoveryListener()
+local function Reply(status,reason,who,offer,rank,rating)
+    discovery={state=status,reason=reason,opponent=who,rankOffer=offer,displayRank=rank,displayRating=rating};discoveryListener()
 end
 local peer=ID("target")
 local before=probes
@@ -317,6 +323,10 @@ assert(Recognition("Addon detected - Opponent prefers Unranked",amber))
 rankAvailable=true;rankReason="Ranked available"
 Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
 assert(Recognition("Ranked available",green))
+Reply("compatible","matching_reply",peer,nil,{name="Unranked",label="Unranked",provisional=true})
+assert(VisibleText("Unranked"),"confirmed peer unranked")
+Reply("compatible","matching_reply",peer,nil,{name="Contender",label="Contender II",division=2,provisional=false},1600)
+assert(VisibleText("Contender II") and VisibleText("1600"),"peer rank and rating")
 prefs.practiceDuels=true;H.Refresh();assert(Recognition("Ranked available - Unranked selected",green))
 prefs.practiceDuels=false
 assert(probes==before and root:GetHeight()==248 and #frames==frameCount,"status paint must not probe, resize or create frames")

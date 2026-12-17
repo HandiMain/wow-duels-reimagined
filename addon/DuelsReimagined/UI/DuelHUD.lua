@@ -619,10 +619,11 @@ function H.PaintObservedHealth(bar,label,unit)
 end
 local function ReadRanks()
     if not rankDirty then return end
-    rankDirty=false;rankView,rankSeason=nil,nil
+    rankDirty=false;rankView,rankSeason=nil,nil;H.rankReadReason=nil
     local time=Plain(GetServerTime)
     if type(time)~="number" then return end
-    local ok,data=pcall(ns.CompetitiveStorage.ReadPeerView,time)
+    local ok,data,reason=pcall(ns.CompetitiveStorage.ReadPeerView,time)
+    if ok then H.rankReadReason=reason end
     if ok and data and data.view and data.replay then rankView,rankSeason=data.view,data.replay.season end
 end
 -- Read-only projection for the ranked countdown. Never rebuild a view
@@ -651,13 +652,19 @@ local function PaintSide(side,id,unit,own)
     side.name:SetText(id and (v.name or id.display or id.fullName) or H.PresentationText(own and "You" or "No target"))
     local icon=v and v.class and "Interface\\Icons\\ClassIcon_"..v.class or "Interface\\Icons\\INV_Misc_QuestionMark"
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
-    local p
-    if rankView and side.id and rankSeason then p=rankView.ProfileSummary(side.id,rankSeason) end
-    side.profile=p~=nil
-    side.badge:SetShown(p~=nil or own)
-    side.badge.Paint(p and p.rank)
-    side.rank:SetText(H.PresentationText(p and p.rank and p.rank.label or (not id and "—" or own and not rankView and "No active rank" or "Rank unknown")))
-    side.rating:SetText(p and p.rating and tostring(p.rating) or "")
+    local held=side.rankProjection
+    local engaged=snap and (snap.challenge or snap.active)
+    if not engaged or not held or held.guid~=side.id then
+        local rank,rating=ns.OpponentDiscovery.ProjectLocalRank(rankView,rankSeason,side.id,own,H.rankReadReason)
+        if not own and not rank then rank,rating=ns.OpponentDiscovery.PeerDisplayRank(side.id) end
+        held={guid=side.id,rank=rank,rating=rating}
+        side.rankProjection=held
+    end
+    side.profile=held.rank~=nil
+    side.badge:SetShown(held.rank~=nil)
+    side.badge.Paint(held.rank)
+    side.rank:SetText(H.PresentationText(held.rank and held.rank.label or (not id and "—" or "Rank unknown")))
+    side.rating:SetText(held.rating and tostring(held.rating) or "")
     Health(side,unit)
 end
 local function PreviewSide(side,name,class,rank,value,health)
@@ -1361,6 +1368,7 @@ root:SetScript("OnHide",function()
     root:UnregisterAllEvents();SetProfiledUpdate(nil)
     preview=false;activeID,acceptedAt,countdownUntil,shownResult=nil,nil,nil,nil
     snap,rankView,rankSeason,selectedTargetGuid=nil,nil,nil,nil;rankDirty=true
+    me.rankProjection,other.rankProjection=nil,nil
 end)
 local function StopTournament()
     if tournamentRetry then tournamentRetry:Cancel();tournamentRetry=nil end

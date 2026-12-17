@@ -43,6 +43,36 @@ local function Name(v,kind,home)
     if not Text(realm) then return nil end
     return first:lower().."-"..realm:lower():gsub("[%s%-]","")
 end
+-- Display-only rank projection; a missing/invalid store is not an unranked player.
+local function RankFields(value)
+    if type(value)~="string" or #value>17 then return end
+    local s,r,p=value:match("^(%d+),(%d+),([01])$")
+    s,r,p=tonumber(s),tonumber(r),tonumber(p)
+    if not s or s<1 or s>64 or not r or r>1000000000 or r==0 and p~=0 then return end
+    return s,r,p
+end
+function P.ProjectLocalRank(view,season,guid,own,reason)
+    if not Guid(guid) then return end
+    local p=view and season and view.ProfileSummary(guid,season)
+    if p and p.rank and type(p.rating)=="number" then return p.rank,p.rating end
+    if own and (reason=="no_evidence" or reason=="disabled" or view and season and
+        (not p or p.state=="inactive" and p.rating==nil)) then
+        return {name="Unranked",label="Unranked",provisional=true}
+    end
+end
+local function LocalRankWire()
+    local store=ns.CompetitiveStorage
+    local time=Call(GetServerTime)
+    local me=ns.Group.ReadPlayerIdentity("player")
+    if not store or not time or not me then return end
+    local data,why,schedule=store.ReadPeerView(time)
+    local season=data and data.replay and data.replay.season or schedule and schedule.season
+    if not season then return end
+    local rank,rating=P.ProjectLocalRank(data and data.view,season,me.guid,true,why)
+    if not rank or type(rank.provisional)~="boolean" then return end
+    local wire=table.concat({season,rating or 0,rank.provisional and 0 or 1},",")
+    if RankFields(wire) then return wire end
+end
 local function Build(api)
     local D={}
     local state={state="idle",reason="no_probe",revision=0,scope=api.scope,rankEligible=false}
@@ -64,9 +94,9 @@ local function Build(api)
             pcall(ns.Diagnostics.ObserveHistory,key)
         end
     end
-    local function Change(status,why,who,rev,untilTime,offer)
+    local function Change(status,why,who,rev,untilTime,offer,rankDisplay)
         state={state=status,reason=why,revision=state.revision+1,scope=api.scope,
-            rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer}
+            rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer,rankDisplay=rankDisplay}
         for fn in pairs(listeners) do pcall(fn) end
         if ArmRenewal then ArmRenewal() end
         if untilTime and status~="checking" then
@@ -151,7 +181,7 @@ local function Build(api)
             return false,why
         end
         seq=seq+1
-        local nonce=api.noncePrefix.."-"..seq
+        local nonce=(api.rankStatus and "r1-" or "")..api.noncePrefix.."-"..seq
         local msg=table.concat({"H",nonce,api.kind,PROTOCOL,me.guid,peer.guid},"|")
         lastProbe=now -- refused attempts also throttle
         if not renewal then confirmed=nil end
@@ -214,11 +244,19 @@ local function Build(api)
     end
     local function Advertise(q,now)
         local offer=Offer()
-        if q.advertised==offer and q.sent then return true end
+        local rank
+        if offer and q.rankCapable and api.rankStatus then
+            local ok,v=pcall(api.rankStatus)
+            if ok and RankFields(v) then rank=v end
+        end
         local reply=q.reply
-        if offer and #reply+#offer+1<=237 then reply=reply.."|"..offer end
+        if offer and #reply+#offer+1<=237 then
+            reply=reply.."|"..offer
+            if rank and #reply+#rank+2<=237 then reply=reply.."|S"..rank else rank=nil end
+        else rank=nil end
+        if q.advertised==offer and q.advertisedRank==rank and q.sent then return true end
         lastReply=now
-        if api.send(reply,q.route) then q.advertised=offer;q.sent=true;return true end
+        if api.send(reply,q.route) then q.advertised=offer;q.advertisedRank=rank;q.sent=true;return true end
     end
     function D.PublishOffer()
         local q,now=requester,Clock()
@@ -238,6 +276,14 @@ local function Build(api)
     function D.Receive(body,sender)
         body,sender=Packet(body),Text(sender)
         if not body or not sender then return end
+        -- Only negotiated A replies may append the bounded numeric display
+        -- field. Strip it before the unchanged compatibility parser.
+        local rankDisplay
+        local bare,rank=body:match("^(A|r1%-[^%c]+)|S([^|]+)$")
+        if bare then
+            if not RankFields(rank) then return end
+            body,rankDisplay=bare,rank
+        end
         local kind,nonce,client,rev,from,to=body:match("^([HA])|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)$")
         local offer
         if not kind then
@@ -249,6 +295,7 @@ local function Build(api)
                 if not mode or #fp~=64 or #epoch>10 then return end
             end
         end
+        if rankDisplay and not offer then return end
         if not kind or #nonce>40 or #rev>3 or not Guid(from) or not Guid(to) or
             (client~="forever" and client~="retail") then return end
         local now,me=Clock(),Identity("player")
@@ -258,12 +305,12 @@ local function Build(api)
         Expire(now)
         if not api.available() then return end
         if kind=="H" then
-            -- Only reply to the actual event sender. No player stats, no
-            -- chat text, no reply loops, globally bounded response rate.
+            -- Only reply to the actual event sender. Optional public rank
+            -- summary only; no history, chat text or reply loops.
             if now-lastReply<GAP then return end
             lastReply=now
             local q={reply=table.concat({"A",nonce,api.kind,PROTOCOL,me.guid,from},"|"),
-                route=sender,expires=now+TTL}
+                route=sender,expires=now+TTL,rankCapable=nonce:match("^r1%-")~=nil}
             if Advertise(q,now) then requester=q end
             return
         end
@@ -275,7 +322,9 @@ local function Build(api)
             q=confirmed
             if not q or now>=q.expires or q.nonce~=nonce or q.peer.guid~=from or
                 q.me~=to or q.peer.key~=key or client~=api.kind or rev~=PROTOCOL then return end
-            if state.rankOffer~=offer then Change("compatible","preference_updated",q.peer,rev,q.expires,offer) end
+            if state.rankOffer~=offer or state.rankDisplay~=rankDisplay then
+                Change("compatible","preference_updated",q.peer,rev,q.expires,offer,rankDisplay)
+            end
             return
         end
         if q.nonce~=nonce or q.peer.guid~=from or q.me~=to or q.peer.key~=key then return end
@@ -286,7 +335,7 @@ local function Build(api)
         CancelRenewal()
         q.expires=now+TTL;confirmed=compatible and q or nil
         Change(compatible and "compatible" or "incompatible",
-            compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil)
+            compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil,compatible and rankDisplay or nil)
     end
     return D
 end
@@ -312,11 +361,29 @@ local live=Build({
         local lifecycle=ns.CompetitiveLifecycle
         return lifecycle and lifecycle.GetRankOffer and lifecycle.GetRankOffer()
     end,
+    rankStatus=LocalRankWire,
     send=function(body,target) return ns.Communication.Send("D1",body,"WHISPER",target) end,
     after=function(delay,fn) if C_Timer and C_Timer.After then C_Timer.After(delay,fn) end end,
     timer=function(delay,fn) if C_Timer and C_Timer.NewTimer then return C_Timer.NewTimer(delay,fn) end end,
 })
 P.GetSnapshot=live.GetSnapshot
+-- Remote rank is a display hint only, scoped to the current compatible
+-- rules/population/season. Never exposes a rating to the competitive ledger.
+function P.PeerDisplayRank(guid)
+    local d=live.GetSnapshot()
+    if d.state~="compatible" or not d.opponent or d.opponent.guid~=guid or
+        not d.rankDisplay or not d.rankOffer then return end
+    local lifecycle=ns.CompetitiveLifecycle
+    local own=lifecycle and lifecycle.GetRankOffer and lifecycle.GetRankOffer()
+    if not own or own:sub(2)~=d.rankOffer:sub(2) then return end
+    local season,rating,placed=RankFields(d.rankDisplay)
+    local store=ns.CompetitiveStorage
+    local schedule=store and store.ActivePeerSchedule(Call(GetServerTime))
+    if not schedule or season~=schedule.season or not ns.SeasonRules then return end
+    local rules=ns.SeasonRules
+    local rank=rules.Rank(rating,placed==1 and rules.PLACEMENT_CREDIT or 0,placed==1 and rules.MIN_RIVALS or 0)
+    return rank,rating>0 and rating or nil
+end
 P.GetDiagnosticResources=live.GetDiagnosticResources
 P.Subscribe=live.Subscribe
 P.SetRenewalTarget=live.SetRenewalTarget
