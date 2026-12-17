@@ -805,9 +805,15 @@ do
     local getSnapshot=ns.DuelDetection.GetSnapshot
     local cycle=911
     ns.DuelDetection.GetSnapshot=function()return {scope="LOCAL",state=duel,active=duel=="accepted" and {id=cycle} or nil}end
+    -- Prior tournament fixtures intentionally replace GetNotice with a
+    -- nil-returning stub. Use a fresh real producer for this isolated case.
+    local previousUpdates=ns.UpdateNotices
+    assert(loadfile(root.."Core/UpdateNotices.lua"))("DuelsReimagined",ns)
     now=1300;duel="idle";combat=false
-    version="0.1.0";snoozed=nil
+    version="0.1.0";channel="release";snoozed=nil
+    ns.PatchNotesData={{id="release-0.1.0",version="v0.1.0",demo=false}}
     pc(R("0.1.77","0.1.77"))
+    assert(ns.UpdateNotices.GetNotice().version=="0.1.77","real producer fixture must be eligible")
     assert(card:IsShown(),"ordinary update shown before combat")
     duel="accepted";combat=true;dc();fire("PLAYER_REGEN_DISABLED")
     assert(not card:IsShown(),"ordinary update blocked")
@@ -831,5 +837,6 @@ do
     prefs.notificationEnabled=false;N.Refresh();flush()
     assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
     ns.DuelDetection.GetSnapshot=getSnapshot
+    ns.UpdateNotices=previousUpdates
 end
 print("Native boundary notification: PASS (exact cycle, combat-only exception, independent disable, re-entry, held card, cleanup)")
