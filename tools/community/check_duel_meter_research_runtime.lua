@@ -156,6 +156,42 @@ do
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me"}}))
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294},{totalAmount=100}}))
 end
+-- December 17 live failure: local totals, exact rival plus another readable
+-- enemy, incoming spell names corroborate rival. Do not sum enemy rows.
+do
+    local function Mixed(associated, enemyRows, ownRows, takenRows)
+        local f=Fixture("retail");local received,called
+        f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
+            local rows=kind==0 and ownRows or kind==7 and takenRows or kind==10 and enemyRows or {}
+            return {combatSources=rows,durationSeconds=10}
+        end
+        f.api.C_DamageMeter.GetCombatSessionSourceFromID=function(_,kind)
+            return {combatSpells={{spellID=17,totalAmount=22301,
+                combatSpellDetails={unitName=kind==7 and associated and "Hidden Peer Name" or "Other",amount=22301}}}}
+        end
+        assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
+        f.Accept("unclassified","outgoing");f.Combat(true);f.Elapse(15);f.End("unclassified");f.Combat(false)
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=10}})
+        for i=1,5 do f.Fire() end
+        assert(called and f.ResourcesEmpty(true))
+        return received
+    end
+    local own={{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=92240}}
+    local taken={{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=22301}}
+    local peer={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=73114}
+    local other={isLocalPlayer=false,sourceGUID="Creature-0-0-0-0-1-0",totalAmount=19126}
+    local mixed={peer,other}
+    local got=assert(Mixed(true,mixed,own,taken))
+    assert(got.damage==92240 and got.taken==22301 and got.healing==nil)
+    assert(not Mixed(false,mixed,own,taken),"mixed rows require incoming corroboration")
+    got=assert(Mixed(true,{other},own,taken))
+    assert(got.damage==nil and got.taken==22301,"no exact rival row means no outgoing estimate")
+    got=assert(Mixed(true,mixed,{{isLocalPlayer=true,sourceGUID="Player-1-Me"}},taken))
+    assert(got.damage==nil and got.taken==22301,"missing local total is not zero")
+    assert(not Mixed(true,mixed,own,{}),"no incoming source means no mixed-row exception")
+    got=assert(Mixed(true,{peer,peer,other},own,taken))
+    assert(got.damage==nil,"duplicate rival rows cannot establish outgoing association")
+end
 -- Loss without any outgoing damage: the native segment runs beyond
 -- DUEL_FINISHED, but remains within the independently observed combat span.
 do

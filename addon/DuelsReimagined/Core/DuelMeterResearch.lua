@@ -189,10 +189,13 @@ local function Build(api,detector,client)
         -- duel the native spell detail may supply only a matching name.
         -- This establishes association, not proof of per-opponent amounts.
         -- Never assign unknown or other details to the rival.
-        local outgoingEvidence=outgoing~=nil and e and e.peerCount==1 and e.ownCount==0
-            and e.other==0 and e.peer~=nil and e.seconds==duration
         local incoming=Own(t)
         local incomingEvidence=incoming~=nil and t.peerNames>0
+        -- Extra enemy entries are not added to the local player source.
+        -- Require independent incoming association as well as an exact
+        -- rival GUID before allowing a mixed-enemy combat-session estimate.
+        local outgoingEvidence=outgoing~=nil and e and e.peerCount==1 and e.ownCount==0
+            and (e.other==0 or incomingEvidence) and e.peer~=nil and e.seconds==duration
         if not outgoingEvidence and not incomingEvidence then return nil,"damage source attribution mismatch" end
         return {id=id,seconds=duration,damage=outgoingEvidence and outgoing or nil,
             taken=(incomingEvidence or outgoingEvidence) and incoming or nil,healing=Own(rows.HealingDone)}
