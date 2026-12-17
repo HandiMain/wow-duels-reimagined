@@ -329,7 +329,10 @@ do
     Request("s1-e2-r1-old")
     assert(#packets==1 and not packets[1]:match("|U$"))
     now=104;Request("s1-e2-r1-u1-new")
-    assert(#packets==2 and #packets[2]<=237 and packets[2]:match("|0,0,0|-|U$"))
+    local tail="|0,0,0|-|U"
+    assert(#packets==2,"negotiated request must receive exactly one additional reply")
+    assert(#packets[2]<=237,"negotiated reply must respect packet size")
+    assert(packets[2]:sub(-#tail)==tail,"explicit zero counts, absent details and unranked marker must be preserved")
     now=108;model.unranked=false;Request("s1-e2-r1-u1-missing")
     assert(#packets==3 and not packets[3]:match("|U$"))
 end
