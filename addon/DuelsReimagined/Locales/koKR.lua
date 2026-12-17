@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="마무리 공격입니다.",
     ["An Execute-family attack."]="마무리 일격 계열 공격입니다.",
     ["A Bladestorm-related damage event."]="칼날폭풍과 관련된 피해 이벤트입니다.",
+    ["OUT OF BOUNDS!"]="결투 지역 이탈!",
+    ["Return to the duel area immediately!"]="즉시 결투 지역으로 돌아가세요!",
+    ["Out-of-bounds notification"]="결투 지역 이탈 알림",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="결투 지역을 벗어나면 경고합니다. 돌아오거나 결투가 끝나면 사라집니다.",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="결투 HUD가 표시되거나 접혀 있을 때 알림을 표시합니다. 전투 중에는 지역 이탈 경고만 표시됩니다.",
 }
 assert(ns.Localization.Register("koKR",entries),"Invalid koKR localization catalog")

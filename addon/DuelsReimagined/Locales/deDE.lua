@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="Ein Abschlussangriff.",
     ["An Execute-family attack."]="Ein Angriff aus der Hinrichten-Familie.",
     ["A Bladestorm-related damage event."]="Ein mit Klingensturm verbundenes Schadensereignis.",
+    ["OUT OF BOUNDS!"]="AUSSERHALB DER DUELLZONE!",
+    ["Return to the duel area immediately!"]="Kehre sofort in die Duellzone zurück!",
+    ["Out-of-bounds notification"]="Grenzwarnung",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Warnt sofort beim Verlassen der Duellzone. Verschwindet bei der Rückkehr oder am Duellende.",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Zeigt Meldungen bei sichtbarem oder eingeklapptem Duell-HUD. Im Kampf erscheint nur die Grenzwarnung.",
 }
 assert(ns.Localization.Register("deDE",entries),"Invalid deDE localization catalog")

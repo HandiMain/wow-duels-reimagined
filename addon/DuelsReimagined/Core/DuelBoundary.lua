@@ -183,12 +183,16 @@ end
 local function Any()
     return ns.Settings.Get("boundaryShowCompass") or ns.Settings.Get("boundaryMinimap")
         or ns.Settings.Get("boundaryVignette") or ns.Settings.Get("boundarySound")
+        or (ns.Settings.Get("notificationEnabled")==true and ns.Settings.Get("notificationOutOfBounds")==true)
 end
 local function Outdoor()return Flag(IsInInstance)==false end
 local function Paint(s)if presenter then presenter(s) end end
 local function Halt()
     if live.Active() or previewTime then
         if ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end
+    end
+    if live.Active() and ns.Notifications and ns.Notifications.SetBoundaryWarning then
+        ns.Notifications.SetBoundaryWarning(nil)
     end
     live.Stop();previewTime=nil;elapsed=0
     frame:SetScript("OnUpdate",nil);frame:UnregisterAllEvents()
@@ -256,14 +260,23 @@ frame:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" then Halt();return end
     if not live.Active() or not Enabled() or Simulated() or not Outdoor() then Halt();return end
     if event=="DUEL_OUTOFBOUNDS" then
-        if live.Cross(true) and ns.Settings.Get("boundarySound") then
-            local now=Num(Call(GetTime))
-            if now and (not lastSound or now-lastSound>=3) then
-                lastSound=now
-                if ns.CountdownAudio then ns.CountdownAudio.PlayBoundary() end
+        if live.Cross(true) then
+            if ns.Notifications and ns.Notifications.SetBoundaryWarning then
+                ns.Notifications.SetBoundaryWarning(live.Active())
+            end
+            if ns.Settings.Get("boundarySound") then
+                local now=Num(Call(GetTime))
+                if now and (not lastSound or now-lastSound>=3) then
+                    lastSound=now
+                    if ns.CountdownAudio then ns.CountdownAudio.PlayBoundary() end
+                end
             end
         end
-    elseif event=="DUEL_INBOUNDS" then live.Cross(false) end
+    elseif event=="DUEL_INBOUNDS" then
+        if live.Cross(false) and ns.Notifications and ns.Notifications.SetBoundaryWarning then
+            ns.Notifications.SetBoundaryWarning(nil)
+        end
+    end
     Paint(live.Sample())
 end)
 function B.SetPresenter(fn) presenter=fn end

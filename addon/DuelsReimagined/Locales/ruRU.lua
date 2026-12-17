@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="Завершающая атака.",
     ["An Execute-family attack."]="Атака из семейства Казни.",
     ["A Bladestorm-related damage event."]="Событие урона, связанное с Вихрем клинков.",
+    ["OUT OF BOUNDS!"]="ЗА ПРЕДЕЛАМИ ДУЭЛИ!",
+    ["Return to the duel area immediately!"]="Немедленно вернитесь в зону дуэли!",
+    ["Out-of-bounds notification"]="Уведомление о выходе за границу",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Предупреждает о выходе из зоны дуэли. Исчезает при возвращении или завершении дуэли.",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Показывает уведомления, когда интерфейс дуэли виден или свёрнут. В бою отображается только предупреждение о выходе за границу.",
 }
 assert(ns.Localization.Register("ruRU",entries),"Invalid ruRU localization catalog")

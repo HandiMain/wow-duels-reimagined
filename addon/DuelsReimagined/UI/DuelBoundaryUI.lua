@@ -136,7 +136,11 @@ local function Pulse(_,p)
         halo:SetAlpha(glowStrength*((stage=="outside" and .55 or stage=="returned" and .64 or .25)+v*.24))
     end
     if overlay and overlay:IsShown() then overlay:SetAlpha(ringOpacity*(.78+v*.20)) end
-    if glow and glow:IsShown() then glow:SetAlpha(warningIntensity*(warningWeight or 1)*((stage=="outside" and .52 or stage=="returned" and .20 or .17)+v*(stage=="outside" and .15 or .07))) end
+    if glow and glow:IsShown() then
+        local strength=stage=="outside" and (S.Get("reduceMotion") and .90 or (.40+.60*v))
+            or ((stage=="returned" and .20 or .17)+v*.07)
+        glow:SetAlpha(warningIntensity*(warningWeight or 1)*strength)
+    end
 end
 local function Place()
     local root=compass:GetParent()
@@ -291,7 +295,8 @@ local function Paint(s)
         glow:Show()
     elseif glow then glow:Hide() end
     if compass and compass:IsShown() or overlay and overlay:IsShown() or glow and glow:IsShown() then
-        M.Loop(phaseKey,stage=="outside" and 1.15 or stage=="returned" and 1.5 or s.predicted and 1.7 or 2.8,Pulse)
+        if S.Get("reduceMotion") then M.Stop(phaseKey)
+        else M.Loop(phaseKey,stage=="outside" and .6 or stage=="returned" and 1.5 or s.predicted and 1.7 or 2.8,Pulse) end
     else M.Stop(phaseKey) end
     if changed or S.Get("reduceMotion") then Pulse(nil,.35) end
 end

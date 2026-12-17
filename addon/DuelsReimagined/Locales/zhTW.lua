@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="終結攻擊。",
     ["An Execute-family attack."]="斬殺系列攻擊。",
     ["A Bladestorm-related damage event."]="與劍刃風暴相關的傷害事件。",
+    ["OUT OF BOUNDS!"]="超出決鬥範圍！",
+    ["Return to the duel area immediately!"]="立即返回決鬥區域！",
+    ["Out-of-bounds notification"]="決鬥越界通知",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="離開決鬥區域時立即警告。返回區域或決鬥結束時消失。",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="決鬥HUD顯示或收合時顯示通知。戰鬥期間僅顯示越界警告。",
 }
 assert(ns.Localization.Register("zhTW",entries),"Invalid zhTW localization catalog")

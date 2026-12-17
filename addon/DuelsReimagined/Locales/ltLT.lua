@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="Užbaigiamoji ataka.",
     ["An Execute-family attack."]="„Execute“ šeimos ataka.",
     ["A Bladestorm-related damage event."]="Su „Bladestorm“ susijęs žalos įvykis.",
+    ["OUT OF BOUNDS!"]="UŽ DVIKOVOS RIBŲ!",
+    ["Return to the duel area immediately!"]="Nedelsdamas grįžk į dvikovos zoną!",
+    ["Out-of-bounds notification"]="Pranešimas apie dvikovos ribas",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Įspėja išėjus už dvikovos ribų. Dingsta grįžus arba pasibaigus dvikovai.",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Rodo pranešimus, kai dvikovos valdiklis matomas arba suskleistas. Kovos metu rodomas tik įspėjimas apie išėjimą už ribų.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

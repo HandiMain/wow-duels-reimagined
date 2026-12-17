@@ -310,3 +310,36 @@ hidden=false;B.Refresh()
 assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
 assert(B.TogglePreview());assert(B.TogglePreview())
 print("Boundary instance suppression mock: PASS (detached preview cleanup, no restart while suppressed)")
+
+-- The native crossing owns notifications even with all other channels off.
+do
+    prefs.notificationEnabled=true;prefs.notificationOutOfBounds=true
+    prefs.boundaryShowCompass=false;prefs.boundaryMinimap=false;prefs.boundaryVignette=false;prefs.boundarySound=false
+    local notices={}
+    ns.Notifications={SetBoundaryWarning=function(cycle)notices[#notices+1]=cycle or false end}
+    Accept(400,"unclassified")
+    assert(f.scripts.OnUpdate)
+    Event("DUEL_OUTOFBOUNDS");Event("DUEL_OUTOFBOUNDS")
+    assert(#notices==1 and notices[1]==400)
+    Event("DUEL_INBOUNDS");assert(#notices==2 and notices[2]==false)
+    Event("DUEL_OUTOFBOUNDS");assert(#notices==3 and notices[3]==400)
+    State({scope="LOCAL",state="idle"})
+    assert(#notices==4 and notices[4]==false and not f.scripts.OnUpdate)
+    prefs.boundaryVignette=true
+    local loopDuration,apply
+    ns.Motion.Loop=function(_,duration,fn)loopDuration=duration;apply=fn end
+    Accept(401,"unclassified");Event("DUEL_OUTOFBOUNDS")
+    assert(loopDuration==.6 and apply)
+    local vignette
+    for _,v in ipairs(widgets) do
+        if v.shown and v.parent==UIParent and type(v.texture)=="table" then vignette=v end
+    end
+    assert(vignette,"visible warning vignette")
+    apply(nil,.25);local high=vignette.alpha
+    apply(nil,.75);assert(high>vignette.alpha and high>=.65)
+    prefs.reduceMotion=true;B.Refresh()
+    assert(math.abs(vignette.alpha-.65*.90)<.0001)
+    State({scope="LOCAL",state="idle"})
+    assert(not vignette.shown)
+end
+print("Boundary warning: PASS (native crossing, duplicate suppression, independent notification, stronger pulse, reduced motion)")

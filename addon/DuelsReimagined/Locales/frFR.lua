@@ -3118,5 +3118,10 @@ local entries={
     ["A finishing attack."]="Une attaque de finition.",
     ["An Execute-family attack."]="Une attaque de la famille d’Exécution.",
     ["A Bladestorm-related damage event."]="Un événement de dégâts lié à Tempête de lames.",
+    ["OUT OF BOUNDS!"]="HORS DE LA ZONE DE DUEL !",
+    ["Return to the duel area immediately!"]="Retournez immédiatement dans la zone de duel !",
+    ["Out-of-bounds notification"]="Notification de sortie de zone",
+    ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Avertit dès la sortie de la zone de duel. Disparaît au retour ou à la fin du duel.",
+    ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Affiche les notifications lorsque le HUD de duel est visible ou replié. Seule l'alerte de sortie de zone apparaît en combat.",
 }
 assert(ns.Localization.Register("frFR",entries),"Invalid frFR localization catalog")

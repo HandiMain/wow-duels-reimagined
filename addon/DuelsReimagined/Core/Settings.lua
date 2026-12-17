@@ -219,6 +219,7 @@ local boolDefaults = {
     showTooltips = true,
     playerTooltipEnabled = true,
     notificationEnabled = true,
+    notificationOutOfBounds = true,
     notificationSounds = true,
     showGameMenuButton = true,
     -- This is our membership in Blizzard's addon compartment, NOT the
@@ -2181,8 +2182,9 @@ function Settings.Set(key, value)
     elseif key == "duelCountdownVisual" or key=="showdownCountdown" then
         if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" then
+    elseif key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" or key=="notificationOutOfBounds" then
         if ns.Notifications then ns.Notifications.Refresh() end
+        if key~="notificationSounds" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "autoPeekMoving" then
         if ns.Header and ns.Header.RefreshAutoPeek then

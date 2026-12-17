@@ -521,7 +521,9 @@ typographyCard.playerTooltipEnabled=AddToggle(typographyCard,"interface","player
     "Show your recorded duel history in native player tooltips. No network requests on hover.",-120,false)
 
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
-    "Show cards while the Duel HUD is visible or folded. Hiding the HUD disables notifications. Never interrupts duels or combat.",-174,false)
+    "Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat.",-174,false)
+local notifyBoundaryRow=AddToggle(hudNotificationsCard,"widget","notificationOutOfBounds","Out-of-bounds notification",
+    "Warn immediately when leaving the duel area. Clears when you return or the duel ends.",-208,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
     "Play your notification sound through Blizzard's Effects channel.",-230,false)
 RegisterOption("previewUpdateNotification","Preview update notification","Inspect a sample update notification.","widget",nil)
@@ -878,7 +880,7 @@ do
         showdown=scopedStudio.showdown,
         ranked=scopedStudio.ranked,
         result={visual=resultVisuals,sound=resultSounds},
-        notification={visual={E(notifyRow)},sound=notificationSounds},
+        notification={visual={E(notifyRow),E(notifyBoundaryRow)},sound=notificationSounds},
         boundary={visual={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
             E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
             E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),

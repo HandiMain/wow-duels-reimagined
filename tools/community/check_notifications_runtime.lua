@@ -795,3 +795,41 @@ do
     assert(#timers==before and N.GetDiagnosticResources().timers==resources)
     prefs.notificationEnabled=true;N.Refresh()
 end
+
+-- Only native cycle-scoped boundary notices may bypass the combat gate.
+do
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    prefs.notificationEnabled=true;prefs.notificationOutOfBounds=true;prefs.boundaryEnabled=true
+    prefs.notificationSounds=false
+    hud:Show();hud.scripts.OnShow()
+    local getSnapshot=ns.DuelDetection.GetSnapshot
+    local cycle=911
+    ns.DuelDetection.GetSnapshot=function()return {scope="LOCAL",state=duel,active=duel=="accepted" and {id=cycle} or nil}end
+    now=1300;duel="idle";combat=false
+    version="0.1.0";snoozed=nil
+    pc(R("0.1.77","0.1.77"))
+    assert(card:IsShown(),"ordinary update shown before combat")
+    duel="accepted";combat=true;dc();fire("PLAYER_REGEN_DISABLED")
+    assert(not card:IsShown(),"ordinary update blocked")
+    local before=played
+    N.SetBoundaryWarning(cycle+1);assert(not card:IsShown(),"wrong cycle cannot bypass combat")
+    N.SetBoundaryWarning(cycle)
+    assert(card:IsShown() and card:GetHeight()==86,"live boundary warning uses shared compact card")
+    local count=#expiry
+    N.SetBoundaryWarning(cycle);dc();fire("PLAYER_REGEN_ENABLED")
+    assert(card:IsShown() and #expiry==count and played==before,"no expiry timer or duplicate alert")
+    assert(not N.PreviewWarning(),"ordinary warning previews remain blocked")
+    N.SetBoundaryWarning(nil);assert(not card:IsShown(),"return clears warning immediately")
+    N.SetBoundaryWarning(cycle);assert(card:IsShown(),"new crossing can show once")
+    prefs.notificationOutOfBounds=false;N.Refresh();assert(not card:IsShown())
+    N.SetBoundaryWarning(cycle);assert(not card:IsShown(),"specific preference prevents warning")
+    prefs.notificationOutOfBounds=true;N.Refresh()
+    N.SetBoundaryWarning(cycle);assert(card:IsShown())
+    duel="idle";combat=false;dc();fire("PLAYER_REGEN_ENABLED")
+    assert(card:IsShown() and played==before,"held update resumes without replay")
+    assert(buttons["Got it"]:IsShown(),"ordinary card restored, no stale boundary warning")
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
+    ns.DuelDetection.GetSnapshot=getSnapshot
+end
+print("Native boundary notification: PASS (exact cycle, combat-only exception, independent disable, re-entry, held card, cleanup)")

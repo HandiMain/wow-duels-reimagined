@@ -633,6 +633,8 @@ end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
     shownSound=true
+    -- The explicit boundary sound already owns this crossing if enabled.
+    if current and current.boundaryCycle and Settings.Get("boundarySound")==true then return end
     if current and current.preview and current.previewSound==false then return end
     local now=Plain(GetTime)
     local sample=current and current.preview==true
@@ -780,6 +782,7 @@ liveActions.open=function()
 end
 liveActions.dismiss=Dismiss
 local function StartExpiry()
+    if current and current.boundaryCycle then return end -- native return/finish owns lifetime
     if not current or (not current.studioPreview and current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
     if lifetime.hovered or lifetime.timer or closing then return end
     local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
@@ -876,7 +879,7 @@ end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
-    if not current.preview then seen[current.id]=true end
+    if not current.preview and not current.boundaryCycle then seen[current.id]=true end
     local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil or current.kind=="warning"
     local firstAppearance=not promotionCelebrated
     if isPromotion then
@@ -918,6 +921,7 @@ local function PruneReady(projection)
         if stale(queue[i]) then table.remove(queue,i);changed=true end
     end
     if lifetime.held and stale(lifetime.held.message) then lifetime.held=nil;changed=true end
+    if lifetime.boundaryHeld and stale(lifetime.boundaryHeld.message) then lifetime.boundaryHeld=nil;changed=true end
     if stale(current) then Clear();changed=true end
     return changed
 end
@@ -927,19 +931,57 @@ local function EligibleMessage(m)
 end
 -- One suspended card belongs to the existing queue, not another renderer.
 -- Preserve the exact remaining lifetime and sound/celebration flags.
-local function HoldCurrent()
-    lifetime.held={message=current,remaining=lifetime.remaining,total=lifetime.total,
+local function HoldCurrent(slot)
+    lifetime[slot or "held"]={message=current,remaining=lifetime.remaining,total=lifetime.total,
         sound=shownSound,soundDuration=lifetime.soundDuration,celebrated=promotionCelebrated}
     Clear()
 end
+local function RestoreHeld(slot)
+    local h=lifetime[slot];lifetime[slot]=nil
+    if h and not Snoozed(h.message) and (h.message.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
+        current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
+        lifetime.soundDuration=h.soundDuration
+        lifetime.remaining=h.remaining;lifetime.total=h.total
+    end
+end
+-- Only the native local boundary owner supplies this short-lived notice.
+-- A preview, peer message, generic warning or stale cycle cannot bypass combat.
+local function BoundaryValid()
+    local b=lifetime.boundary
+    if not b or Settings.Get("notificationOutOfBounds")~=true or Settings.Get("boundaryEnabled")~=true
+        or not ns.Client.IsSupported() or TemporarilyHidden()
+        or Plain(IsInInstance)~=false then return false end
+    local snap=Plain(ns.DuelDetection.GetSnapshot)
+    return snap and snap.scope=="LOCAL" and snap.state=="accepted" and snap.active and snap.active.id==b.cycle
+end
 local function HasPresentation()
-    return current~=nil or lifetime.held~=nil or #queue>0 or lifetime.timer~=nil
+    return current~=nil or lifetime.held~=nil or lifetime.boundary~=nil or lifetime.boundaryHeld~=nil or #queue>0 or lifetime.timer~=nil
         or animationKey~=nil or rankGlowKey~=nil or card:IsShown()
 end
 Pump=function()
     if not ready or not HasPresentation() then return end
-    if not Enabled() then Clear();queue={};lifetime.held=nil;return end
+    if not Enabled() then Clear();queue={};lifetime.held=nil;lifetime.boundary=nil;lifetime.boundaryHeld=nil;return end
     PruneReady()
+    if lifetime.boundary and not BoundaryValid() then lifetime.boundary=nil end
+    if current and current.boundaryCycle and not lifetime.boundary then Clear() end
+    if lifetime.boundary and not lifetime.boundary.shown then
+        if current and not current.boundaryCycle then
+            PauseCurrent()
+            if current and current.preview then Clear()
+            elseif current then HoldCurrent("boundaryHeld") end
+        end
+        local b=lifetime.boundary
+        if not current then
+            current={id="boundary:"..b.cycle,kind="warning",boundaryCycle=b.cycle,
+                title="OUT OF BOUNDS!",body="Return to the duel area immediately!"}
+            shownSound=false
+        end
+        ShowCurrent()
+        if current and current.boundaryCycle and card:IsShown() then b.shown=true end
+        return
+    end
+    if current and current.boundaryCycle then return end
+    if not current and lifetime.boundaryHeld then RestoreHeld("boundaryHeld") end
     if Blocked() then PauseCurrent();return end
     local held=ResultHeld()
     if held and current and current.kind~="warning" then
@@ -976,6 +1018,17 @@ Pump=function()
             table.remove(queue,i);current=m;shownSound=false;ShowCurrent();return
         end
     end
+end
+function N.SetBoundaryWarning(cycle)
+    if cycle==nil then
+        if not lifetime.boundary and not (current and current.boundaryCycle) then return end
+        lifetime.boundary=nil
+    elseif type(cycle)=="number" and cycle>0 and cycle%1==0 then
+        if lifetime.boundary and lifetime.boundary.cycle==cycle then return end
+        if current and current.boundaryCycle then Clear() end
+        lifetime.boundary={cycle=cycle}
+    else return end
+    Pump()
 end
 function N.PresentationChanged(hold)
     if not ready or not HasPresentation() then return end
@@ -1025,6 +1078,7 @@ function N.Refresh()
         for i=#queue,1,-1 do if queue[i].kind=="record" then table.remove(queue,i) end end
         if current and current.kind=="record" then Clear() end
         if lifetime.held and lifetime.held.message.kind=="record" then lifetime.held=nil end
+        if lifetime.boundaryHeld and lifetime.boundaryHeld.message.kind=="record" then lifetime.boundaryHeld=nil end
     end
     Pump();Update()
 end
@@ -1504,7 +1558,7 @@ end
 function N.GetDiagnosticBlocked()return not Enabled() or Blocked() end
 function N.GetDiagnosticResources()
     return {subscriptions=(unsubscribePresence and 1 or 0)+(unsubscribeDuel and 1 or 0),
-        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
+        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0)+(lifetime.boundaryHeld and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do
