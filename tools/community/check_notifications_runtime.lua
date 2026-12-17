@@ -149,6 +149,9 @@ local function fire(event) events.scripts.OnEvent(events,event) end
 local function flush() while #timers>0 do table.remove(timers,1)() end end
 fire("PLAYER_LOGIN");flush()
 local N=ns.Notifications
+-- Studio embedded samples later register their own identically labelled
+-- buttons in the mock's lookup table. Keep the actual live card controls.
+local liveGotIt=buttons["Got it"]
 assert(N.Preview() and card:IsShown() and played==1)
 assert(card.point[2]==hud and card.point[3]=="TOP")
 assert(not N.Preview())
@@ -814,13 +817,13 @@ do
     ns.PatchNotesData={{id="release-0.1.0",version="v0.1.0",demo=false}}
     pc(R("0.1.77","0.1.77"))
     assert(ns.UpdateNotices.GetNotice().version=="0.1.77","real producer fixture must be eligible")
-    assert(card:IsShown(),"ordinary update shown before combat")
+    assert(card:IsShown() and card:GetHeight()==218 and liveGotIt:IsShown(),"ordinary update shown before combat")
     duel="accepted";combat=true;dc();fire("PLAYER_REGEN_DISABLED")
     assert(not card:IsShown(),"ordinary update blocked")
     local before=played
     N.SetBoundaryWarning(cycle+1);assert(not card:IsShown(),"wrong cycle cannot bypass combat")
     N.SetBoundaryWarning(cycle)
-    assert(card:IsShown() and card:GetHeight()==86,"live boundary warning uses shared compact card")
+    assert(card:IsShown() and card:GetHeight()==86 and not liveGotIt:IsShown(),"live boundary warning uses shared compact card")
     local count=#expiry
     N.SetBoundaryWarning(cycle);dc();fire("PLAYER_REGEN_ENABLED")
     assert(card:IsShown() and #expiry==count and played==before,"no expiry timer or duplicate alert")
@@ -833,7 +836,7 @@ do
     N.SetBoundaryWarning(cycle);assert(card:IsShown())
     duel="idle";combat=false;dc();fire("PLAYER_REGEN_ENABLED")
     assert(card:IsShown() and played==before,"held update resumes without replay")
-    assert(buttons["Got it"]:IsShown(),"ordinary card restored, no stale boundary warning")
+    assert(card:GetWidth()==410 and card:GetHeight()==218 and liveGotIt:IsShown(),"ordinary live card restored, no stale boundary warning")
     prefs.notificationEnabled=false;N.Refresh();flush()
     assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
     ns.DuelDetection.GetSnapshot=getSnapshot
