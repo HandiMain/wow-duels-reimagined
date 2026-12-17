@@ -38,6 +38,31 @@ local function Tick()f.scripts.OnUpdate(f,.1)end
 local function Event(e)assert(f.events[e]);f.scripts.OnEvent(f,e)end
 assert(posReads==0 and not f.scripts.OnUpdate)
 Accept(1,"death_duel");assert(not f.scripts.OnUpdate and posReads==0)
+-- Accepted native cycles do not depend on classification or peer agreement.
+for i,case in ipairs({
+    {kind="unclassified",direction="outgoing"},
+    {kind="unclassified",direction="unknown"},
+    {kind="standard",direction="incoming"},
+    {kind="unclassified",rankedWidget=true},
+    {kind="unclassified",duelMode="showdown"},
+    {kind="unclassified",duelMode="tournament"},
+    {kind="standard",duelMode="tournament"},
+}) do
+    local id=200+i
+    case.id=id;case.opponent={guid="Player-1-A"}
+    State({scope="PEER",state="accepted",active=case})
+    assert(not f.scripts.OnUpdate and not paint,"remote duel cannot activate local guidance")
+    State({scope="LOCAL",state="requested",challenge=case})
+    assert(not f.scripts.OnUpdate and not paint,"request is not an accepted duel")
+    State({scope="LOCAL",state="accepted",active=case})
+    assert(f.scripts.OnUpdate and paint and paint.cycle==id and paint.distance==4)
+    local reads=posReads
+    case.kind="standard"
+    State({scope="LOCAL",state="accepted",active=case})
+    assert(posReads==reads,"reclassification must not move the estimated center")
+    State({scope="LOCAL",state="idle"})
+    assert(not paint and not f.scripts.OnUpdate and not next(f.events))
+end
 Accept(2);assert(paint.distance==4 and math.abs(paint.angle-math.pi/2)<.0001)
 n,w=0,70;Tick();assert(paint.stage=="near" and paint.distance==66)
 Event("DUEL_OUTOFBOUNDS");assert(paint.outside and paint.stage=="outside" and paint.radius==66)
@@ -249,7 +274,29 @@ Event("DUEL_INBOUNDS");assert(compass.shown)
 now=now+2;Tick();assert(not compass.shown)
 State({scope="LOCAL",state="idle"})
 assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
-print("Duel boundary UI mock: PASS (detached preview drag, saved reattach, map sample, no geographic reads, live click-through, cleanup)")
+-- Live unclassified tournament round: visible active HUD, then hidden
+-- HUD fallback, then normal attachment, with no saved layout writes.
+prefs.boundaryVisibility="always";prefs.boundaryCompass=true
+local tournament=Widget(UIParent)
+ns.DuelHUD.GetNotificationAnchor=function()return tournament end
+State({scope="LOCAL",state="accepted",active={id=300,kind="unclassified",duelMode="tournament",opponent={guid="Player-1-A"}}})
+assert(compass.shown and compass.parent==tournament and not compass.mouse and mapOverlay.shown)
+tournament:Hide();Tick()
+assert(compass.shown and compass.parent==UIParent and not compass.mouse and mapOverlay.shown)
+assert(prefs.boundaryCompass==true and saves==1)
+hud:Show();ns.DuelHUD.GetNotificationAnchor=function()return hud end;Tick()
+assert(compass.shown and compass.parent==hud and not compass.mouse)
+prefs.boundaryMinimap=false;B.Refresh()
+assert(compass.shown and not mapOverlay.shown)
+prefs.boundaryMinimap=true;B.Refresh()
+assert(compass.shown and mapOverlay.shown)
+prefs.boundaryShowCompass=false;B.Refresh()
+assert(not compass.shown and mapOverlay.shown)
+prefs.boundaryShowCompass=true;B.Refresh()
+assert(compass.shown and mapOverlay.shown)
+State({scope="LOCAL",state="idle"})
+assert(not compass.shown and not mapOverlay.shown and not f.scripts.OnUpdate)
+print("Duel boundary UI mock: PASS (detached preview drag, saved reattach, map sample, no geographic reads, live click-through, all live HUD anchors, cleanup)")
 
 -- The detached preview cannot survive an automatic instance hide or
 -- restart until the ordinary visibility policy permits it again.

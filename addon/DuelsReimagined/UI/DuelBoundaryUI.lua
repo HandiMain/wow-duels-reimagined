@@ -168,6 +168,15 @@ end
 local function PaintCompass(s)
     local root=ns.DuelHUD.GetRegularNotificationAnchor()
     local attached=S.Get("boundaryCompass")==true
+    -- Live guidance follows the current HUD, including a tournament HUD.
+    -- If the HUD is disabled/hidden, use the saved free position without
+    -- changing the attachment preference or making the live compass movable.
+    -- Preview retains the ordinary widget attachment contract.
+    if attached and not s.preview then
+        local anchor=ns.DuelHUD.GetNotificationAnchor
+        if anchor then root=anchor() end
+        attached=root~=nil and root:IsShown()
+    end
     local visible,visibilityAlpha=B.Visible(S.Get("boundaryVisibility"),s)
     if not S.Get("boundaryShowCompass") or not visible or attached and (not root or not root:IsShown()) then
         if compass then StopDrag(false);compass:EnableMouse(false);mouseEnabled=false;compass:Hide();M.Stop(turnKey);M.Stop(compass) end

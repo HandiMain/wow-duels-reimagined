@@ -1,5 +1,5 @@
 local _,ns=...
--- Read-only estimate for one observed standard duel. No packets or saved positions.
+-- Read-only estimate for one observed supported local duel. No packets or saved positions.
 local B={};ns.DuelBoundary=B
 local pi=math.pi
 local function Plain(v)
@@ -238,7 +238,10 @@ end
 local function Receive(s)
     if s.scope~="LOCAL" then return end
     local a=s.state=="accepted" and s.active
-    if not a or a.kind~="standard" then
+    -- Native outgoing/countdown-only duels may be unclassified. Boundary
+    -- guidance needs an observed accepted local cycle, not ranked eligibility.
+    -- The detector intentionally does not support duels to the death.
+    if not a or a.kind=="death_duel" then
         if live.Active() or previewTime and s.state~="idle" then Halt() end
         if not s.active then seen=nil end
         return
