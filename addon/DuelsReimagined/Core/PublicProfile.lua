@@ -134,7 +134,8 @@ local function ReadDetails(data)
     return Details(values)
 end
 -- Optional display-only current-season snapshot. Never enters ranked evidence.
--- Older peers understand the s1-e2 prefix and ignore the r1 capability.
+-- Older peers understand s1-e2 and r1. The u1 capability explicitly
+-- distinguishes no earned rank from an unavailable rating.
 local function RatingReport(value)
     if type(value)~="table" then return nil end
     local function Int(v,min,max)return type(v)=="number" and v>=min and v<=max and v==math.floor(v) end
@@ -158,6 +159,36 @@ local function ReadRating(data)
     local p=data.view.ProfileSummary(data.me,data.current)
     if not p or type(p.rank)~="table" or type(p.rank.provisional)~="boolean" then return nil end
     return RatingReport({season=data.current,rating=p.rating,peak=p.peakRating,placed=p.rank.provisional and 0 or 1})
+end
+local function ReadRankStatus(data)
+    local report=ReadRating(data)
+    local unranked=false
+    if not data.storageReason and not report then
+        unranked=data.peerReason=="disabled" or data.peerReason=="no_evidence"
+        if data.peerEvidence and data.me and type(data.current)=="number" and data.current>0
+            and data.view and data.view.ProfileSummary then
+            local own=data.view.ProfileSummary(data.me,data.current)
+            unranked=own==nil or own.state=="inactive" and own.rating==nil
+        end
+    end
+    return report,unranked
+end
+-- Both profile presenters consume exactly the same validated display projection.
+-- This never writes evidence or treats a missing report as a placed rank.
+function P.DisplayRank(value)
+    if type(value)~="table" or not ns.SeasonRules then return nil end
+    local r=RatingReport(value.rating)
+    local rules=ns.SeasonRules
+    if r then
+        return rules.Rank(r.rating,r.placed==1 and rules.PLACEMENT_CREDIT or 0,r.placed==1 and rules.MIN_RIVALS or 0),r.rating,r.peak,r.season
+    end
+    if value.rating==nil and value.unranked==true then return rules.Rank(rules.START,0,0) end
+end
+function P.ValidReceipt(snapshot,expectedId)
+    local shared=type(snapshot)=="table" and snapshot.profile
+    return shared and shared.scope=="PUBLIC_PROFILE" and shared.source=="PEER_REPORTED"
+        and shared.peer and (expectedId==nil or shared.peer.guid==expectedId)
+        and type(snapshot.remaining)=="number" and snapshot.remaining>0 and shared or nil
 end
 local function Build(api)
     local function Evidence(code) if api.evidence then pcall(api.evidence,code) end end
@@ -236,7 +267,7 @@ local function Build(api)
         if not Active(now) then return false,"Player address unavailable or communication restricted." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
-        local nonce="s1-e2-r1-"..api.prefix.."-"..seq
+        local nonce="s1-e2-r1-u1-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -303,12 +334,18 @@ local function Build(api)
             end
             if nonce:sub(1,9)=="s1-e2-r1-" then
                 local rating=EncodeRating(data.rating)
+                if not rating and data.rating==nil and data.unranked==true and nonce:sub(1,12)=="s1-e2-r1-u1-" then rating="U" end
                 if rating then
                     local stats=type(data.stats)=="table" and Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
                     local counts=stats and table.concat({stats.wins,stats.losses,stats.unknown},",") or "-"
                     local detail=stats and EncodeDetails(data.details) or "-"
                     local extended=table.concat({baseResponse,counts,detail,rating},"|")
-                    if #extended<=237 then response=extended end
+                    if #extended<=237 then response=extended
+                    else
+                        -- Optional detailed statistics must not crowd out rank.
+                        extended=table.concat({baseResponse,counts,"-",rating},"|")
+                        if #extended<=237 then response=extended end
+                    end
                 end
             end
             if #response<=237 then pcall(api.send,response,sender) end
@@ -316,7 +353,7 @@ local function Build(api)
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
             local model=Decode(fields,api.kind)
             if not model then return end
-            local stats,rating
+            local stats,rating,unranked
             if #fields>=13 and not (#fields==15 and fields[13]=="-") then
                 stats=DecodeCounts(fields[13]);if not stats then return end
             end
@@ -324,11 +361,14 @@ local function Build(api)
                 if not stats then return end
                 stats.details=DecodeDetails(fields[14]);if not stats.details then return end
             end
-            if #fields==15 then rating=DecodeRating(fields[15]);if not rating then return end end
+            if #fields==15 then
+                if fields[15]=="U" and nonce:sub(1,12)=="s1-e2-r1-u1-" then unranked=true
+                else rating=DecodeRating(fields[15]);if not rating then return end end
+            end
             pending=nil
-            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,rating=rating,expires=now+TTL}
+            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,rating=rating,unranked=unranked,expires=now+TTL}
             -- Only a validated reply populates this single session-local
-            -- entry. No SavedVariables, refresh-on-read, or rank data.
+            -- entry. No SavedVariables, refresh-on-read, or competitive evidence writes.
             local archived=Copy(received);archived.expires=nil
             cached={profile=archived,viewer=Copy(session.me),receivedAt=now,untilTime=now+CACHE_TTL}
             state="received";Evidence("profile_reply")
@@ -374,23 +414,14 @@ local function ReadProfile(compact)
         for _,id in ipairs(showcase.saved) do if showcase.byId[id] then pins[#pins+1]=id end end
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
+        local report,unranked=ReadRankStatus(data)
         if compact then
-            local report=ReadRating(data)
-            local unranked=false
-            if not data.storageReason and not report then
-                unranked=data.peerReason=="disabled" or data.peerReason=="no_evidence"
-                if data.peerEvidence and data.me and type(data.current)=="number" and data.current>0
-                    and data.view and data.view.ProfileSummary then
-                    local own=data.view.ProfileSummary(data.me,data.current)
-                    unranked=own==nil or own.state=="inactive" and own.rating==nil
-                end
-            end
             return {scope="LOCAL",guid=data.me,rating=report,unranked=unranked,stats=stats,
                 appearance={pins=pins},showcase=showcase}
         end
         local titles=ns.DuelistTitles.Model(awards)
         local collections=ns.DuelistCollections.Model(awards,titles)
-        return {rating=ReadRating(data),title=titles.equipped,background=collections.equipped.background,
+        return {rating=report,unranked=unranked,title=titles.equipped,background=collections.equipped.background,
             border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats,
             details=stats and not data.recordingDisabled and ReadDetails(data) or nil}
     end)

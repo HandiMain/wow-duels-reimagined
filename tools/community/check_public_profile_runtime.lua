@@ -20,6 +20,7 @@ local ns={
 CreateFrame=function()return {RegisterEvent=noop,SetScript=noop} end
 GetTime=function()return 100 end
 GetServerTime=function()return 200 end
+assert(loadfile("addon/DuelsReimagined/Core/SeasonRules.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/PublicProfile.lua"))("DuelsReimagined",ns)
 assert(not ns.PublicProfile.CanCommunicate(),"unavailable transport still blocks public sharing")
 assert(ns.PublicProfile.IsSharingEnabled==nil,"no player sharing preference remains")
@@ -82,7 +83,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(s.state=="received" and s.profile.scope=="PUBLIC_PROFILE" and s.profile.source=="PEER_REPORTED")
     assert(not B.Snapshot().enabled,"responding does not start a viewing session")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
-    assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and s.profile.history==nil)
+    assert(s.profile.appearance.background=="bronze" and s.profile.rating==nil and not s.profile.unranked and s.profile.history==nil)
     assert(s.profile.stats.wins==12 and s.profile.stats.losses==8 and s.profile.stats.total==21 and s.profile.stats.winRate==.6)
     assert(s.profile.stats.details and s.profile.stats.details.signedStreak==-2 and s.profile.stats.details.fastest==18 and s.profile.stats.details.days==3)
     assert(s.remaining==60 and A.ResourceCounts().receipts==1 and A.ResourceCounts().pending==0)
@@ -259,7 +260,7 @@ for _,client in ipairs({"retail","forever"}) do
     local received=assert(A.Snapshot().profile)
     assert(received.appearance.title=="first" and received.appearance.background=="alliance")
     assert(received.appearance.effect=="frostfall" and #received.appearance.pins==3)
-    assert(received.rating==nil and received.history==nil and received.stats.wins==2 and received.stats.winRate==1)
+    assert(received.unranked==true and received.rating==nil and received.history==nil and received.stats.wins==2 and received.stats.winRate==1)
     assert(changes[1]==before+1)
     Message(1,answer.body,answer.sender);assert(changes[1]==before+1,"duplicate reply must not repaint")
     Fire(1,"PLAYER_TARGET_CHANGED")
@@ -295,3 +296,101 @@ do
     A.Stop();assert(A.ResourceCounts().pending==0)
 end
 print("Public profile refusal and explicit retry isolation: PASS")
+
+-- Shared rank mapping: known unranked, provisional, earned and unknown are distinct.
+do
+    local P=ns.PublicProfile
+    local rank,rating=P.DisplayRank({unranked=true})
+    assert(rank and rank.label=="Unranked" and not rating)
+    assert(not P.DisplayRank({}) and not P.DisplayRank({rating={season=1,rating=0,peak=0,placed=1},unranked=true}))
+    rank,rating=P.DisplayRank({rating={season=1,rating=1600,peak=1700,placed=1}})
+    assert(rank.label=="Contender II" and rating==1600)
+    rank,rating=P.DisplayRank({rating={season=1,rating=1000,peak=1000,placed=0}})
+    assert(rank.label=="Unranked" and rating==1000)
+end
+print("Shared profile rank display: PASS (unranked, placed, provisional, missing and malformed)")
+
+-- Backward-negotiated explicit unranked status: a legacy requester never
+-- sees the new marker, and unknown or malformed data is never called unranked.
+do
+    local now,packets=100,{}
+    local me={guid="Player-1-BBB",fullName="Beta-Realm"}
+    local peer={guid="Player-1-AAA",fullName="Alpha-Realm"}
+    local model={background="faction",border="bronze",effect="none",pins={},stats={wins=0,losses=0,unknown=0},unranked=true}
+    local B=ns.PublicProfile.NewSimulated({kind="retail",prefix="b",now=function()return now end,home=function()return "Realm"end,
+        identity=function(unit)return unit=="player" and me or peer end,normalize=function(name)return name:lower()end,
+        available=function()return true end,read=function()return model end,
+        send=function(body)packets[#packets+1]=body;return true end})
+    local function Request(nonce)
+        B.Receive(table.concat({"R",nonce,"retail",peer.guid,me.guid},"|"),peer.fullName)
+    end
+    Request("s1-e2-r1-old")
+    assert(#packets==1 and not packets[1]:match("|U$"))
+    now=104;Request("s1-e2-r1-u1-new")
+    assert(#packets==2 and #packets[2]<=237 and packets[2]:match("|0,0,0|-|U$"))
+    now=108;model.unranked=false;Request("s1-e2-r1-u1-missing")
+    assert(#packets==3 and not packets[3]:match("|U$"))
+end
+print("Public profile unranked negotiation: PASS (old request, explicit zero counts, unknown status, packet bound)")
+
+-- Exercise the shipped card lifetime functions without allocating WoW UI
+-- or changing the transport TTL. A visible receipt is a single detached view.
+do
+    local fh=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua","r"))
+    local src=fh:read("*a");fh:close()
+    local function Slice(a,b)
+        local first=assert(src:find(a,1,true));local last=assert(src:find(b,first+1,true))
+        return src:sub(first,last-1)
+    end
+    local run=assert((loadstring or load)([[
+local P=...
+local privateCard,privateUnsubscribe,privateExpiry
+local privateTournament,privateWaiting,privateCached
+local profileId,tournamentCard
+local card={shown=false}
+local profileTabs={}
+local renders=0
+local profile={Show=function()end,Render=function()renders=renders+1 end}
+local W={CloseChoices=function()end}
+local U={RetainedProfileIdentity=function()return false end}
+local ns={PublicProfile=P}
+local UIParent={GetWidth=function()return 1800 end,GetHeight=function()return 1000 end}
+local timers={}
+local C_Timer={NewTimer=function(delay,fn)
+    local handle={delay=delay,fn=fn}
+    function handle:Cancel()self.cancelled=true end
+    timers[#timers+1]=handle;return handle
+end}
+local function EnsureProfileShell()end
+function card:IsShown()return self.shown end
+function card:Show()self.shown=true end
+function card:SetScale()end
+function card:Raise()end
+]]..Slice("local function ClearPrivateCard()","if ns.DiagnosticAudit and ns.DiagnosticAudit.RegisterDeferredUIRoot")..[[
+function card:Hide()self.shown=false;ClearPrivateCard()end
+]]..Slice("local function ValidReceipt(snapshot,expectedId)","function U.OpenInspectionPreview()")..[[
+local peer="Player-1-BBB"
+local value={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid=peer},unranked=true}
+local snapshot={profile=value,remaining=60,enabled=true,state="received"}
+local callback
+local owner={Snapshot=function()return snapshot end,Cached=function()end,
+    Subscribe=function(fn)callback=fn;return function()callback=nil end end}
+assert(ShowPrivate(owner,peer,snapshot,false))
+assert(card.heldProfile==value and #timers==0 and callback and renders==1)
+snapshot={state="expired",enabled=true}
+callback(snapshot)
+assert(card:IsShown() and card.heldProfile==value and #timers==0,"receipt expiry must not close open card")
+callback({profile={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer={guid="Player-1-CCC"}},remaining=60})
+assert(card:IsShown() and card.heldProfile==value,"other receipt cannot retarget held view")
+card:Hide();assert(not card.heldProfile and not callback and not privateCard)
+snapshot={enabled=true,peer={guid=peer},state="checking",waitRemaining=8}
+assert(ShowPrivate(owner,peer,snapshot,true) and #timers==1 and timers[1].delay>8)
+snapshot={profile=value,remaining=60,state="received",enabled=true}
+callback(snapshot)
+assert(timers[1].cancelled and card.heldProfile==value and #timers==1)
+timers[1].fn();assert(card:IsShown() and card.heldProfile==value,"stale pending timer must be harmless")
+card:Hide();assert(not card.heldProfile and not callback)
+]]))
+    run(ns.PublicProfile)
+end
+print("Standalone profile view lifetime: PASS (expiry, unrelated receipt, pending timeout cancellation, close cleanup)")

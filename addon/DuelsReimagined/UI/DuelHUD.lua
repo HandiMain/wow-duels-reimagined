@@ -446,11 +446,8 @@ local function Side(x,enemy)
     local click=CreateFrame("Button",nil,participants);Place(click,x,163,142,19)
     click:SetScript("OnClick",function()
         if Combat() or preview or not side.profile or not side.id or ns.CompetitivePreview.IsActive() then return end
-        if ns.Window.frame:IsShown() then
-            if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
-        else ns.Window.Toggle() end
-        ns.Navigation.SelectKey("hall","overview")
-        ns.CompetitiveUI.OpenPlayerCard(side.id)
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
+        ns.CompetitiveUI.OpenContextProfile(side.id)
     end)
     side.click=click
     return side
@@ -660,7 +657,7 @@ local function PaintSide(side,id,unit,own)
         held={guid=side.id,rank=rank,rating=rating}
         side.rankProjection=held
     end
-    side.profile=held.rank~=nil
+    side.profile=side.id~=nil
     side.badge:SetShown(held.rank~=nil)
     side.badge.Paint(held.rank)
     side.rank:SetText(H.PresentationText(held.rank and held.rank.label or (not id and "—" or "Rank unknown")))

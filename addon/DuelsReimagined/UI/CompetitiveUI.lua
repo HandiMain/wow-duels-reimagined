@@ -1080,10 +1080,9 @@ local privateCard,privateUnsubscribe,privateExpiry
 local privateTournament,privateWaiting,privateCached
 local function ClearPrivateCard()
     privateCard=nil;privateTournament=nil;privateWaiting=nil;privateCached=nil
-    if card and card.inspectionPreview then
+    if card then
+        card.heldProfile=nil
         card.inspectionPreview=nil
-        card:UnregisterEvent("PLAYER_REGEN_DISABLED");card:UnregisterEvent("PLAYER_ENTERING_WORLD")
-        card:SetScript("OnEvent",nil)
     end
     if privateUnsubscribe then privateUnsubscribe();privateUnsubscribe=nil end
     if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
@@ -1337,7 +1336,9 @@ local function RemoveSpecial(name)
         if UISpecialFrames[i]==name then table.remove(UISpecialFrames,i);return i end
     end
 end
+card:SetScript("OnEvent",function(self)self:Hide()end)
 card:SetScript("OnShow",function()
+    card:RegisterEvent("PLAYER_REGEN_DISABLED");card:RegisterEvent("PLAYER_ENTERING_WORLD")
     if ns.Feedback and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
     if type(UISpecialFrames)=="table" then
         mainSpecialIndex=RemoveSpecial("DuelsReimaginedWindow")
@@ -1346,6 +1347,7 @@ card:SetScript("OnShow",function()
     end
 end)
 card:SetScript("OnHide",function()
+    card:UnregisterEvent("PLAYER_REGEN_DISABLED");card:UnregisterEvent("PLAYER_ENTERING_WORLD")
     card:StopMovingOrSizing();W.CloseChoices()
     if type(UISpecialFrames)=="table" then
         RemoveSpecial("DuelsReimaginedPlayerCard")
@@ -1522,11 +1524,14 @@ end
 function profile.Render()
     ns.UIRefresh.Cancel("Profile layout")
     if not card:IsVisible() then return end
+    if privateCard and not card.inspectionPreview and ns.CompetitivePreview.IsActive() then card:Hide();return end
     local shared
+    profile.dataLabel:SetShown(tournamentCard~=nil or card.inspectionPreview~=nil or not privateCard and Data()~=nil and Data().scope=="SIMULATED")
+    Set(profile.subtitle,"Character, progression, and dueling career",nil,"source")
     if privateCard then
         local snapshot
         if card.inspectionPreview then snapshot=card.inspectionPreview
-        elseif privateCached then snapshot=ns.PublicProfile.Cached(privateCard) or {}
+        elseif card.heldProfile then snapshot={profile=card.heldProfile}
         else snapshot=ns.PublicProfile.Snapshot() end
         shared=snapshot.profile
         if not shared or shared.peer.guid~=privateCard then
@@ -1541,7 +1546,6 @@ function profile.Render()
             Set(profileView.tournamentInfo,snapshot.state=="checking" and "Requesting profile..." or "Profile unavailable",nil,"source")
             Place(profileView.tournamentNotice,profileView.tournamentDetails,24,200,w-48,100)
             Set(profileView.tournamentNotice,snapshot.state=="checking" and "Waiting for the player's addon to reply. You can change targets while waiting." or "No reply received. The player may be unavailable, using an incompatible version, or unable to reply.",nil,"source")
-            Set(profile.dataCaption,"SHARED PROFILE",nil,"source")
             return
         end
         if profileTabs.active~="Statistics" then profileTabs.active="Overview" end
@@ -1565,16 +1569,18 @@ function profile.Render()
     -- Shared appearance is deliberately not joined to competitive data.
     -- The empty display projection below is not a storage or replay record.
     local d=shared and {scope="PUBLIC_PROFILE",current=0,identities={}} or Data();if not d then return end
-    Set(profile.dataCaption,card.inspectionPreview and "LOCAL TEST" or privateCached and "CACHED • NOT LIVE" or shared and "SHARED PROFILE • PEER REPORTED" or d.scope=="SIMULATED" and "LOCAL TEST" or "Local data",nil,"source")
+    if profile.dataLabel:IsShown() then Set(profile.dataCaption,"LOCAL TEST",nil,"source") end
+    if shared and not card.inspectionPreview then
+        -- An inspection is a received snapshot, not an always-live claim.
+        Set(profile.subtitle,privateCached and "Last received profile" or "Profile at time of inspection",nil,"source")
+    end
     local w,h=profile:GetWidth(),profile:GetHeight()
     local own=profileId~=nil and profileId==d.me
     local p=d.current>0 and d.view.Profile(profileId,profileSeason) or nil
     local hasProfile=p~=nil
     if not p then p={id=profileId,stats={},seasons={}} end
-    if shared and shared.rating then
-        local r=shared.rating
-        p.rating,p.peakRating=r.rating,r.peak
-        p.rank=ns.SeasonRules.Rank(r.rating,r.placed==1 and ns.SeasonRules.PLACEMENT_CREDIT or 0,r.placed==1 and ns.SeasonRules.MIN_RIVALS or 0)
+    if shared then
+        p.rank,p.rating,p.peakRating,p.displaySeason=ns.PublicProfile.DisplayRank(shared)
     end
     local v=p.identity
     if own and d.scope=="LOCAL" and ns.Group.ReadCompetitiveIdentity then
@@ -1651,7 +1657,7 @@ function profile.Render()
     Place(profileView.heroScene,profileView.profileHero,math.max(12,iconX-200),3,220,math.min(137,heroH-6))
     Place(profileView.profileEmblem,profileView.profileHero,iconX,overview and (heroH-icon)/2 or 6,icon,icon)
     profileView.profileEmblem.Paint(p.rank,p.rating,shared and shared.rating and shared.rating.season or profileSeason,card.inspectionPreview and "SIMULATED" or d.scope)
-    profileView.profileEmblem:SetShown(not shared or overview and shared.rating~=nil)
+    profileView.profileEmblem:SetShown(not shared or overview and p.rank~=nil)
     local left=overview and 18 or 12
     local identityWidth=overview and math.max(60,iconX-left-8) or w-rankW-20
     if S.ResizeText then S.ResizeText(profileView.profileName,overview and 32 or 25) end
@@ -1683,7 +1689,7 @@ function profile.Render()
     Place(profileView.rankStatus,profileView.profileHero,rankX,heroH*.20,rankW,20)
     if S.ResizeText then S.ResizeText(profileView.profileRank,overview and 25 or 22) end
     Place(profileView.profileRank,profileView.profileHero,rankX,overview and heroH*.36 or 64,rankW,overview and 30 or 22)
-    if shared and not shared.rating then Set(profileView.profileRank,"Not shared",nil,"source") else Set(profileView.profileRank,p.rank,nil,"rank") end
+    if shared and not p.rank then Set(profileView.profileRank,"Rating unavailable",nil,"source") else Set(profileView.profileRank,p.rank,nil,"rank") end
     local placement=Placement(d,p,profileSeason)
     if placement then Set(profileView.profileRank,"Placement %s",nil,"format",CreditText(placement)) end
     Place(profileView.profileRankCaption,profileView.profileHero,rankX,overview and heroH*.58 or 86,rankW,overview and 20 or 16)
@@ -1692,7 +1698,7 @@ function profile.Render()
         S.ConstrainText(profileView.profileRankCaption,rankW,overview and 20 or 16,9)
     end
     if shared and shared.rating then Set(profileView.profileRankCaption,Number(p.rating).."  •  "..F("Season %d",shared.rating.season))
-    elseif shared then Set(profileView.profileRankCaption,"Rating unavailable",nil,"source")
+    elseif shared then Set(profileView.profileRankCaption,p.rank and "No active rating" or "Rating unavailable",nil,"source")
     elseif p.rating then Set(profileView.profileRankCaption,Number(p.rating)..(p.position and "  •  #"..p.position or ""))
     elseif placement then Set(profileView.profileRankCaption,"%d / %d rivals",nil,"format",placement.rivals,placement.required)
     else Set(profileView.profileRankCaption,"No active rating",nil,"source") end
@@ -1870,7 +1876,7 @@ if ns.Client and ns.Client.IsRetail and ns.Client.IsRetail() then
 end
     if ns.Controller then ns.Controller.RegisterWindow(card) end
 end
-ns.Window.frame:HookScript("OnHide",function()if card then card:Hide() end end)
+ns.Window.frame:HookScript("OnHide",function()if card and (tournamentCard or privateTournament) then card:Hide() end end)
 function U.ClosePlayerCard()if card then card:Hide() end end
 function U.IsPlayerCardOpen()return card~=nil and card:IsShown() or false end
 function U.StepProfileTab(direction)
@@ -1944,10 +1950,7 @@ OpenProfile=function(id)
 end
 U.OpenPlayerCard=OpenProfile
 local function ValidReceipt(snapshot,expectedId)
-    local shared=snapshot.profile
-    return shared and shared.scope=="PUBLIC_PROFILE" and shared.source=="PEER_REPORTED"
-        and shared.peer and (expectedId==nil or shared.peer.guid==expectedId)
-        and snapshot.remaining and snapshot.remaining>0 and shared or nil
+    return ns.PublicProfile.ValidReceipt(snapshot,expectedId)
 end
 local function ShowPrivate(owner,id,snapshot,waiting,inspectionPreview)
     EnsureProfileShell()
@@ -1956,17 +1959,17 @@ local function ShowPrivate(owner,id,snapshot,waiting,inspectionPreview)
     profileId=id;privateCard=id;privateWaiting=waiting;privateCached=snapshot.cached==true;profileTabs.active="Overview"
     local width,height=UIParent:GetWidth(),UIParent:GetHeight()
     card:SetScale(math.max(.4,math.min(1,(width-24)/800,(height-24)/590)))
+    -- Independent card owns its visible snapshot; shell OnShow/OnHide
+    -- own combat/world safety for every standalone profile route.
     if inspectionPreview then
         card.inspectionPreview=snapshot
-        card:RegisterEvent("PLAYER_REGEN_DISABLED");card:RegisterEvent("PLAYER_ENTERING_WORLD")
-        card:SetScript("OnEvent",function(self)self:Hide()end)
         profile:Show();card:Show();card:Raise();profile.Render()
         return card:IsShown()
     end
     local function Update(nextSnapshot)
         if privateCard~=id or not card:IsShown() then return end
         if privateExpiry then privateExpiry:Cancel();privateExpiry=nil end
-        if privateCached then nextSnapshot=owner.Cached(id) or {} end
+        if privateCached and not ValidReceipt(nextSnapshot,id) then nextSnapshot=owner.Cached(id) or nextSnapshot end
         local shared=ValidReceipt(nextSnapshot,id)
         -- A failed refresh may show the last accepted appearance, never
         -- claim that a private or nonresponding player is definitely offline.
@@ -1984,16 +1987,20 @@ local function ShowPrivate(owner,id,snapshot,waiting,inspectionPreview)
         end
         local delay
         if shared then
-            privateWaiting=nil;delay=nextSnapshot.remaining
+            privateWaiting=nil;privateCached=nextSnapshot.cached==true
+            -- Hold only this detached, validated view until the card closes.
+            -- Receipt/cache expiration still gates new opens and requests.
+            card.heldProfile=shared
+        elseif card.heldProfile then
+            -- Expiry or a different request cannot close or retarget this view.
         elseif privateWaiting and nextSnapshot.enabled and nextSnapshot.peer and nextSnapshot.peer.guid==id then
             delay=nextSnapshot.state=="checking" and nextSnapshot.waitRemaining or nil
         else card:Hide();return end
         if delay and delay>0 then
             local handle
-            handle=C_Timer.NewTimer(delay+(shared and 0 or .05),function()
+            handle=C_Timer.NewTimer(delay+.05,function()
                 if privateExpiry~=handle or privateCard~=id then return end
-                -- OnHide owns timer cancellation, including receipt expiry.
-                if shared then card:Hide() else Update(owner.Snapshot()) end
+                Update(owner.Snapshot())
             end)
             privateExpiry=handle
         end
@@ -2788,8 +2795,6 @@ function U.OpenContextProfile(id)
         return OpenProfile(id)
     end
     if not EnsureData(true) or not CanOpenLocalProfile(id) then return false end
-    if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
-    if not ns.Window.frame:IsShown() then return false end
     return OpenProfile(id)
 end
 -- Explicit widget shortcut: refresh real local data before opening the
@@ -2897,13 +2902,13 @@ function U.PaintRefresh()
         preview=nil
     end
     if active and pages[active]:IsVisible() then RenderActive(true)
-    elseif U.IsPlayerCardOpen() and ns.Window.frame:IsShown() then
+    elseif U.IsPlayerCardOpen() then
         EnsureData(true)
     elseif preview then
         preview=nil
     end
     if U.IsPlayerCardOpen() and preview then
-        if profileId==preview.me or (preview.current>0 and preview.view.ProfileSummary(profileId,profileSeason)) then profile.Render()
+        if CanOpenLocalProfile(profileId) then profile.Render()
         else card:Hide() end
     end
 end

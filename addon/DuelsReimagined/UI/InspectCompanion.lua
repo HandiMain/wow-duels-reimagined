@@ -130,9 +130,7 @@ local function OwnIdentity()
     return ns.Group.ReadCompetitiveIdentity("player")
 end
 local function Valid(s,id)
-    local p=s and s.profile
-    return p and p.scope=="PUBLIC_PROFILE" and p.source=="PEER_REPORTED"
-        and p.peer and p.peer.guid==id and type(s.remaining)=="number" and s.remaining>0 and p or nil
+    return ns.PublicProfile.ValidReceipt(s,id)
 end
 local function Snapshot(v)
     local owner=ns.PublicProfile
@@ -174,7 +172,7 @@ local function Click()
     local owner=ns.PublicProfile
     local profile,cached,waiting=Snapshot(v)
     if profile then
-        if cached then ns.CompetitiveUI.OpenCachedProfile(v.guid) else ns.CompetitiveUI.OpenPrivateProfile(v.guid) end
+        ns.CompetitiveUI.OpenContextProfile(v.guid)
     elseif not waiting and owner.CanRequest(v.guid,v) then
         requestedGuid=v.guid
         owner.RequestFor(v.guid,v)
@@ -236,7 +234,7 @@ local function Paint(v,mode)
     if own then p=LocalProfile(v) else p,cached,waiting=Snapshot(v) end
     local stats=p and p.stats
     local report=p and p.rating
-    local unranked=own and p and p.unranked==true
+    local unranked=p and p.unranked==true
     local pins=p and p.appearance and p.appearance.pins or {}
     local canRequest=not own and not p and not waiting and ns.PublicProfile.CanRequest(v.guid,v)
     local state=own and (p and "Local data" or "Local data unavailable") or p and (cached and "CACHED • NOT LIVE" or "SHARED PROFILE • PEER REPORTED")
@@ -250,8 +248,7 @@ local function Paint(v,mode)
     lastKey=key
     Set(panel.title,L("Duelist Profile"));Set(panel.name,v.name or v.fullName)
     Set(panel.source,L(state))
-    local rank=report and ns.SeasonRules.Rank(report.rating,report.placed==1 and ns.SeasonRules.PLACEMENT_CREDIT or 0,report.placed==1 and ns.SeasonRules.MIN_RIVALS or 0)
-    if unranked and not rank then rank=ns.SeasonRules.Rank(ns.SeasonRules.START,0,0) end
+    local rank=ns.PublicProfile.DisplayRank(p)
     panel.rank.Paint(rank,report and report.rating,report and report.season,own and "LOCAL" or "PUBLIC_PROFILE")
     -- The default crest is neutral art if no rank was shared. Do not expose
     -- an Unranked tooltip or status as a factual claim about an unknown peer.
