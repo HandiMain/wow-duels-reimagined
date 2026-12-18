@@ -12,7 +12,7 @@ class DuelDetectionContracts(unittest.TestCase):
         self.assertLess(toc.index("Core\\Group.lua"),toc.index("Core\\DuelDetection.lua"))
         self.assertNotIn("AllowLoadGameType",next(l for l in toc.splitlines()
             if l.startswith("Core\\DuelDetection.lua")))
-        self.assertIn("function Group.ReadPlayerIdentity(unit)",
+        self.assertIn("function Group.ReadPlayerIdentity(unit, qualifyRealm)",
             (ADDON/"Core/Group.lua").read_text())
 
     def test_passive_local_owner(self):
@@ -24,7 +24,7 @@ class DuelDetectionContracts(unittest.TestCase):
             self.assertNotIn(forbidden,s)
         for required in ("DUEL_COUNTDOWN","DUEL_FINISHED","DUEL_WINNER_KNOCKOUT",
                          "DUEL_WINNER_RETREAT","Safety.Plain(v,api)", "RuntimeSafety=ns.RuntimeSafety",
-                         "ns.Group.ReadPlayerIdentity(unit)","rankEligible=false",
+                         "ns.Group.ReadPlayerIdentity(unit,true)","rankEligible=false",
                          'scope="LOCAL"',"function D.GetSnapshot()",
                          "function D.Subscribe(fn)"):
             self.assertIn(required,s)

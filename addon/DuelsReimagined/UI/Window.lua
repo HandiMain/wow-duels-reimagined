@@ -828,16 +828,13 @@ function Window.Toggle()
         frame:SetAlpha(0.25)
         frame:Show()
         frame:Raise()
-        -- Classify a fresh account BEFORE ResumeWorkspace persists a page.
-        if Settings.PrepareHandbook then Settings.PrepareHandbook() end
         -- Restore a verified real page only when Duels is actually opened.
         if ns.Navigation and ns.Navigation.ResumeWorkspace then
             ns.Navigation.ResumeWorkspace()
         end
         Motion.Fade(frame, 1, 0.22)
-        local handbookOpened=ns.Handbook and ns.Handbook.MaybeOpen and ns.Handbook.MaybeOpen()
-        if not handbookOpened then
-            if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
+        if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
+        if not (ns.Handbook and ns.Handbook.IsShown and ns.Handbook.IsShown()) then
             if ns.Feedback and ns.Feedback.ShowDiscoveryOnOpen then ns.Feedback.ShowDiscoveryOnOpen() end
         end
     end

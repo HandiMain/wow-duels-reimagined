@@ -21,6 +21,8 @@ local function Setup(interface,missing,formats,widgetTest)
     end
     _G.UnitFullName=UnitName
     _G.UnitGUID=function(unit) return people[unit] and people[unit].guid end
+    _G.UnitClass=function(unit) local p=people[unit];return p and p.class,p and p.class end
+    _G.UnitFactionGroup=function(unit) return people[unit] and "Alliance" end
     _G.GetNormalizedRealmName=function() return "Home" end
     _G.DUEL_COUNTDOWN=formats and formats[1] or "Duel starting: %d"
     _G.DUEL_WINNER_KNOCKOUT=formats and formats[2] or "%1$s has defeated %2$s in a duel"
@@ -237,6 +239,51 @@ Msg(x,"Alpha has defeated Beta-Other in a duel")
 Check(Snap(x).last.outcomeObserved and Snap(x).last.kind=="unclassified",
     "countdown + matching local finish/result can recover identity")
 Check(not Snap(x).last.rankEligible,"unclassified never rank eligible")
+
+-- Incoming Retail: the native request may have no realm, and the accepting
+-- player need not target the challenger. Retain the same verified metadata.
+x=Setup(120105)
+x.people.target={name="Unrelated",second=nil,guid="Player-5"}
+x.people.nameplate7={name="Beta",guid="Player-2",class="MONK"}
+x.fire("DUEL_REQUESTED","Beta")
+local incoming=Snap(x).challenge
+Check(incoming.opponent.guid=="Player-2" and incoming.opponent.display=="Beta-Home"
+    and incoming.opponent.metadata.class=="MONK","same-realm incoming nameplate identity")
+rev=Snap(x).revision;x.fire("DUEL_REQUESTED","Beta")
+Check(Snap(x).revision==rev,"short-name duplicate request does not replace challenge")
+Msg(x,"Duel starting: 3");x.people.nameplate7=nil
+Msg(x,"Beta has defeated Alpha in a duel");x.fire("DUEL_FINISHED")
+last=Snap(x).last
+Check(last.direction=="incoming" and last.outcome=="lost" and last.opponent.guid=="Player-2"
+    and last.opponent.metadata.class=="MONK" and last.opponent.metadata.realm=="Home"
+    and not last.rankEligible,"defender retains identity and class without targeting")
+x=Setup(120105);x.people.target=nil
+x.fire("DUEL_REQUESTED","Beta")
+Check(not Snap(x).challenge.opponent.guid,"unreadable incoming identity stays unresolved")
+x.people.nameplate4={name="Beta",guid="Player-2",class="MONK"}
+x.advance(.3)
+Check(Snap(x).challenge.opponent.guid=="Player-2","pending incoming identity recovers once")
+x.fire("DUEL_FINISHED");x.advance(2)
+Check(Snap(x).state=="idle","recovery timer cannot reopen a cancelled invitation")
+x=Setup(120105);x.people.target=nil
+Begin(x,"Beta")
+x.people.nameplate3={name="Beta",guid="Player-2",class="MONK"}
+Msg(x,"Duel starting: 2");x.people.nameplate3=nil
+Msg(x,"Beta has defeated Alpha in a duel");x.fire("DUEL_FINISHED")
+Check(Snap(x).last.opponent.guid=="Player-2" and not Snap(x).last.rankEligible,
+    "late countdown identity enriches local history without ranked evidence")
+x=Setup(120105)
+x.people.nameplate1={name="Beta",guid="Player-4"}
+Begin(x,"Beta")
+Check(not Snap(x).active.opponent.guid,"same-name cross-realm ambiguity stays unresolved")
+Msg(x,"Beta has defeated Alpha in a duel");x.fire("DUEL_FINISHED")
+Check(Snap(x).last.outcome=="lost" and not Snap(x).last.opponent.guid,
+    "ambiguous result does not invent opponent identity")
+x=Setup(120105)
+x.people.target={name="Beta",guid="Player-2"}
+_G.UnitFullName=function(unit) if unit=="target" then return HIDDEN,HIDDEN end;return UnitName(unit) end
+Begin(x,"Beta")
+Check(not Snap(x).active.opponent.guid,"secret realm is not assumed to be home")
 
 -- Cross-realm short-name ambiguity cannot identify roles.
 x=Setup(120105)

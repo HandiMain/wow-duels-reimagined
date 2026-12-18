@@ -398,10 +398,16 @@ ns.DuelDetection.Subscribe(function(s)
     if s.scope~="LOCAL" or s.state~="challenge" then return end
     local o=s.challenge and s.challenge.opponent
     if o and Guid(o.guid) then
-        for _,unit in ipairs({"target","focus","mouseover"}) do
+        local function Probe(unit)
             local p=ns.Group.ReadPlayerIdentity(unit)
-            if p and p.guid==o.guid then live.Probe(unit,o.guid);return end
+            if p and p.guid==o.guid then live.Probe(unit,o.guid);return true end
         end
+        for _,unit in ipairs({"target","focus","mouseover","softfriend","softenemy"}) do
+            if Probe(unit) then return end
+        end
+        if type(o.display)=="string" and Probe(o.display) then return end
+        -- The accepting player may never have targeted the challenger.
+        for i=1,40 do if Probe("nameplate"..i) then return end end
     end
 end)
 local frame=CreateFrame("Frame")

@@ -4,7 +4,8 @@ local cb,duel
 local ns={Client={Kind=function()return "retail" end},
     Group={ReadPlayerIdentity=function(unit)
         if unit=="player" then return {guid="Player-1-AAA",fullName="Alpha-Home"} end
-        if unit=="target" then return {guid="Player-2-BBB",fullName="Beta-Other"} end
+        if unit=="target" then return {guid="Player-9-ZZZ",fullName="Unrelated-Home"} end
+        if unit=="nameplate7" then return {guid="Player-2-BBB",fullName="Beta-Other"} end
     end},
     Communication={IsAvailable=function()return true end,
         Send=function(tag,body,channel,target) sent=sent+1;assert(tag=="D1" and channel=="WHISPER" and target=="Beta-Other");return true end,
@@ -26,7 +27,7 @@ duel({scope="SIMULATED",state="challenge",challenge={opponent={guid="Player-2-BB
 duel({scope="LOCAL",state="challenge",challenge={opponent={guid="Player-3-CCC"}}})
 assert(sent==0,"simulation or unrelated target sent a live probe")
 duel({scope="LOCAL",state="challenge",challenge={opponent={guid="Player-2-BBB"}}})
-assert(sent==1 and P.GetSnapshot().state=="checking" and not P.GetSnapshot().rankEligible,"live challenge probe")
+assert(sent==1 and P.GetSnapshot().state=="checking" and not P.GetSnapshot().rankEligible,"incoming challenger nameplate probe without targeting")
 passed,failed=lifecycleTests.OpponentDiscovery()
 assert(passed==15 and failed==0 and sent==1 and P.GetSnapshot().state=="checking","QA did not change pending live probe")
 print("Opponent discovery simulated protocol and live wiring mock: PASS")

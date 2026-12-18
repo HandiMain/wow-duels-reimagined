@@ -36,6 +36,9 @@ Owner's mid-animation screenshot showed a rectangular translucent leaf and hard 
 
 Stage 6A CI 46830975205: handbook runtime passed; one additional static HUD safety contract expected the explicit protected measurement call. Keep that call and wrap natural-height measurement only for opted-in multiline labels; guard secret truncation values. No HUD behavior change. Full suite still not green.
 
-## First-open activation
+## First-open activation (superseded by the first-login correction below)
 
 On the first main-window opening, Settings classifies a fresh account before workspace restoration writes its first page. Fresh accounts remain pending until an intentional Skip, Finish or X dismissal; an existing saved workspace suppresses the automatic offer. Escape, combat, cinematic and forced hides do not acknowledge an unfinished tutorial. It is offered again on the next safe manual main-window opening, not at login or automatically after combat. Manual Options and /duels handbook access remain available on both clients. Account state is not a gameplay setting and is never reset with layout preferences. Dedicated mock checks extended, including the shared button visual-child contract; live first-open and relog verification pending.
+
+## First-login correction (2026-12-18)
+The login event now offers the handbook once per character, independently of opening the Hall. After a short startup delay, combat/cinematic blocks defer the offer to safe transition events. Mark the character only when the handbook is shown; Escape, reload and later Hall openings do not repeat it. Manual access is unchanged. Established characters with an earlier account acknowledgement are preserved; new characters do not inherit that account state. Polestar Welcome and BurstFX onboarding were inspected for delayed, guarded startup and character ownership. Mock verification covers blocked startup, eventual showing and character separation; live relog/first-login verification remains required.

@@ -45,7 +45,7 @@ end
 
 -- On Forever UnitName returns a first name and surname. Retail returns
 -- a name and realm. Use UnitFullName where available for Retail realms.
-local function Identity(unit)
+local function Identity(unit, qualifyRealm)
     local first, second = ReadTwo(UnitName, unit)
     if type(first) ~= "string" or first == "" or first == UNKNOWNOBJECT then
         return nil
@@ -71,7 +71,11 @@ local function Identity(unit)
             and type(second) == "string" and second ~= "" then
             full = first .. "-" .. second
         end
-        if full == first and unit == "player" then
+        -- UnitFullName returns a readable nil realm for same-realm units.
+        -- Require the matching readable name before qualifying a non-player.
+        -- Failed/secret API calls must not be interpreted as same realm.
+        if full == first and (unit == "player" or qualifyRealm and name == first
+            and (realm == nil or realm == "") and (second == nil or second == "")) then
             local home = ReadOne(GetNormalizedRealmName)
             if type(home) == "string" and home ~= "" then
                 full = first .. "-" .. home
@@ -83,9 +87,9 @@ end
 
 -- Shared player identity reader: duel capture uses the same client-aware
 -- surname/realm handling as the roster, without creating a second roster.
-function Group.ReadPlayerIdentity(unit)
+function Group.ReadPlayerIdentity(unit, qualifyRealm)
     if type(unit) ~= "string" or Flag(UnitIsPlayer, unit) ~= true then return nil end
-    local first, full = Identity(unit)
+    local first, full = Identity(unit, qualifyRealm)
     if not first then return nil end
     local guid = ReadOne(UnitGUID, unit)
     return { name=first, fullName=full,
@@ -95,8 +99,8 @@ end
 -- Read on explicit request only. Reuse existing secret-safe identity logic.
 -- Realm is optional, never inferred from a Forever surname. Metadata is
 -- display-only; it cannot authorize a match or identify a network sender.
-function Group.ReadCompetitiveIdentity(unit)
-    local id=Group.ReadPlayerIdentity(unit)
+function Group.ReadCompetitiveIdentity(unit, qualifyRealm)
+    local id=Group.ReadPlayerIdentity(unit, qualifyRealm)
     if not id or type(id.guid)~="string" or #id.guid>64 or not id.guid:match("^Player%-%w[%w%-]*$") then return nil end
     local _,class=ReadTwo(UnitClass,unit)
     local faction=ReadOne(UnitFactionGroup,unit)
@@ -104,9 +108,9 @@ function Group.ReadCompetitiveIdentity(unit)
     if not (ns.Client and ns.Client.IsForever and ns.Client.IsForever()) then
         local _,r=ReadTwo(UnitFullName,unit)
         if type(r)=="string" and r~="" then realm=r
-        elseif unit=="player" then
-            local home=ReadOne(GetNormalizedRealmName)
-            if type(home)=="string" and home~="" then realm=home end
+        elseif unit=="player" or qualifyRealm then
+            -- Only a realm already qualified by the shared identity reader.
+            realm=id.fullName:match("^[^%-]+%-(.+)$")
         end
     end
     return {scope="LOCAL",guid=id.guid,name=id.name,fullName=id.fullName,realm=realm,

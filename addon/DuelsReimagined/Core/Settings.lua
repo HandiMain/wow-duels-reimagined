@@ -336,13 +336,14 @@ end
 -- remain usable in a session-only fallback until the original is restored.
 local fallbackPreferences={}
 local characterPreferencesLoaded=false
+local characterHadPreferences=false
 local characterFallback={}
 local preferenceScopes={}
 -- Explicit account exceptions; all registered gameplay/presentation
 -- preferences are character-owned. Fixed runtime policy has no saved scope.
 local accountKeys={addonLanguage=true,handbookLanguage=true,reduceMotion=true,
     diagnosticHistoryEnabled=true,showFeatureHints=true,
-    patchNotesSeenId=true,discoverySeen=true,handbookWelcome=true,updateNoticeSnooze=true,
+    patchNotesSeenId=true,discoverySeen=true,updateNoticeSnooze=true,
     shareDuelistProfile=true,uiTheme=true,matchColors=true}
 for key in pairs(accountKeys)do preferenceScopes[key]="account" end
 local function RegisterCharacter(keys)
@@ -358,7 +359,7 @@ for key in ([[
     fontChoice fontScale fontOutline soundFavorites windowSize quickActionFavorites actionWheelRetail
     actionWheelForever warGamesArenaFavorites lastWorkspace effectColors showdownEffectColors rankedEffectColors
     widgetPosition visualLayouts duelHUDPosition diagnosticHistory diagnosticReports diagnosticBaselines
-    playerTooltipMode
+    playerTooltipMode handbookWelcome
 ]]):gmatch("%S+")do preferenceScopes[key]="character" end
 for key in pairs(fixedPreferences)do preferenceScopes[key]="fixed" end
 function Settings.GetPreferenceScope(key)return preferenceScopes[key] end
@@ -403,6 +404,7 @@ local function Character()
 end
 local function PrepareCharacterPreferences()
     local root=_G.DuelsReimaginedCharacterPreferences
+    characterHadPreferences=type(root)=="table"
     if root~=nil and type(root)~="table" then characterStatus="root_unreadable";return end
     if root and root.preferenceV1~=nil then
         local p=root.preferenceV1
@@ -415,7 +417,7 @@ local function PrepareCharacterPreferences()
     local values={}
     for key,scope in pairs(preferenceScopes)do
         if scope=="character" and key~="diagnosticHistory" and key~="diagnosticReports" and key~="diagnosticBaselines"
-            and key~="lastWorkspace" and source[key]~=nil then
+            and key~="lastWorkspace" and key~="handbookWelcome" and source[key]~=nil then
             local value,ok=CopyPreference(source[key],0,{n=0},{})
             if ok then values[key]=value end
         end
@@ -1556,18 +1558,21 @@ function Settings.GetWorkspace()
         not WorkspaceKey(state.page) then return nil end
     return state.section, state.page, WorkspaceScroll(state.scroll)
 end
--- Account-wide first-opening state, separate from ordinary resettable
--- preferences. Initialize before workspace restoration writes a new entry.
+-- Character-owned onboarding, independent of the Hall and preference resets.
+-- Preserve prior account acknowledgement for established characters only;
+-- a new character must not inherit another character's acknowledgement.
 function Settings.PrepareHandbook()
+    if not characterPreferencesLoaded then return false end
     local db=WriteDB()
     local state=db.handbookWelcome
     if state~="pending" and state~="acknowledged" and state~="existing" then
-        db.handbookWelcome=(Settings.GetWorkspace() or type(Account(false).lastWorkspace)=="table") and "existing" or "pending"
+        local legacy=Account(false).handbookWelcome
+        db.handbookWelcome=characterHadPreferences and legacy~="pending" and "existing" or "pending"
     end
     return db.handbookWelcome=="pending"
 end
 function Settings.AcknowledgeHandbook()
-    WriteDB().handbookWelcome="acknowledged"
+    if characterPreferencesLoaded then WriteDB().handbookWelcome="acknowledged" end
 end
 
 function Settings.SetWorkspace(section, page, scroll)
@@ -2270,6 +2275,7 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     self:UnregisterEvent("ADDON_LOADED")
     characterPreferencesLoaded=true
     PrepareCharacterPreferences()
+    Settings.PrepareHandbook()
     -- Competitive storage owns its separate roots; this only forwards lifecycle.
     if ns.CompetitiveStorage then ns.CompetitiveStorage.MarkLoaded() end
     local db = WriteDB()

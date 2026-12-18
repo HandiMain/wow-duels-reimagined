@@ -1,6 +1,6 @@
 local _,ns=...
 local L=ns.Localization and ns.Localization.HandbookText or function(s)return s or "" end
--- Illustrated handbook: manual access plus account-wide first-open offer.
+-- Illustrated handbook: manual access plus character first-login offer.
 local H={};ns.Handbook=H
 local S,M=ns.Style,ns.Motion
 local ink={.23,.12,.06,1}
@@ -239,11 +239,6 @@ end
 local function AnimateClose()
     if not frame or not frame:IsShown() or closing then return end
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("close") end
-    -- Only intentional dismissal acknowledges the tutorial. Native Escape,
-    -- combat, cinematic and other forced hides remain retryable.
-    if not Blocked() and ns.Settings and ns.Settings.AcknowledgeHandbook then
-        ns.Settings.AcknowledgeHandbook()
-    end
     FinishTurn();StopDrag()
     local alpha=frame:GetAlpha()
     SnapWindow()
@@ -420,6 +415,12 @@ function H.Open(chapterKey,spreadIndex)
     end
     Fit();Render()
     frame:Show();frame:Raise();AnimateOpen()
+    -- Mark only a window that was actually shown. Closing it through Escape,
+    -- combat or a reload must not trigger the first-login offer again.
+    if frame:IsShown() and ns.Settings and ns.Settings.PrepareHandbook and
+        ns.Settings.PrepareHandbook() and ns.Settings.AcknowledgeHandbook then
+        ns.Settings.AcknowledgeHandbook()
+    end
     if ns.InterfaceAudio then ns.InterfaceAudio.Play("open") end
     return true
 end
@@ -432,3 +433,32 @@ function H.MaybeOpen()
 end
 function H.Close()Close()end
 function H.IsShown()return frame~=nil and frame:IsShown()end
+
+-- One short startup wake, independent of the main window. On a blocked
+-- entry, use native safe-transition events rather than an idle polling loop.
+local login=CreateFrame("Frame")
+local entered,scheduled,finished=false,false,false
+local function StopLogin()
+    finished=true
+    login:UnregisterAllEvents()
+end
+local function ScheduleLogin()
+    if finished or scheduled or not entered then return end
+    scheduled=true
+    C_Timer.After(.75,function()
+        scheduled=false
+        if finished then return end
+        if not ns.Settings or not ns.Settings.PrepareHandbook or not ns.Settings.PrepareHandbook() then
+            StopLogin();return
+        end
+        if H.MaybeOpen() then StopLogin() end
+    end)
+end
+login:RegisterEvent("PLAYER_ENTERING_WORLD")
+login:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(login.RegisterEvent,login,"CINEMATIC_STOP")
+pcall(login.RegisterEvent,login,"STOP_MOVIE")
+login:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_ENTERING_WORLD" then entered=true end
+    ScheduleLogin()
+end)

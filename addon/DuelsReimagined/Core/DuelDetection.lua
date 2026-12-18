@@ -216,13 +216,13 @@ local function Same(a,b)
     return not a.realm or not b.realm or a.realm==b.realm
 end
 local function Identity(unit)
-    local raw=ns.Group.ReadPlayerIdentity(unit)
+    local raw=ns.Group.ReadPlayerIdentity(unit,true)
     if not raw then return nil end
     local n=Name(raw.fullName)
     if n then
         n.guid=raw.guid
         if api.scope=="LOCAL" and raw.guid and ns.Group.ReadCompetitiveIdentity then
-            local ok,meta=pcall(ns.Group.ReadCompetitiveIdentity,unit)
+            local ok,meta=pcall(ns.Group.ReadCompetitiveIdentity,unit,true)
             if ok and meta and meta.guid==raw.guid then n.metadata=meta end
         end
     end
@@ -232,21 +232,30 @@ local function Resolve(name)
     if not name then return nil end
     if name.guid then return name end
     local found, ambiguous
+    local me=Identity("player")
+    local forever=ns.Client.IsForever()
     local function Check(unit)
         local id=Identity(unit)
-        -- Do not attach a GUID by a short-name-only Retail match.
-        local exact=id and (ns.Client.IsForever() and name.key==id.key or
-            not ns.Client.IsForever() and name.realm and id.realm and Same(name,id))
-        if exact then
-            if found and (found.key~=id.key or
-                (found.guid and id.guid and found.guid~=id.guid)) then
-                ambiguous=true
-            elseif not found or (not found.guid and id.guid) then
-                found=id
+        if not id then return end
+        -- A native short Retail name can be resolved only to a readable
+        -- same-realm unit; another visible same-name player is ambiguous.
+        -- An explicit cross-realm name still requires an exact realm match.
+        if not forever and not name.realm and id.first==name.first then
+            if not me or not me.realm or id.realm~=me.realm or not id.guid
+                or id.guid==me.guid or me.first==name.first then
+                ambiguous=true;return
             end
         end
+        local exact=forever and name.key==id.key or not forever and id.realm and
+            (name.realm and Same(name,id) or not name.realm and me and id.realm==me.realm and name.first==id.first)
+        if exact and id.guid and (not me or id.guid~=me.guid) then
+            if found and found.guid~=id.guid then ambiguous=true
+            elseif not found then found=id end
+        end
     end
-    for _,unit in ipairs({"target","focus","mouseover"}) do Check(unit) end
+    for _,unit in ipairs({"target","focus","mouseover","softfriend","softenemy"}) do Check(unit) end
+    -- A character name is also a native unit token for a group member.
+    Check(name.display)
     -- One bounded scan at a duel transition only; no nameplate event
     -- subscription, permanent timer or frame updates.
     for i=1,40 do Check("nameplate"..i) end
@@ -313,14 +322,14 @@ local function Challenge(name,direction,kind,rankedWidget,widgetChallenge,showdo
     end
     if challenge and challenge.direction==direction and challenge.kind==kind and
         ((not name and not challenge.opponent) or
-         (name and challenge.opponent and name.key==challenge.opponent.key)) then
+         (name and challenge.opponent and (name.key==challenge.requestKey or name.key==challenge.opponent.key))) then
         -- A repeated native outgoing attempt must not inherit a widget token.
         if direction=="outgoing" and challenge.widgetChallenge and not widgetChallenge then
             challenge.rankedWidget=false;challenge.widgetChallenge=false;Publish("challenge","native_outgoing_attempt")
         end
         return -- repeated delivery of the same request
     end
-    local c={opponent=Resolve(name),direction=direction,kind=kind,time=Now(),rankedWidget=rankedWidget==true,widgetChallenge=widgetChallenge==true}
+    local c={opponent=Resolve(name),requestKey=name and name.key,direction=direction,kind=kind,time=Now(),rankedWidget=rankedWidget==true,widgetChallenge=widgetChallenge==true}
     local lease=tournamentLease;tournamentLease=nil
     if lease and (not lease.expires or c.time and c.time<=lease.expires)
         and c.opponent and c.opponent.guid==lease.peer and not c.rankedWidget and kind~="death_duel" then
@@ -335,6 +344,22 @@ local function Challenge(name,direction,kind,rankedWidget,widgetChallenge,showdo
     challenge=c
     suppressDeath=kind=="death_duel"
     Publish("challenge",direction=="outgoing" and "outgoing_attempt" or "incoming_request")
+    -- A challenger may become readable just after the popup appears.
+    -- Retry only the same still-pending ordinary incoming request.
+    if direction=="incoming" and kind=="standard" and c.opponent and not c.opponent.guid then
+        for _,delay in ipairs({.25,1}) do
+            pendingTimers=pendingTimers+1
+            C_Timer.After(delay,function()
+                pendingTimers=pendingTimers-1
+                if challenge~=c or active or c.opponent.guid then return end
+                local resolved=Resolve(c.opponent)
+                if resolved and resolved.guid then
+                    c.opponent=resolved
+                    Publish("challenge","incoming_request")
+                end
+            end)
+        end
+    end
     pendingTimers=pendingTimers+1
     C_Timer.After(direction=="outgoing" and ACK_WAIT or EXPIRE,function()
         pendingTimers=pendingTimers-1
@@ -349,6 +374,7 @@ local function StartCountdown(n)
         if not active.finishSeen and not active.result and
             (not active.countdown or n<active.countdown) then
             active.countdown=n
+            if active.opponent and not active.opponent.guid then active.opponent=Resolve(active.opponent) end
             Publish("accepted","countdown_observed")
         end
         return
@@ -363,7 +389,7 @@ local function StartCountdown(n)
         direction=challenge and challenge.direction or "unknown",
         rankedWidget=challenge and challenge.rankedWidget==true or false,
         widgetChallenge=challenge and challenge.widgetChallenge==true or false,
-        opponent=challenge and challenge.opponent,
+        opponent=challenge and Resolve(challenge.opponent),
         duelMode=challenge and challenge.duelMode,tournamentSession=challenge and challenge.tournamentSession,
         showdownSession=challenge and challenge.showdownSession,showdownRound=challenge and challenge.showdownRound,
         player=Identity("player"),acceptedAt=now,countdown=n}
@@ -388,7 +414,10 @@ local function Result(args,endType)
         end
         return
     end
-    local resolved=Resolve(other)
+    -- Keep an already observed explicit realm when the result uses a
+    -- short name. A late identity read is local history evidence only.
+    local matchName=d.opponent and d.opponent.realm and not other.realm and d.opponent or other
+    local resolved=Resolve(matchName)
     if d.opponent and d.opponent.guid and resolved and resolved.guid and
         d.opponent.guid~=resolved.guid then return end
     if not d.opponent or not d.opponent.guid then d.opponent=resolved end

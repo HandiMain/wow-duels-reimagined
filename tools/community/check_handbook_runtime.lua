@@ -53,9 +53,20 @@ end
 UIParent=Region();UIParent:SetSize(1920,1080)
 UISpecialFrames={}
 local driver
-CreateFrame=function(_,_,parent)local r=Region(parent);if not parent and not driver then driver=r end;return r end
-local combat=false
+local standalone,timers={},{}
+CreateFrame=function(_,_,parent)
+    local r=Region(parent)
+    if not parent then standalone[#standalone+1]=r;if not driver then driver=r end end
+    return r
+end
+C_Timer={After=function(delay,fn)assert(delay==.75);timers[#timers+1]=fn end}
+local function Wake()
+    local pending=timers;timers={}
+    for _,fn in ipairs(pending)do fn() end
+end
+local combat,cinematic=false,false
 InCombatLockdown=function()return combat end
+InCinematic=function()return cinematic end
 local scale,outline=1,"none"
 local reduced=true
 local tutorialState="pending"
@@ -83,13 +94,19 @@ end
 assert(loadfile(root.."/UI/Handbook.lua"))("DuelsReimagined",ns)
 assert(not ns.Handbook.frame)
 ns.Style.ApplyTheme("MatchedFont")
-combat=true;assert(not ns.Handbook.MaybeOpen() and not ns.Handbook.frame)
-combat=false;assert(ns.Handbook.MaybeOpen())
-local frame=ns.Handbook.frame
-assert(ns.Handbook.MaybeOpen() and ns.Handbook.frame==frame)
+local login=standalone[#standalone]
+assert(login.events.PLAYER_ENTERING_WORLD)
+combat=true;login:Fire("OnEvent","PLAYER_ENTERING_WORLD",true,false);Wake()
+assert(not ns.Handbook.frame and tutorialState=="pending" and login.events.PLAYER_REGEN_ENABLED)
+combat=false;cinematic=true;login:Fire("OnEvent","PLAYER_REGEN_ENABLED");Wake()
+assert(not ns.Handbook.frame and tutorialState=="pending" and login.events.CINEMATIC_STOP)
+cinematic=false;login:Fire("OnEvent","CINEMATIC_STOP");Wake()
+local frame=assert(ns.Handbook.frame)
+assert(frame:IsShown() and tutorialState=="acknowledged" and not next(login.events))
+assert(not ns.Handbook.MaybeOpen())
 frame:Fire("OnEvent","CINEMATIC_START")
-assert(not frame:IsShown() and tutorialState=="pending")
-assert(ns.Handbook.MaybeOpen())
+assert(not frame:IsShown() and tutorialState=="acknowledged")
+assert(ns.Handbook.Open())
 local function Find(region,condition)
     if condition(region)then return region end
     for _,r in ipairs(region.children)do local found=Find(r,condition);if found then return found end end
