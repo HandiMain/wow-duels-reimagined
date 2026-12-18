@@ -443,7 +443,12 @@ local function Side(x,enemy)
     if side.hpText.SetJustifyV then side.hpText:SetJustifyV("MIDDLE") end
     -- Health text may be client-restricted. It stays in the shared font
     -- registry but is never measured or fitted on text change.
-    local click=CreateFrame("Button",nil,participants);Place(click,x,163,142,19)
+    -- The complete identity panel opens the existing profile. Keep the
+    -- native health bar readable and place input above its text overlay.
+    local click=CreateFrame("Button",nil,participants);Place(click,x,122,142,78)
+    click:SetFrameLevel(overlay:GetFrameLevel()+1)
+    click:RegisterForClicks("LeftButtonUp")
+    click:SetEnabled(false)
     click:SetScript("OnClick",function()
         if Combat() or preview or not side.profile or not side.id or ns.CompetitivePreview.IsActive() then return end
         if ns.InterfaceAudio then ns.InterfaceAudio.Play("click") end
@@ -658,6 +663,7 @@ local function PaintSide(side,id,unit,own)
         side.rankProjection=held
     end
     side.profile=side.id~=nil
+    side.click:SetEnabled(side.profile and not Combat() and not ns.CompetitivePreview.IsActive())
     side.badge:SetShown(held.rank~=nil)
     side.badge.Paint(held.rank)
     side.rank:SetText(H.PresentationText(held.rank and held.rank.label or (not id and "—" or "Rank unknown")))
@@ -667,6 +673,7 @@ end
 local function PreviewSide(side,name,class,rank,value,health)
     ResetHealthTrail(side)
     side.id,side.profile=nil,false
+    side.click:SetEnabled(false)
     side.name:SetText(name)
     local icon="Interface\\Icons\\ClassIcon_"..class
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end

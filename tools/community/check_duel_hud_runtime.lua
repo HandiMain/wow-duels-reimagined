@@ -31,7 +31,11 @@ function methods:SetVertexColor(...)self.vertex={...}end
 function methods:SetScale(v)self.scale=v end
 function methods:GetScale()return self.scale or 1 end
 function methods:GetEffectiveScale()return self.scale or 1 end
-function methods:GetFrameLevel()return 1 end
+function methods:GetFrameLevel()return self.level or 1 end
+function methods:SetFrameLevel(level)self.level=level end
+function methods:SetEnabled(enabled)self.enabled=enabled end
+function methods:SetHighlightTexture(texture)self.highlight=texture end
+function methods:RegisterForClicks(...)self.clicks={...}end
 function methods:GetCenter()return self.point[4],self.point[5]+(self.point[1]=="BOTTOM" and self.h/2 or -self.h/2) end
 function methods:RegisterEvent(e)self.events[e]=true end
 function methods:UnregisterAllEvents()self.events={}end
@@ -48,7 +52,8 @@ GetTime=function()return now end
 local pendingTimers={}
 C_Timer={NewTimer=function(delay,fn)local t={delay=delay,fn=fn};function t:Cancel()self.cancelled=true end;pendingTimers[#pendingTimers+1]=t;return t end}
 local function FlushTimers()local list=pendingTimers;pendingTimers={};for _,t in ipairs(list)do if not t.cancelled then t.fn() end end end
-InCombatLockdown=function()return false end
+local inCombat=false
+InCombatLockdown=function()return inCombat end
 local C=setmetatable({}, {__index=function(t,k)local v={1,1,1,1};rawset(t,k,v);return v end})
 local prefs={duelHUDEnabled=true,duelHUDLocked=false,duelHUDScale=1}
 local px,py,positionFormat=.4,.5,nil
@@ -62,6 +67,8 @@ local watchedOpponent
 local rankAvailable,rankReason,rankSelectable=false,"Ranked testing disabled",false
 local probes=0
 local probeCooldown=false
+local inspected={}
+local profilePreview=false
 local challengeAvailable,challengeReason,challengeCode=true,nil,nil
 StartDuel=function()error("HUD mock must not invoke native duel")end
 local function ID(unit)
@@ -90,8 +97,9 @@ local ns={
     Client={IsSupported=function()return true end},
     Group={ReadCompetitiveIdentity=ID},
     CompetitiveLifecycle={RankedAvailability=function()return rankAvailable,rankReason,rankSelectable end,GetDuelMode=function()return nil end,GetSnapshot=function()return {}end},
-    CompetitivePreview={IsActive=function()return false end},
-    CompetitiveUI={CreateRankEmblem=function(p)local f=Frame(p);f.Paint=noop;return f end},
+    CompetitivePreview={IsActive=function()return profilePreview end},
+    CompetitiveUI={CreateRankEmblem=function(p)local f=Frame(p);f.Paint=noop;return f end,
+        OpenContextProfile=function(guid)inspected[#inspected+1]=guid end},
     DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)duelListener=fn;return Subscribe()end,GetChallengeAvailability=function(guid)
         local id=ID("target");assert(id and (not guid or guid==id.guid),"availability must use current target")
         return challengeAvailable,challengeReason,challengeCode
@@ -178,6 +186,49 @@ local function Select(name)
     target=name;root.scripts.OnEvent(root,"PLAYER_TARGET_CHANGED")
 end
 local function Publish(s)snap=s;duelListener(s)end
+-- Both identity panels are complete, distinct click targets above the
+-- native health text. Use the actual profile route and current identity.
+do
+    local left,right
+    for _,f in ipairs(frames) do
+        if f.w==142 and f.h==78 and f.scripts.OnClick and f.point[5]==-122 then
+            if f.point[4]==12 then left=f elseif f.point[4]==182 then right=f end
+        end
+    end
+    assert(left and right and left.parent==right.parent)
+    for _,f in ipairs({left,right}) do
+        assert(f.clicks[1]=="LeftButtonUp" and #f.clicks==1 and f.enabled and f:IsVisible())
+        assert(not f.highlight,"identity click target must not add visible artwork")
+        local foundHealth=false
+        for _,child in ipairs(frames) do
+            assert(child.parent~=f,"identity click target must not add decorative regions")
+            if child.parent==f.parent and child.w==142 and child.h==19
+                and child.point and child.point[4]==f.point[4] and child.point[5]==-181 then
+                foundHealth=true;assert(f:GetFrameLevel()>child:GetFrameLevel())
+            end
+        end
+        assert(foundHealth,"profile hitbox covers native health overlay")
+    end
+    local start=#inspected
+    left.scripts.OnClick();right.scripts.OnClick()
+    assert(#inspected==start+2 and inspected[start+1]==ID("player").guid and inspected[start+2]==ID("target").guid)
+    Select("profilePeer");right.scripts.OnClick()
+    assert(inspected[#inspected]==ID("target").guid and #inspected==start+3)
+    inCombat=true;left.scripts.OnClick();right.scripts.OnClick()
+    assert(#inspected==start+3,"combat cannot open profiles")
+    inCombat=false;profilePreview=true;right.scripts.OnClick()
+    assert(#inspected==start+3,"competitive preview cannot open profiles")
+    profilePreview=false;H.TogglePreview()
+    assert(not left.enabled and not right.enabled)
+    left.scripts.OnClick();right.scripts.OnClick();assert(#inspected==start+3)
+    H.TogglePreview()
+    Select(nil);FlushTimers();assert(not left:IsVisible() and not right:IsVisible())
+    Select("target");assert(left.enabled and right.enabled)
+    H.Fold(true);assert(not left:IsVisible() and not right:IsVisible());H.Fold(false)
+    assert(left:IsVisible() and right:IsVisible() and #frames==frameCount)
+    print("Widget profile hitbox: PASS (both panels, layering, current identity, combat, preview, target loss and fold)")
+end
+
 local accents={}
 for _,f in ipairs(frames) do
     if type(f.texture)=="string" and f.texture:find("ProfileEffectGlow.tga",1,true) then accents[#accents+1]=f end
