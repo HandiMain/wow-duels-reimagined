@@ -44,19 +44,30 @@ function T.Agreement(emit)
             assert(a.candidate and b.candidate and a.session==b.session and not a.rankEligible and not b.rankEligible)
             a.session="changed";assert(f.a.Snapshot().session==b.session)
         end)
-        Case(kind.." peer mode agreement never ranks practice",function()
+        Case(kind.." initiator selects mode independent of responder preference",function()
             for _,m in ipairs({{"R","P"},{"P","R"},{"P","P"},{"R","R"}}) do
                 local f=Fixture(kind,"PEER",m[1],m[2]);f.agree();f.freeze()
                 local x,y=f.a.Snapshot(),f.b.Snapshot()
-                local ranked=m[1]=="R" and m[2]=="R"
+                local ranked=m[1]=="R"
                 assert(x.candidate==ranked and y.candidate==ranked and x.practice==(not ranked) and y.practice==(not ranked))
                 assert(ranked or (x.session==nil and y.session==nil))
+                assert(x.requestedMode==m[1] and y.requestedMode==m[1])
             end
         end)
         Case(kind.." missing practice confirmation cannot rank",function()
-            local f=Fixture(kind,"PEER","R","P");f.start();f.deliver(1);f.deliver(2);f.freeze();f.deliver(3)
+            local f=Fixture(kind,"PEER","P","R");f.start();f.deliver(1);f.deliver(2);f.freeze();f.deliver(3)
             assert(not f.a.Snapshot().candidate and not f.b.Snapshot().candidate)
             assert(f.a.Snapshot().practice and not f.b.Snapshot().practice)
+            f=Fixture(kind,"PEER","R","P");f.start()
+            assert(f.b.Snapshot().requestedMode==nil);f.deliver(1)
+            assert(f.b.Snapshot().requestedMode=="R")
+            local ack=f.packets[2]
+            f.a.Receive(ack.body:gsub("|R$","|P"),ack.sender)
+            assert(f.a.Snapshot().state=="offer" and #f.packets==2)
+            f.deliver(2);f.deliver(3);f.advance(45);f.freeze()
+            assert(f.a.Snapshot().candidate and f.b.Snapshot().candidate,"native acceptance after waiting remains eligible")
+            f=Fixture(kind,"PEER","R","P");f.agree();f.advance(90);f.freeze()
+            assert(not f.a.Snapshot().candidate and not f.b.Snapshot().candidate,"expired native request cannot rank")
         end)
         Case(kind.." consent and discovery required",function()
             local f=Fixture(kind);assert(not f.a.Begin(f.ca,f.da,false));f.da.state="unknown"
@@ -332,3 +343,4 @@ function T.Integrity(emit)
 end
 
 return T
+

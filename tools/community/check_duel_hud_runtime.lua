@@ -380,30 +380,30 @@ end
 local rankButton=ranked.parent
 assert(practiceButton and rankButton.usable and rankButton.selected and not practiceButton.selected,
     "unconfirmed peer must not override local ranked preference")
-rankReason="Opponent prefers Unranked";rankSelectable=true
+rankReason="Opponent prefers Unranked";rankSelectable=true;rankAvailable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
 assert(Recognition("Addon detected - Opponent prefers Unranked",amber))
-assert(rankButton.selected and rankButton.usable and VisibleText("Challenge Unranked"))
+assert(rankButton.selected and rankButton.usable and VisibleText("Challenge Ranked"))
 practiceButton.scripts.OnClick();H.Refresh()
 assert(prefs.practiceDuels==true and practiceButton.selected and not rankButton.selected)
 rankAvailable=true;rankReason="Ranked available"
 Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
 assert(prefs.practiceDuels==true and practiceButton.selected and VisibleText("Challenge Unranked"),
     "remote ranked preference cannot change our unranked selection")
-rankAvailable=false;rankReason="Opponent prefers Unranked";rankSelectable=true
+rankAvailable=true;rankReason="Opponent prefers Unranked";rankSelectable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
 rankButton.scripts.OnClick();H.Refresh()
 assert(prefs.practiceDuels==false and rankButton.selected and not practiceButton.selected
-    and VisibleText("Challenge Unranked"),"local ranked preference selectable while opponent prefers unranked")
--- A reply between paint and click cannot silently upgrade the explicitly
--- shown Unranked action. An already displayed Ranked action cannot downgrade.
+    and VisibleText("Challenge Ranked"),"local ranked challenge remains ranked while opponent prefers unranked")
+-- The displayed ranked action stays ranked across compatible preferences.
+-- An already displayed Ranked action cannot launch after eligibility is lost.
 rankAvailable=true;rankReason="Ranked available"
 allowedLaunch=true;challengeButton.scripts.OnClick();allowedLaunch=false
-assert(#launches==1 and launches[1]=="unranked")
+assert(#launches==1 and launches[1]=="ranked")
 now=now+6
 Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
 assert(Recognition("Ranked available",green) and rankButton.selected and VisibleText("Challenge Ranked"))
-rankAvailable=false;rankReason="Opponent prefers Unranked"
+rankAvailable=false;rankReason="Ranked compatibility not confirmed"
 challengeButton.scripts.OnClick()
 assert(#launches==1 and VisibleText("Challenge Unranked"),"stale ranked action must not launch")
 rankAvailable=true;rankReason="Ranked available"
@@ -432,9 +432,19 @@ rankReason="Ranked testing disabled";Select("target");assert(Recognition("Addon 
 Reply("compatible","matching_reply",peer)
 Publish({state="challenge",challenge={direction="incoming",opponent=peer}})
 assert(not VisibleText("Addon detected - Ranked testing disabled") and VisibleText("Waiting for Blizzard countdown"))
+prefs.practiceDuels=true
+ns.CompetitiveLifecycle.GetChallengeMode=function()return "Ranked"end
+ns.CompetitiveLifecycle.GetSnapshot=function()return {peerState="ready",requestedMode="Ranked"}end
+H.Refresh()
+assert(VisibleText("Incoming Ranked Duel") and prefs.practiceDuels==true,"incoming ranked request ignores preference")
+ns.CompetitiveLifecycle.GetChallengeMode=function()return "Unranked"end
+H.Refresh();assert(VisibleText("Incoming Unranked Duel"))
+prefs.practiceDuels=false
+ns.CompetitiveLifecycle.GetChallengeMode=nil
+ns.CompetitiveLifecycle.GetSnapshot=function()return {}end
 Publish({state="idle"})
 assert(root:GetHeight()==248 and #frames==frameCount)
-print("Opponent recognition mock: PASS (exact peer, no reply, expiry, local gates, incompatibility, mutual preference, no extra probes or frames)")
+print("Opponent recognition mock: PASS (exact peer, no reply, expiry, local gates, incompatibility, advisory preference, incoming mode, no extra probes or frames)")
 prefs.duelHUDAdaptive=false;H.Refresh();Select(nil);FlushTimers()
 assert(root:GetHeight()==248 and not ranked:IsVisible() and VisibleText("Select a player to duel"))
 H.Fold(true);assert(root:GetHeight()==42);H.Fold(false);assert(root:GetHeight()==248)
@@ -968,3 +978,4 @@ do
     assert(source:find("Place(challenge,38,204+extra,WIDTH-76,25)",1,true),"challenge follows reminder height")
     print("Widget preparation cleanup: PASS (structural guard)")
 end
+

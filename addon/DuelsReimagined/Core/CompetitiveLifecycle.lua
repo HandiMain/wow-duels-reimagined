@@ -13,9 +13,12 @@ local subscriptions=0
 local status="disabled"
 -- Preference is captured once per observed challenge; never retroactively
 -- convert a completed loss, or change the mode of an accepted duel.
-local intent,lastRematchMode,lastRematchID
+local intent,lastRematchMode,lastRematchID,lastRequestedMode
 function P.GetRematchMode(id)
     if id==lastRematchID then return lastRematchMode end
+end
+function P.GetLastRequestedMode(id)
+    if id==lastRematchID then return lastRequestedMode end
 end
 local function PreferredMode()
     return ns.Settings and ns.Settings.Get("practiceDuels")==true and "P" or "R"
@@ -23,10 +26,11 @@ end
 function P.GetPreferredMode() return PreferredMode()=="P" and "Unranked" or "Ranked" end
 -- Native outgoing invitations never qualify, even with Ranked selected.
 -- Incoming invitations still require the initiator's R offer and both results.
-local function ChallengeMode(c,preferred)
-    if preferred~="R" then return "P" end
+local function ChallengeMode(c)
     if c.direction=="outgoing" then return c.rankedWidget==true and "R" or "P" end
-    return c.direction=="incoming" and "R" or "P"
+    -- An incoming mode is unknown until a validated offer is received.
+    if c.direction=="incoming" then return nil end
+    return "P"
 end
 function P.IsResultPending(matchID)
     return type(matchID)=="string" and match~=nil and match.phase=="settling"
@@ -87,9 +91,14 @@ end
 local function Available()
     return P.CanCommunicate() and ns.Communication.IsAvailable()
 end
+function P.GetChallengeMode()
+    return intent and (intent.mode=="R" and "Ranked" or intent.mode=="P" and "Unranked") or nil
+end
 function P.GetDuelMode()
-    return intent and ((intent.mode=="P" or intent.practice) and "Unranked" or
-        (intent.reason=="candidate" and "Ranked candidate" or "Awaiting agreement")) or nil
+    if not intent then return end
+    if intent.reason=="candidate" then return "Ranked candidate" end
+    if intent.cycle or intent.mode=="P" or intent.practice then return "Unranked" end
+    return "Awaiting agreement"
 end
 function P.GetSnapshot()
     return {scope="LOCAL",state=status,rankEligible=false,
@@ -98,7 +107,8 @@ function P.GetSnapshot()
         syncState=catchup and catchup.GetStatus().state,completeness="unknown",
         integrityReview=P.CanCommunicate() and integrityReview and node and integrityReview.Snapshot(node.GetEvidenceRevision(),Now()) or nil,
         preferredMode=P.GetPreferredMode(),duelMode=P.GetDuelMode(),
-        duelReason=intent and intent.reason}
+        duelReason=intent and intent.reason,requestedMode=P.GetChallengeMode(),
+        lastRequestedMode=lastRequestedMode,lastCountdownMode=lastRematchMode=="ranked" and "Ranked candidate" or lastRematchMode=="unranked" and "Unranked" or nil}
 end
 function P.GetDiagnosticResources()
     return {pending=(match and 1 or 0)+(catchup and 1 or 0)+(replyActive and 1 or 0),
@@ -185,7 +195,7 @@ end
 local Tick
 local function Arm()
     if timerArmed or not C_Timer or type(C_Timer.After)~="function" then return end
-    if (not match or match.phase=="accepted") and not catchup and not replyActive then return end
+    if (not match or (match.phase=="accepted" or match.phase=="ready")) and not catchup and not replyActive then return end
     local g=generation
     timerArmed=true
     C_Timer.After(.5,function()
@@ -240,8 +250,7 @@ function P.RankedAvailability(guid)
     if not ok then return false,why,false end
     return P.EvaluateRankOffer(ns.OpponentDiscovery.GetSnapshot(),guid,epoch,fp,ns.CompetitiveScope.Code(PopulationKey(),ns.Client.Kind()))
 end
--- Pure UI eligibility projection. A compatible U response permits changing
--- preference, but never a ranked launch. This prevents two U players deadlocking.
+-- A matching R or U advertises eligibility; its first field is advice only.
 function P.EvaluateRankOffer(d,guid,epoch,fp,code)
     if not d or not d.opponent or d.opponent.guid~=guid or d.state=="checking" then
         return false,"Checking opponent",false
@@ -250,16 +259,17 @@ function P.EvaluateRankOffer(d,guid,epoch,fp,code)
         return false,d.state=="incompatible" and "Incompatible addon" or "Addon not confirmed",false
     end
     local suffix="|"..epoch.."|"..fp..(code and "|"..code or "")
-    if d.rankOffer=="U"..suffix then return false,"Opponent prefers Unranked",true end
+    if d.rankOffer=="U"..suffix then return true,"Opponent prefers Unranked",true end
     if d.rankOffer~="R"..suffix then return false,"Ranked compatibility not confirmed",false end
     return true,"Ranked available",true
 end
+local TryAgreement
 local function StartChallenge(s)
     if ns.TournamentSession and ns.TournamentSession.IsActive() then return end
     local c=s.challenge
     if c and (c.duelMode=="tournament" or c.duelMode=="showdown") then return end
     if not c or not c.opponent or not Guid(c.opponent.guid) then return end
-    if match and match.challengeAt==c.time and match.peer.guid==c.opponent.guid then return end
+    if match and match.challengeAt==c.time and match.peer.guid==c.opponent.guid and (c.direction=="incoming" or match.mode==(intent and intent.mode)) then return end
     ResetPeer()
     if not Available() then return end
     if not Capacity() then if intent then intent.reason="capacity" end;return end
@@ -277,10 +287,22 @@ local function StartChallenge(s)
         or epoch<Store.PeerEpoch() or not prefix or not key then return end
     match={phase="challenge",challengeAt=c.time,deadline=now+8,me=me.guid,
         peer={guid=c.opponent.guid,key=key},direction=c.direction,kind=c.kind,
-        prefix=prefix,population=population,helloAt=now,hellos=0,mode=intent and intent.mode or "R"}
-    status="checking";Arm()
+        prefix=prefix,population=population,helloAt=now,hellos=0,mode=intent and intent.mode}
+    status="checking";TryAgreement(match,now);Arm()
 end
-local function TryAgreement(x,now)
+local function UpdateAgreement(x)
+    if not x.agreement then return end
+    local snap=x.agreement.Snapshot()
+    local changed=false
+    if intent and x.direction=="incoming" and snap.requestedMode and intent.mode~=snap.requestedMode then
+        intent.mode=snap.requestedMode;changed=true
+    end
+    if snap.state=="agreed" and x.phase=="challenge" then
+        x.phase="ready";status="ready";changed=true
+    end
+    if changed and ns.DuelHUD and ns.DuelHUD.Refresh then ns.DuelHUD.Refresh() end
+end
+TryAgreement=function(x,now)
     local d=ns.OpponentDiscovery.GetSnapshot()
     if d.state~="compatible" or not d.opponent or d.opponent.guid~=x.peer.guid
         or d.opponent.key~=x.peer.key or not d.expiresAt or d.expiresAt<=now then return end
@@ -291,19 +313,20 @@ local function TryAgreement(x,now)
         Send("A1","V|"..desc,x.peer)
         x.hellos=x.hellos+1;x.helloAt=now+1.5
     end
-    if not x.compatible or x.agreement then return end
+    if not x.compatible or x.agreement then UpdateAgreement(x);return end
     local agreement=ns.PeerAgreement.NewPeer(ns.Client.Kind(),x.prefix,Now,Available,
         function(body) return Send("A1",body,x.peer) end,x.population)
-    if not agreement.Begin({state="challenge",me=x.me,peer=x.peer.guid,direction=x.direction,kind=x.kind},
+    if not agreement.Begin({state="challenge",me=x.me,peer=x.peer.guid,direction=x.direction,kind=x.kind,time=x.challengeAt},
         {state=d.state,protocol=d.protocol,guid=d.opponent.guid,key=d.opponent.key,expiresAt=d.expiresAt},true,x.mode) then
         x.phase="unranked";return
     end
     x.agreement=agreement
     if x.offer then agreement.Receive(x.offer,x.peer.key);x.offer=nil end
+    UpdateAgreement(x)
 end
 local function Freeze(s)
     local x=match
-    if not x or x.phase~="challenge" or not s.active or x.cycle then return end
+    if not x or (x.phase~="challenge" and x.phase~="ready") or not s.active or x.cycle then return end
     local a=s.active
     if a.duelMode=="tournament" then match=nil;status="tournament";return end
     if a.duelMode=="showdown" then match=nil;status="showdown";return end
@@ -388,7 +411,7 @@ local function FinalizeObservation(r)
     if not r or r.id<=lastSeen then return end
     lastSeen=r.id
     local choice=intent;intent=nil
-    lastRematchMode,lastRematchID=nil,nil
+    lastRematchMode,lastRematchID,lastRequestedMode=nil,nil,nil
     local showdown=r.duelMode=="showdown"
     -- A frozen tournament cycle never enters ordinary history or rank settlement.
     if r.duelMode=="tournament" then
@@ -416,7 +439,12 @@ local function FinalizeObservation(r)
         local observed={world_transition=true,conflicting_result=true,result_not_observed=true,finish_not_observed=true}
         r.endReason=observed[r.reason] and r.reason or "not_observed"
     end
-    if not showdown then lastRematchID=r.id;lastRematchMode=candidate and "ranked" or "unranked" end
+    if not showdown then
+        lastRematchID=r.id;lastRematchMode=candidate and "ranked" or "unranked"
+        if choice and choice.cycle==r.id then
+            lastRequestedMode=choice.mode=="R" and "Ranked" or choice.mode=="P" and "Unranked" or nil
+        end
+    end
     local body
     if candidate and stamp and Store.ActivePeerSchedule(stamp) then
         body=ns.ResultConfirmation.MakePeerStatement({scope="PEER",client=ns.Client.Kind(),
@@ -498,12 +526,14 @@ Tick=function()
         local x=match
         if not Available() then
             AbortExchange()
-            if x.phase=="challenge" then status="unranked" end
+            if x.phase=="challenge" or x.phase=="ready" then status="unranked" end
         elseif x.phase=="challenge" then
-            if now>=x.deadline then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_agreement_timeout") end;match=nil;status="unranked"
+            if now>=x.deadline then
+                if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_agreement_timeout") end
+                match=nil;status="unranked"
+                if ns.DuelHUD and ns.DuelHUD.Refresh then ns.DuelHUD.Refresh() end
             else
                 TryAgreement(x,now)
-                if x.agreement and x.agreement.Snapshot().state=="agreed" then status="ready" end
             end
         elseif x.phase=="unranked" then
             match=nil;status="unranked"
@@ -516,7 +546,7 @@ Tick=function()
     end
     -- No persistent polling during an accepted duel. It resumes only on
     -- terminal evidence or an explicit bounded sync session.
-    if match and match.phase=="accepted" then return end
+    if match and (match.phase=="accepted" or match.phase=="ready") then return end
     if (catchup or replyActive) and (InCombat() or not Available() or
         not known or now>=known.expires or (syncDeadline and now>=syncDeadline)) then CancelSync();return end
     local sent=false
@@ -540,9 +570,20 @@ local function OnAgreement(body,_,sender)
     if not P.CanCommunicate() or not x or x.phase~="challenge" or not ValidPeer(sender,x.peer) then return end
     if body:sub(1,2)=="V|" then
         local expected=ns.CompetitiveIntegrity.ScopedSeasonDescriptor(ns.Client.Kind(),Store.PeerEpoch(),x.population)
+        local first=not x.compatible
         x.compatible=expected~=nil and body:sub(3)==expected
-        if not x.compatible then x.agreement=nil;x.offer=nil end
-    elseif x.agreement then x.agreement.Receive(body,x.peer.key)
+        if not x.compatible then x.agreement=nil;x.offer=nil
+            if intent and x.direction=="incoming" then intent.mode=nil end
+        else
+            local now=Now()
+            if now and now<x.deadline then
+                -- The initial V may precede the peer's native request event.
+                -- Echo compatibility once, before sending the actual offer.
+                if first then x.helloAt=now end
+                TryAgreement(x,now)
+            end
+        end
+    elseif x.agreement then x.agreement.Receive(body,x.peer.key);UpdateAgreement(x)
     elseif body:sub(1,2)=="O|" and not x.offer then x.offer=body end
 end
 local function OnSync(body,_,sender)
@@ -599,10 +640,10 @@ function P.Initialize()
             if not intent or intent.time~=c.time or intent.direction~=c.direction
                 or intent.key~=(c.opponent and c.opponent.key) or intent.widget~=c.rankedWidget or intent.widgetChallenge~=c.widgetChallenge then
                 intent={time=c.time,direction=c.direction,key=c.opponent and c.opponent.key,widget=c.rankedWidget,widgetChallenge=c.widgetChallenge,
-                    mode=ChallengeMode(c,PreferredMode()),reason="not_agreed"}
+                    mode=ChallengeMode(c),reason="not_agreed"}
                 if c.direction=="outgoing" and not c.widgetChallenge then
                     intent.reason="native_unranked"
-                elseif c.direction=="outgoing" and not c.rankedWidget or PreferredMode()=="P" then
+                elseif c.direction=="outgoing" and not c.rankedWidget then
                     intent.reason="practice_selected"
                 end
             end
@@ -617,7 +658,7 @@ function P.Initialize()
             if s.last and s.last.id>lastSeen then FinalizeObservation(s.last)
             else
                 intent=nil
-                if match and match.phase=="challenge" then match=nil;status="unranked" end
+                if match and (match.phase=="challenge" or match.phase=="ready") then match=nil;status="unranked" end
             end
         end
     end)
@@ -640,3 +681,4 @@ function P.Initialize()
         end)
     end
 end
+

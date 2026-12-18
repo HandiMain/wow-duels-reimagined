@@ -497,3 +497,133 @@ assert(fp==13 and ff==0 and sent==previous and P.GetSnapshot().state=="checking"
 assert(_G.DuelsReimaginedDB==originalDB and _G.DuelsReimaginedCompetitiveDB==oldAccount
     and _G.DuelsReimaginedCharacterDB==oldChar,"foundation QA never writes live data")
 print("Final competitive foundations: PASS")
+
+
+-- Production lifecycle with separate peers, real agreement/result codecs,
+-- and simulated native request/countdown/finish events. No WoW or SV writes.
+for _,client in ipairs({"forever","retail"}) do
+    local function Scenario(requestRanked,receiverPrefersUnranked,delay,drop,reverse,native,stagger)
+        local now,queue,peers=100,{},{}
+        local epoch=1797292800
+        local first=reverse and 2 or 1
+        local names={"Alpha-Home","Beta-Home"}
+        local ids={"Player-1-AAA","Player-2-BBB"}
+        local function schedule(delay,fn)queue[#queue+1]={at=now+delay,fn=fn}end
+        local function advance(to)
+            while true do
+                local index
+                for i,t in ipairs(queue)do
+                    if t.at<=to and (not index or t.at<queue[index].at) then index=i end
+                end
+                if not index then break end
+                local t=table.remove(queue,index);now=t.at;t.fn()
+            end
+            now=to
+        end
+        GetTime=function()return now end
+        GetServerTime=function()return epoch+math.floor(now)end
+        InCombatLockdown=function()return false end
+        C_Timer={After=schedule}
+        CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end}end
+        for i=1,2 do
+            local k=i;local other=3-k
+            local pop={client=client,region="EU",ruleset=client=="forever" and "normal" or "retail",faction="Alliance"}
+            local peer={guid=ids[other],key=names[other],route=names[other],display=names[other]}
+            local row={prefs=k==first and not requestRanked or k~=first and receiverPrefersUnranked,
+                subscriptions={},observed={},records={},d={scope="LOCAL",state="idle"}}
+            peers[k]=row
+            local n={Client={Kind=function()return client end},CompetitiveManifest={version=1,fingerprint=string.rep("a",64)},
+                Settings={Get=function(key)if key=="competitiveConsent" then return true elseif key=="practiceDuels" then return row.prefs end end},
+                Group={ReadPlayerIdentity=function(unit)if unit=="player" then return {guid=ids[k]} elseif unit=="target" then return peer end end},
+                DuelDetection={Subscribe=function(fn)row.listener=fn end,GetSnapshot=function()return row.d end},
+                OpponentDiscovery={NormalizeSender=function(sender)return sender end,GetSnapshot=function()
+                    local mode=peers[other].prefs and "U" or "R"
+                    return {state="compatible",protocol="1",opponent=peer,expiresAt=160,
+                        rankOffer=mode.."|"..epoch.."|"..string.rep("a",64).."|"..row.code}
+                end},
+                Communication={IsAvailable=function()return true end,Subscribe=function(tag,fn)row.subscriptions[tag]=fn end,
+                    Send=function(tag,body,channel,route)
+                        assert(channel=="WHISPER" and route==names[other])
+                        if not (drop and tag=="A1") then schedule(.02,function()
+                            local receive=peers[other].subscriptions[tag]
+                            if receive then receive(body,channel,names[k])end
+                        end)end
+                        return true
+                    end},
+                SyncProtocol={NewCatchupPeer=function()return nil end},
+                SeasonRules=ns.SeasonRules}
+            row.ns=n;row.peer=peer
+            local core="addon/DuelsReimagined/Core/"
+            for _,name in ipairs({"CompetitiveScope","CompetitiveIntegrity","PeerAgreement","ResultConfirmation"})do
+                assert(loadfile(core..name..".lua"))("DuelsReimagined",n)
+            end
+            n.CompetitiveScope.GetCurrent=function()return pop end
+            local population=n.CompetitiveScope.Key(pop);row.code=n.CompetitiveScope.Code(population,client)
+            local node={GetPopulation=function()return population end,GetSeasonEpoch=function()return epoch end,
+                GetEvidenceRevision=function()return #row.records end,Observe=function(record)
+                    row.records[#row.records+1]=record;return true
+                end}
+            n.CompetitiveStorage={LocalRecordingEnabled=function()return true end,CurrentPeerSchedule=function()return {}end,
+                PeerEpoch=function()return epoch end,ActivePeerSchedule=function()return {}end,BeginLocalRun=function()return "run-"..k end,
+                ReadLocalCapacity=function()return {peerEpoch=epoch,history={state="ready"},ledger={state="ready"}}end,
+                OpenPeerNode=function()return node end,CommitPeerNode=function()return true end,
+                RecordLocalObservation=function(_,r,candidate)
+                    row.observed[#row.observed+1]={mode=r.duelMode,candidate=candidate};return true
+                end}
+            assert(loadfile(core.."CompetitiveLifecycle.lua"))("DuelsReimagined",n)
+            row.P=n.CompetitiveLifecycle
+            row.P.Initialize()
+        end
+        local a,b=peers[first],peers[3-first]
+        assert(a.P.RankedAvailability(b.ns.Group.ReadPlayerIdentity("player").guid),"preference must not veto rank")
+        local function publish(row,d)row.d=d;row.listener(d)end
+        -- Native request observations happen on both clients before add-on
+        -- messages are delivered. The receiver never changes its preference.
+        for _,row in ipairs({a,b})do
+            local outgoing=row==a
+            publish(row,{scope="LOCAL",state="challenge",challenge={time=now,direction=outgoing and "outgoing" or "incoming",
+                opponent=row.peer,kind=outgoing and "unclassified" or "standard",
+                widgetChallenge=outgoing and not native,rankedWidget=outgoing and requestRanked and not native}})
+            if outgoing and stagger then advance(100.1) end
+        end
+        assert(a.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked") and b.P.GetChallengeMode()==nil)
+        advance(100+delay)
+        if not drop then
+            assert(b.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked"))
+            assert(a.P.GetSnapshot().peerState=="ready" and b.P.GetSnapshot().peerState=="ready")
+        end
+        -- The native DUEL_REQUESTED acceptance is represented by the real
+        -- detector's accepted/countdown snapshot, not a custom accept action.
+        for _,row in ipairs({a,b})do
+            publish(row,{scope="LOCAL",state="accepted",active={id=1,kind="standard",rankedWidget=row==a and requestRanked and not native,opponent=row.peer}})
+        end
+        local ranked=requestRanked and not drop and not native
+        for _,row in ipairs({a,b})do
+            local s=row.P.GetSnapshot()
+            assert(s.duelMode==(ranked and "Ranked candidate" or "Unranked"))
+            assert(not ranked or s.peerState=="accepted")
+            publish(row,{scope="LOCAL",state="idle",last={scope="LOCAL",client=client,id=1,kind="standard",opponent=row.peer,
+                outcome=row==a and "won" or "lost",endType="knockout",reason="matching_result_and_finish",rankEligible=false,
+                outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false}})
+            assert(row.P.GetRematchMode(1)==(ranked and "ranked" or "unranked"))
+            if drop and row==b then assert(row.P.GetLastRequestedMode(1)==nil)
+            else assert(row.P.GetLastRequestedMode(1)==(requestRanked and not native and "Ranked" or "Unranked"))end
+            assert(row.P.GetSnapshot().lastCountdownMode==(ranked and "Ranked candidate" or "Unranked"))
+            assert((row.observed[1].candidate~=nil)==ranked)
+        end
+        advance(now+13)
+        assert(a.prefs==not requestRanked and b.prefs==receiverPrefersUnranked)
+        assert(#a.records==(ranked and 1 or 0) and #b.records==(ranked and 1 or 0))
+        if ranked then assert(a.records[1].id==b.records[1].id and a.records[1].winner==b.records[1].winner)end
+    end
+    for _,reverse in ipairs({false,true})do
+        for _,ranked in ipairs({false,true})do
+            for _,practice in ipairs({false,true})do Scenario(ranked,practice,2,false,reverse,false)end
+        end
+    end
+    Scenario(true,true,.35,false,false,false,true) -- initial V arrives before native request
+    Scenario(true,true,42,false,false,false) -- delayed native acceptance
+    Scenario(true,true,2,true,false,false) -- transport failure, never rating
+    Scenario(true,true,2,false,false,true) -- native outgoing /duel stays unranked
+end
+print("Ranked challenge lifecycle mock: PASS (both clients, four selections, both directions, delayed native acceptance, failed transport, native duel, confirmed records and exact-mode rematch)")

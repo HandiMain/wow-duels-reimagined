@@ -249,6 +249,13 @@ do
     Check(D.IsShareReport(share) and not share:find("PrivateCharacter",1,true),"preference report privacy")
     Check(not D.IsShareReport((share:gsub("observers=10","observers=99"))),"observer count must be bounded")
     Check(not D.IsShareReport((share:gsub("peer=Unranked","peer=PrivateCharacter"))),"only known mode labels")
+    local previous,comm=ns.CompetitiveLifecycle.GetSnapshot,ns.Communication
+    ns.CompetitiveLifecycle.GetSnapshot=function()return {localRecording=true,peerEnabled=true,lastRequestedMode="Ranked",lastCountdownMode="Unranked"}end
+    ns.Communication={GetAvailability=function()return true end}
+    share=D.BuildShareReport(D.Run("health"))
+    Check(share:find("Last challenge: Ranked; countdown: Unranked",1,true),"last ranked handshake evidence exported")
+    Check(D.IsShareReport(share) and not D.IsShareReport((share:gsub("countdown: Unranked","countdown: PrivateCharacter"))),"only safe recorded mode labels")
+    ns.CompetitiveLifecycle.GetSnapshot=previous;ns.Communication=comm
     ns.OpponentDiscovery=discovery;ns.CompetitiveLifecycle.GetPreferredMode=nil
 end
 print("Player diagnostic scan: PASS (bounded health checks, rejected synthetic providers, overlap, cancellation, combat and metadata)")
@@ -779,3 +786,4 @@ do
     D.ClearIncidents()
 end
 print("Developer evidence V8: PASS (module audit, source attribution, bounded sequence, peer evidence, fingerprint, privacy and fallback gate)")
+

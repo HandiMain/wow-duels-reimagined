@@ -391,17 +391,17 @@ function T.CompetitiveLifecycle(emit)
     Case("only explicit widget outgoing intent can rank",function()
         assert(ChallengeMode({direction="outgoing"},"R")=="P")
         assert(ChallengeMode({direction="outgoing",rankedWidget=true},"R")=="R")
-        assert(ChallengeMode({direction="outgoing",rankedWidget=true},"P")=="P")
-        assert(ChallengeMode({direction="incoming"},"R")=="R")
-        assert(ChallengeMode({direction="incoming"},"P")=="P")
+        assert(ChallengeMode({direction="outgoing",rankedWidget=true},"P")=="R")
+        assert(ChallengeMode({direction="incoming"},"R")==nil)
+        assert(ChallengeMode({direction="incoming"},"P")==nil)
         assert(ChallengeMode({direction="unknown"},"R")=="P")
     end)
-    Case("rank eligibility is exact-target and mutual preference",function()
+    Case("rank eligibility is exact-target and independent of preference",function()
         local guid="Player-2-BBB";local fp=string.rep("a",64)
         local d={state="compatible",opponent={guid=guid},rankOffer="R|1000|"..fp}
         local ok,_,selectable=P.EvaluateRankOffer(d,guid,1000,fp);assert(ok and selectable)
         d.rankOffer="U|1000|"..fp;ok,_,selectable=P.EvaluateRankOffer(d,guid,1000,fp)
-        assert(not ok and selectable)
+        assert(ok and selectable)
         d.rankOffer="R|1001|"..fp;ok,_,selectable=P.EvaluateRankOffer(d,guid,1000,fp);assert(not ok and not selectable)
         d.rankOffer="R|1000|"..fp;assert(not P.EvaluateRankOffer(d,"Player-3-CCC",1000,fp))
         d.state="unknown";assert(not P.EvaluateRankOffer(d,guid,1000,fp))
@@ -413,3 +413,4 @@ function T.CompetitiveLifecycle(emit)
 end
 
 return T
+

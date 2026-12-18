@@ -282,7 +282,8 @@ function P.GetRematchState(s)
     -- A confirmed prior ranked mode must never silently become unranked.
     -- Disable the rematch until its recorded mode is available.
     local rankLocked=ns.CompetitiveStorage and ns.CompetitiveStorage.PeerEpoch and not ns.CompetitiveStorage.PeerEpoch()
-    local mode=rankLocked and "unranked" or ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetRematchMode and ns.CompetitiveLifecycle.GetRematchMode(r.id)
+    local mode=ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetRematchMode and ns.CompetitiveLifecycle.GetRematchMode(r.id)
+    if not mode and rankLocked then mode="unranked" end
     local allowed,why=ns.DuelDetection.GetChallengeAvailability(target.guid)
     local combat=true
     if type(InCombatLockdown)=="function" then
@@ -416,3 +417,4 @@ if ns.Diagnostics then
         return f==0 and p==19 and "PASS" or "FAIL",string.format("%d passed / %d failed (SIMULATED)\n",p,f)..table.concat(log,"\n")
     end)
 end
+

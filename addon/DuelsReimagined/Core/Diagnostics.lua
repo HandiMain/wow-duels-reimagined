@@ -478,7 +478,12 @@ Check("Ranked exchange","health",function()
     local comm=ns.Communication
     if not comm or not comm.GetAvailability then return "SKIP","Current messaging availability not confirmed." end
     local ready=comm.GetAvailability()
-    return ready and "PASS" or "SKIP",ready and "Ranked transport configured and available; peer delivery not verified." or "Ranked configuration ready; addon communication currently unavailable."
+    local detail=ready and "Ranked transport configured and available; peer delivery not verified." or "Ranked configuration ready; addon communication currently unavailable."
+    if p.lastCountdownMode=="Ranked candidate" or p.lastCountdownMode=="Unranked" then
+        local requested=p.lastRequestedMode=="Ranked" and "Ranked" or p.lastRequestedMode=="Unranked" and "Unranked" or "Unknown"
+        detail=detail.."\nLast challenge: "..requested.."; countdown: "..p.lastCountdownMode
+    end
+    return ready and "PASS" or "SKIP",detail
 end)
 Check("Tournament availability","health",function()
     local enabled=ns.CompetitiveStorage.TournamentEnabled()
@@ -1040,6 +1045,11 @@ local function SafeTechnicalDetail(id,value)
         local n=value:match("^(%d+) captured incident%(s%)%.$")
         if n and tonumber(n)<=32 then return value end
     elseif key=="Ranked exchange" or key=="Competitive evidence integrity" then
+        if key=="Ranked exchange" then
+            local requested,mode=value:match("^Last challenge: (%a+); countdown: ([%a ]+)$")
+            if (requested=="Ranked" or requested=="Unranked" or requested=="Unknown")
+                and (mode=="Ranked candidate" or mode=="Unranked") then return value end
+        end
         if key=="Competitive evidence integrity" and value:match("^%d+ matched; %d+ disputed; %d+ missing clock; %d+ clock disputes%. Local reconstruction and existing peer summary verified; origin and completeness unknown%. No cheating determination%.$") then return value end
         if value=="Ranked season has not opened." or value=="Ranked season has not opened. No peer evidence assessed." then return value end
         if value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%.$") or value:match("^Ranked season has not opened; opens %d%d%d%d%-%d%d%-%d%d %d%d:%d%d UTC%. No peer evidence assessed%.$") then return value end
@@ -1226,3 +1236,4 @@ function D.IsShareReport(value)
     end
     return false
 end
+

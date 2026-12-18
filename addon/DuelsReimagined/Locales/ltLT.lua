@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="Pranešimas apie dvikovos ribas",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Įspėja išėjus už dvikovos ribų. Dingsta grįžus arba pasibaigus dvikovai.",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Rodo pranešimus, kai dvikovos valdiklis matomas arba suskleistas. Kovos metu rodomas tik įspėjimas apie išėjimą už ribų.",
+    ["Incoming Ranked Duel"]="Gaunamas reitinginis iššūkis",
+    ["Incoming Unranked Duel"]="Gaunamas nereitinginis iššūkis",
+    ["Ranked challenge sent"]="Reitinginis iššūkis išsiųstas",
+    ["Unranked challenge sent"]="Nereitinginis iššūkis išsiųstas",
+    ["Checking ranked agreement..."]="Tikrinamas reitinginis susitarimas...",
+    ["Ranked agreement failed - Unranked"]="Reitingas nepatvirtintas – nereitinginė",
+    ["Ranked unconfirmed - Unranked duel"]="Reitingas nepatvirtintas – nereitinginė",
+    ["Ranked candidate"]="Reitinginė dvikova",
+    ["Challenge pending"]="Laukiama atsakymo",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

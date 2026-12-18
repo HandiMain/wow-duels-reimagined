@@ -475,11 +475,11 @@ local function OpponentStatus(guid,canRank,why,unranked)
         return H.PresentationText("Addon check unavailable"),recognitionColors.unknown
     end
     if d.state~="compatible" then return H.PresentationText("Opponent not checked"),recognitionColors.unknown end
-    if canRank then
-        return H.PresentationText(unranked and "Ranked available - Unranked selected" or "Ranked available"),recognitionColors.confirmed
-    end
     if why=="Opponent prefers Unranked" then
         return H.PresentationText("Addon detected - Opponent prefers Unranked"),recognitionColors.checking
+    end
+    if canRank then
+        return H.PresentationText(unranked and "Ranked available - Unranked selected" or "Ranked available"),recognitionColors.confirmed
     end
     if why=="Ranked compatibility not confirmed" then
         if type(d.rankOffer)=="string" then
@@ -957,9 +957,10 @@ local function Tick()
         elseif remaining and remaining>0 then SetReactiveAccent(agreed and "rankedCountdown" or "countdown")
         elseif not countdownUntil and agreed and snap.state=="accepted" then SetReactiveAccent("ranked")
         else SetReactiveAccent("active") end
-        local label=ranked and "Ranked candidate" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
+        local failed=agreement.requestedMode=="Ranked" and mode=="Unranked"
+        local label=ranked and "Ranked candidate" or failed and "Ranked unconfirmed - Unranked duel" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
         if snap.state=="finishing" then state:SetText(H.PresentationText("Awaiting observed result"))
-        elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or "Duel countdown"))
+        elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or failed and "Ranked unconfirmed - Unranked duel" or "Duel countdown"))
         else state:SetText(H.PresentationText(label)) end
         timer:SetText(remaining and remaining>0 and tostring(math.ceil(remaining)) or TimeText(remaining and -remaining))
     elseif shownResult and H.ResultExpired(shownResult,now) then
@@ -1076,15 +1077,23 @@ local function Paint()
         Tick()
     elseif snap.challenge then
         local outgoing=snap.challenge.direction=="outgoing"
+        local lifecycle=ns.CompetitiveLifecycle
+        local requested=lifecycle.GetChallengeMode and lifecycle.GetChallengeMode()
+        local agreement=lifecycle.GetSnapshot()
+        local pendingLabel=requested=="Ranked" and (outgoing and "Ranked challenge sent" or "Incoming Ranked Duel")
+            or requested=="Unranked" and (outgoing and "Unranked challenge sent" or "Incoming Unranked Duel") or "Challenge pending"
         state:SetText(H.PresentationText(snap.challenge.kind=="death_duel" and "Death duel - excluded" or
-            outgoing and not snap.challenge.requestConfirmed and "Checking request" or "Challenge pending"))
+            outgoing and not snap.challenge.requestConfirmed and "Checking request" or pendingLabel))
         timer:SetText("00:00")
-        note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or "Waiting for Blizzard countdown"))
+        note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or
+            requested=="Ranked" and agreement.state=="unranked" and "Ranked agreement failed - Unranked" or
+            requested=="Ranked" and agreement.peerState~="ready" and "Checking ranked agreement..." or "Waiting for Blizzard countdown"))
     elseif shownResult then
         state:SetText(H.PresentationText(shownResult.text));timer:SetText(shownResult.duration)
         local lifecycle=ns.CompetitiveLifecycle
         local mode=lifecycle and lifecycle.GetRematchMode and lifecycle.GetRematchMode(shownResult.cycle)
-        note:SetText(H.PresentationText(mode=="unranked" and "Unranked duel" or shownResult.rating))
+        local requested=lifecycle and lifecycle.GetLastRequestedMode and lifecycle.GetLastRequestedMode(shownResult.cycle)
+        note:SetText(H.PresentationText(mode=="unranked" and (requested=="Ranked" and "Ranked agreement failed - Unranked" or "Unranked duel") or shownResult.rating))
     elseif seriesBusy then
         state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else
@@ -1638,3 +1647,4 @@ login:SetScript("OnEvent",function(_,event)
     end
     H.Refresh()
 end)
+
