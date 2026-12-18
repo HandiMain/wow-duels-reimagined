@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="决斗越界通知",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="离开决斗区域时立即警告。返回区域或决斗结束时消失。",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="决斗HUD显示或折叠时显示通知。战斗期间仅显示越界警告。",
+    ["Incoming Ranked Duel"]="收到评级决斗挑战",
+    ["Incoming Unranked Duel"]="收到非评级决斗挑战",
+    ["Ranked challenge sent"]="已发送评级挑战",
+    ["Unranked challenge sent"]="已发送非评级挑战",
+    ["Checking ranked agreement..."]="正在确认评级协议...",
+    ["Ranked agreement failed - Unranked"]="评级协议失败 – 非评级",
+    ["Ranked unconfirmed - Unranked duel"]="评级未确认 – 非评级决斗",
+    ["Ranked candidate"]="评级决斗",
+    ["Challenge pending"]="等待挑战回应",
 }
 assert(ns.Localization.Register("zhCN",entries),"Invalid zhCN localization catalog")

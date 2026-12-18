@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="결투 지역 이탈 알림",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="결투 지역을 벗어나면 경고합니다. 돌아오거나 결투가 끝나면 사라집니다.",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="결투 HUD가 표시되거나 접혀 있을 때 알림을 표시합니다. 전투 중에는 지역 이탈 경고만 표시됩니다.",
+    ["Incoming Ranked Duel"]="평점제 결투 신청 수신",
+    ["Incoming Unranked Duel"]="비평점제 결투 신청 수신",
+    ["Ranked challenge sent"]="평점제 결투 신청 전송",
+    ["Unranked challenge sent"]="비평점제 결투 신청 전송",
+    ["Checking ranked agreement..."]="평점제 합의 확인 중...",
+    ["Ranked agreement failed - Unranked"]="평점제 합의 실패 – 비평점제",
+    ["Ranked unconfirmed - Unranked duel"]="평점제 미확인 – 비평점제 결투",
+    ["Ranked candidate"]="평점제 결투",
+    ["Challenge pending"]="결투 신청 대기 중",
 }
 assert(ns.Localization.Register("koKR",entries),"Invalid koKR localization catalog")

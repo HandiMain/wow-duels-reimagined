@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="決鬥越界通知",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="離開決鬥區域時立即警告。返回區域或決鬥結束時消失。",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="決鬥HUD顯示或收合時顯示通知。戰鬥期間僅顯示越界警告。",
+    ["Incoming Ranked Duel"]="收到積分決鬥挑戰",
+    ["Incoming Unranked Duel"]="收到非積分決鬥挑戰",
+    ["Ranked challenge sent"]="已傳送積分挑戰",
+    ["Unranked challenge sent"]="已傳送非積分挑戰",
+    ["Checking ranked agreement..."]="正在確認積分協議...",
+    ["Ranked agreement failed - Unranked"]="積分協議失敗 – 非積分",
+    ["Ranked unconfirmed - Unranked duel"]="積分未確認 – 非積分決鬥",
+    ["Ranked candidate"]="積分決鬥",
+    ["Challenge pending"]="等待挑戰回覆",
 }
 assert(ns.Localization.Register("zhTW",entries),"Invalid zhTW localization catalog")

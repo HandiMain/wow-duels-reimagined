@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="Notificación de salida de zona",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Avisa al salir de la zona de duelo. Desaparece al volver o al terminar el duelo.",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Muestra avisos cuando el HUD de duelo está visible o plegado. Solo el aviso de salida de zona aparece en combate.",
+    ["Incoming Ranked Duel"]="Desafío con rango recibido",
+    ["Incoming Unranked Duel"]="Desafío sin rango recibido",
+    ["Ranked challenge sent"]="Desafío con rango enviado",
+    ["Unranked challenge sent"]="Desafío sin rango enviado",
+    ["Checking ranked agreement..."]="Verificando acuerdo de rango...",
+    ["Ranked agreement failed - Unranked"]="Acuerdo fallido – sin rango",
+    ["Ranked unconfirmed - Unranked duel"]="Rango sin confirmar – sin rango",
+    ["Ranked candidate"]="Duelo con rango",
+    ["Challenge pending"]="Desafío pendiente",
 }
 assert(ns.Localization.Register("esES",entries),"Invalid esES localization catalog")

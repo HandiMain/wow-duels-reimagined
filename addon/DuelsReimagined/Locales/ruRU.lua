@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="Уведомление о выходе за границу",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Предупреждает о выходе из зоны дуэли. Исчезает при возвращении или завершении дуэли.",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Показывает уведомления, когда интерфейс дуэли виден или свёрнут. В бою отображается только предупреждение о выходе за границу.",
+    ["Incoming Ranked Duel"]="Входящий рейтинговый вызов",
+    ["Incoming Unranked Duel"]="Входящий вызов без рейтинга",
+    ["Ranked challenge sent"]="Рейтинговый вызов отправлен",
+    ["Unranked challenge sent"]="Вызов без рейтинга отправлен",
+    ["Checking ranked agreement..."]="Проверка рейтингового соглашения...",
+    ["Ranked agreement failed - Unranked"]="Соглашение не подтверждено – без рейтинга",
+    ["Ranked unconfirmed - Unranked duel"]="Рейтинг не подтверждён – без рейтинга",
+    ["Ranked candidate"]="Рейтинговая дуэль",
+    ["Challenge pending"]="Ожидание ответа",
 }
 assert(ns.Localization.Register("ruRU",entries),"Invalid ruRU localization catalog")

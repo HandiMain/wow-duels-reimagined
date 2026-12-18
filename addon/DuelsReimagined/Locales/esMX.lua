@@ -3123,5 +3123,14 @@ local entries={
     ["Out-of-bounds notification"]="Notificación de salida de zona",
     ["Warn immediately when leaving the duel area. Clears when you return or the duel ends."]="Advierte al salir de la zona de duelo. Desaparece al regresar o al terminar el duelo.",
     ["Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat."]="Muestra avisos cuando el HUD de duelo está visible o plegado. Solo el aviso de salida de zona aparece en combate.",
+    ["Incoming Ranked Duel"]="Desafío clasificatorio recibido",
+    ["Incoming Unranked Duel"]="Desafío no clasificatorio recibido",
+    ["Ranked challenge sent"]="Desafío clasificatorio enviado",
+    ["Unranked challenge sent"]="Desafío no clasificatorio enviado",
+    ["Checking ranked agreement..."]="Verificando acuerdo clasificatorio...",
+    ["Ranked agreement failed - Unranked"]="Acuerdo fallido – no clasificatorio",
+    ["Ranked unconfirmed - Unranked duel"]="Clasificación sin confirmar – no clasificatorio",
+    ["Ranked candidate"]="Duelo clasificatorio",
+    ["Challenge pending"]="Desafío pendiente",
 }
 assert(ns.Localization.Register("esMX",entries),"Invalid esMX localization catalog")
