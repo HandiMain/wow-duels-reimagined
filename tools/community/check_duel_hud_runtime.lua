@@ -70,6 +70,7 @@ local probeCooldown=false
 local inspected={}
 local profilePreview=false
 local challengeAvailable,challengeReason,challengeCode=true,nil,nil
+local allowedLaunch,launches=false,{}
 StartDuel=function()error("HUD mock must not invoke native duel")end
 local function ID(unit)
     local name=unit=="target" and target or unit~="target" and unit or nil
@@ -103,7 +104,11 @@ local ns={
     DuelDetection={GetSnapshot=function()return snap end,Subscribe=function(fn)duelListener=fn;return Subscribe()end,GetChallengeAvailability=function(guid)
         local id=ID("target");assert(id and (not guid or guid==id.guid),"availability must use current target")
         return challengeAvailable,challengeReason,challengeCode
-    end,LaunchWidgetChallenge=function()error("blocked challenge must not launch")end},
+    end,LaunchWidgetChallenge=function(mode,guid)
+        assert(allowedLaunch,"blocked challenge must not launch")
+        assert(guid==ID("target").guid)
+        launches[#launches+1]=mode and "ranked" or "unranked";return true
+    end},
     OpponentDiscovery={SetRenewalTarget=function(guid)watchedOpponent=guid end,
         ProjectLocalRank=function(_,_,guid,own,reason)
             if own and reason=="no_evidence" then return {name="Unranked",label="Unranked",provisional=true} end
@@ -368,12 +373,50 @@ Reply("compatible","matching_reply",peer);assert(Recognition("Addon detected - R
 rankReason="Ranked compatibility not confirmed"
 Reply("compatible","matching_reply",peer);assert(Recognition("Addon detected - Ranked unconfirmed",amber))
 Reply("compatible","matching_reply",peer,"R|1000|"..string.rep("a",64));assert(Recognition("Incompatible ranked rules",red))
+local practiceButton
+for _,f in ipairs(frames)do
+    if f.text=="Unranked" and f.parent.scripts.OnClick and f.parent.w==130 then practiceButton=f.parent;break end
+end
+local rankButton=ranked.parent
+assert(practiceButton and rankButton.usable and rankButton.selected and not practiceButton.selected,
+    "unconfirmed peer must not override local ranked preference")
 rankReason="Opponent prefers Unranked";rankSelectable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
 assert(Recognition("Addon detected - Opponent prefers Unranked",amber))
+assert(rankButton.selected and rankButton.usable and VisibleText("Challenge Unranked"))
+practiceButton.scripts.OnClick();H.Refresh()
+assert(prefs.practiceDuels==true and practiceButton.selected and not rankButton.selected)
 rankAvailable=true;rankReason="Ranked available"
 Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
-assert(Recognition("Ranked available",green))
+assert(prefs.practiceDuels==true and practiceButton.selected and VisibleText("Challenge Unranked"),
+    "remote ranked preference cannot change our unranked selection")
+rankAvailable=false;rankReason="Opponent prefers Unranked";rankSelectable=true
+Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
+rankButton.scripts.OnClick();H.Refresh()
+assert(prefs.practiceDuels==false and rankButton.selected and not practiceButton.selected
+    and VisibleText("Challenge Unranked"),"local ranked preference selectable while opponent prefers unranked")
+-- A reply between paint and click cannot silently upgrade the explicitly
+-- shown Unranked action. An already displayed Ranked action cannot downgrade.
+rankAvailable=true;rankReason="Ranked available"
+allowedLaunch=true;challengeButton.scripts.OnClick();allowedLaunch=false
+assert(#launches==1 and launches[1]=="unranked")
+now=now+6
+Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
+assert(Recognition("Ranked available",green) and rankButton.selected and VisibleText("Challenge Ranked"))
+rankAvailable=false;rankReason="Opponent prefers Unranked"
+challengeButton.scripts.OnClick()
+assert(#launches==1 and VisibleText("Challenge Unranked"),"stale ranked action must not launch")
+rankAvailable=true;rankReason="Ranked available"
+Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
+allowedLaunch=true;challengeButton.scripts.OnClick();allowedLaunch=false
+assert(#launches==2 and launches[2]=="ranked")
+-- Local gates do not change the stored preference or the mode highlight.
+rankAvailable=false;rankSelectable=false;rankReason="Ranked testing disabled";H.Refresh()
+practiceButton.scripts.OnClick();H.Refresh();rankButton.scripts.OnClick();H.Refresh()
+assert(prefs.practiceDuels==false and rankButton.selected and rankButton.usable
+    and VisibleText("Challenge Unranked"))
+print("Independent duel preferences: PASS (remote changes, local selection, explicit fallback, stale launch guards)")
+rankAvailable=true;rankSelectable=true;rankReason="Ranked available";H.Refresh()
 Reply("compatible","matching_reply",peer,nil,{name="Unranked",label="Unranked",provisional=true})
 assert(VisibleText("Unranked"),"confirmed peer unranked")
 Reply("compatible","matching_reply",peer,nil,{name="Contender",label="Contender II",division=2,provisional=false},1600)

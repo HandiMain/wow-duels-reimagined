@@ -375,13 +375,10 @@ local familiar={}
 local ready,preview,dragging,rankDirty=false,false,false,true
 local rankView,rankSeason
 local function Mode(practice)
-    if preview or Combat() or not snap or snap.state~="idle" then return end
+    if preview or ns.CompetitivePreview.IsActive() or Combat() or not snap or snap.state~="idle" then return end
     local target=Identity("target")
     if not target or target.guid~=selectedTargetGuid then return end
-    if not practice then
-        local _,_,selectable=ns.CompetitiveLifecycle.RankedAvailability(target and target.guid)
-        if not selectable then return end
-    end
+    -- Selecting a preference is local; peer eligibility gates only the launch.
     Settings.Set("practiceDuels",practice)
 end
 modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
@@ -518,9 +515,9 @@ challenge=Action("Challenge Target",38,268,124,25,function()
     local id=Identity("target");local self=Identity("player")
     local now=Now()
     if not id or not self or id.guid==self.guid or id.guid~=selectedTargetGuid or not now or (lastRequest and now-lastRequest<5) then return end
-    -- Do not silently downgrade an already displayed Ranked selection, or
-    -- upgrade the displayed Unranked fallback when a reply just arrived.
-    local ranked=modeRank.selected==true and modeRank.usable==true
+    -- Use the action's displayed mode, not the independently selected
+    -- preference. Do not silently change a launch when a peer reply arrives.
+    local ranked=challenge.ranked==true
     if ranked and (Settings.Get("practiceDuels") or not ns.CompetitiveLifecycle.RankedAvailability(id.guid)) then
         H.Refresh();return
     end
@@ -1052,15 +1049,18 @@ local function Paint()
     end
     local intent=Settings.Get("practiceDuels")==true
     local idle=snap.state=="idle"
-    local canRank,why,selectable=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
+    local canRank,why=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
     rankHelp=why;modeRank.rankAvailable=canRank==true
     local liveMode=ns.CompetitiveLifecycle.GetDuelMode()
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
-    -- The gold mode is the effective duel type, not an unconfirmed preference.
-    modeRank.selected=effectiveRank==true;modePractice.selected=not effectiveRank
-    Enable(modeRank,kind=="selected" and not Combat() and selectable and not ns.CompetitivePreview.IsActive())
-    Enable(modePractice,kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive())
-    challenge.label:SetText(H.PresentationText(effectiveRank and "Challenge Ranked" or "Challenge Unranked"))
+    -- Idle gold follows this character's preference only; an active duel
+    -- shows its observed mode. Eligibility controls the explicit action label.
+    local selectedRank=idle and not intent or not idle and liveMode=="Ranked candidate"
+    modeRank.selected=selectedRank==true;modePractice.selected=not selectedRank
+    local canChoose=kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive()
+    Enable(modeRank,canChoose);Enable(modePractice,canChoose)
+    challenge.ranked=effectiveRank==true
+    challenge.label:SetText(H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked"))
     lastRange,lastRangeReason=nil,nil
     if kind=="selected" and opponent and self and opponent.guid~=self.guid then
         lastRange,lastRangeReason=ns.DuelDetection.GetChallengeAvailability(opponent.guid)
