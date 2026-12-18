@@ -51,14 +51,15 @@ local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMot
     UpdateNotices={GetBuild=function()return "1.0.0","beta" end},
     CompetitiveLifecycle={GetRematchMode=function(id)if id==1 then return "unranked" end end},
     DuelDetection={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return noop end},
-    DuelMeterResearch={IsCollecting=function(id)return collecting==id end,EnableAutomatic=function(fn)deliver=fn;return true end},
+    DuelMeterResearch={IsCollecting=function(id)return collecting==id end,GetPresentationWaitLimit=function()return 21 end,
+        EnableAutomatic=function(fn)deliver=fn;return true end},
     CountdownAudio={Stop=function(owner,fade)if fade then fades[#fades+1]={owner=owner,fade=fade,time=now} end end,PlayResult=function()plays=plays+1;return true end}}
 assert(loadfile("addon/DuelsReimagined/UI/DuelResult.lua"))("DuelsReimagined",ns)
 for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN")end end
 assert(listener and deliver)
 local R=ns.DuelResult
-local function FinishDuel(id,outcome)
-    collecting=id
+local function FinishDuel(id,outcome,available)
+    if available==false then collecting=nil else collecting=id end
     snapshot={scope="LOCAL",state="idle",last={id=id,kind="standard",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,outcome=outcome or "won",endedAt=now,opponent={display="Test opponent"}}}
     listener(snapshot)
 end
@@ -112,9 +113,15 @@ busy=true;FinishDuel(5,"lost");Fire("PLAYER_REGEN_ENABLED")
 snapshot={scope="LOCAL",state="idle",challenge={}}
 listener(snapshot);busy=false;Fire("PLAYER_REGEN_ENABLED");Advance(160)
 assert(plays==before+2 and R.GetDiagnosticResources().timers==0 and not DuelsReimaginedResult:IsShown())
-busy=true;FinishDuel(6,"lost");Advance(173)
-assert(plays==before+3 and not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+busy=true;FinishDuel(6,"lost");Advance(175)
+assert(plays==before+3 and DuelsReimaginedResult:IsShown(),"visible throughout bounded recovery")
 busy=false;Fire("PLAYER_REGEN_ENABLED")
+Advance(181.1)
+assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+assert(not deliver("too late",6,{damage=999}),"watchdog finalizes exact cycle")
+Advance(187)
+assert(plays==before+3 and not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+Fire("PLAYER_REGEN_ENABLED")
 assert(not DuelsReimaginedResult:IsShown() and plays==before+3,"closed result never replays")
 print("Confirmed result separation: PASS (immediate combat banner, late meter handoff, single retry, cancellation, bounded hold)")
 
@@ -141,6 +148,21 @@ end
 local res=R.GetDiagnosticResources()
 assert(res.cameraActive==nil and res.cameraQueued==nil and res.cameraStatus==nil and res.movementEvents==nil)
 assert(R.CameraAvailable==nil and R.CameraCompatibility==nil and R.GetCameraTrace==nil)
+-- Unavailable collectors never show a pending label or extend the banner.
+local noMeter=now
+FinishDuel(8,"won",false)
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+Advance(noMeter+5.4)
+assert(not DuelsReimaginedResult:IsShown())
+-- Confirm a late failure resolves visibly without waiting for watchdog.
+local failed=now
+FinishDuel(9,"lost");Advance(failed+12)
+assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus():find("Collecting",1,true))
+collecting=nil;assert(not deliver("unavailable",9,nil))
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+Advance(failed+16);assert(DuelsReimaginedResult:IsShown())
+Advance(failed+18);assert(not DuelsReimaginedResult:IsShown())
+print("Result meter recovery: PASS (no collector, late failure, watchdog, no stale update)")
 -- World Studio sample returns only after natural visual completion.
 local completed,cancelled=0,0
 ns.OptionsPreview={WorldPreviewFinished=function(owner)assert(owner=="result");completed=completed+1 end,

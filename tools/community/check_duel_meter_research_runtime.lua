@@ -15,7 +15,7 @@ local function Fixture(kind)
     local api={issecretvalue=function(v)return v==secret end,canaccessvalue=function(v)return v~=secret end,
         InCombatLockdown=function()return combat end,UnitAffectingCombat=function()return combat end,
         IsInInstance=function()return false end,IsInGroup=function()return grouped end,GetTime=function()return now end,
-        GetBuildInfo=function()return "12.1.7","71423" end,
+        GetBuildInfo=function()return "12.1.7","71423","Dec 14 2026",120107 end,
         Enum={DamageMeterType={DamageDone=0,DamageTaken=7,HealingDone=2,Absorbs=4,EnemyDamageTaken=10}},
         C_DamageMeter={IsDamageMeterAvailable=function()return true end,
             GetAvailableCombatSessions=function()assert(not combat);reads=reads+1;return sessions end,
@@ -104,10 +104,50 @@ do
     local g=Fixture("retail");assert(g.p.Arm());g.Accept("unclassified","outgoing")
     g.Combat(true);g.End("death_duel");assert(not g.p.IsActive() and g.ResourcesEmpty())
 end
--- Automatic presentation is limited to the observed Retail build and
--- stable fresh session evidence; the callback is transient and cycle-bound.
+-- Automatic beta estimates accept compatible same-patch builds while
+-- preserving all live-read and stable-session attribution gates.
+do
+    for _,v in ipairs({{"12.1.7","71423",120107,true},{"12.1.7","71535",120107,true},
+        {"12.1.7","71600",120107,true},{"12.1.8","71600",120108,false},
+        {"12.1.7","71600",120108,false},{"12.1.7","71422",120107,false},
+        {"12.1.7","broken",120107,false},{"12.1.7","71535",nil,false}}) do
+        local f=Fixture("retail")
+        f.api.GetBuildInfo=function()return v[1],v[2],"date",v[3] end
+        assert(f.p.EnableAutomatic(function()end)==v[4])
+        assert(f.Reads()==0,"compatibility check must not read native session data")
+        if not v[4] then
+            f.Accept();assert(not f.p.IsCollecting(11) and f.Reads()==0)
+            assert(f.p.GetAutomaticStatus()=="Unsupported game version or interface")
+        end
+    end
+    local f=Fixture("retail")
+    f.api.GetBuildInfo=function()return f.secret,"71535","date",120107 end
+    assert(not f.p.EnableAutomatic(function()end))
+    local g=Fixture("retail")
+    local meter=g.api.C_DamageMeter
+    local read=meter.GetCombatSessionSourceFromID
+    meter.GetCombatSessionSourceFromID=nil
+    assert(g.p.EnableAutomatic(function()end))
+    assert(g.p.GetAutomaticStatus()=="Waiting for compatible meter APIs")
+    g.Accept();assert(not g.p.IsCollecting(11) and g.Reads()==0)
+    assert(g.p.GetAutomaticStatus():find("Meter API or enums unavailable",1,true))
+    meter.GetCombatSessionSourceFromID=read
+    local h=Fixture("retail")
+    h.api.Enum.DamageMeterType.DamageTaken=h.api.Enum.DamageMeterType.DamageDone
+    assert(h.p.EnableAutomatic(function()end))
+    h.Accept();assert(not h.p.IsCollecting(11) and h.Reads()==0)
+    local j=Fixture("retail")
+    j.api.C_DamageMeter.IsDamageMeterAvailable=function()return false end
+    assert(j.p.EnableAutomatic(function()end))
+    j.Accept();assert(not j.p.IsCollecting(11) and j.Reads()==0)
+    assert(j.p.GetAutomaticStatus():find("unavailable or disabled",1,true))
+    print("Meter patch compatibility: PASS (old/new hotfix, changed patch/interface, unreadable build, missing APIs, duplicate enum, disabled meter)")
+end
+-- Stable fresh session evidence; the callback is transient and cycle-bound.
 do
     local f=Fixture("retail");local received
+    f.api.GetBuildInfo=function()return "12.1.7","71535","Dec 16 2026",120107 end
+    assert(f.p.GetPresentationWaitLimit()==21)
     f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
         local rows=kind==0 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=120}}
             or kind==10 and {{isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=120}}

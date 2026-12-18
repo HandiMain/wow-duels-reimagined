@@ -338,6 +338,14 @@ end
 local function HoldResult(data,seconds)
     data.exiting=false
     Arm(seconds,function()
+        -- A missing callback must still resolve into a readable result.
+        -- Never keep the banner or its notification reservation indefinitely.
+        if data.meterCollecting then
+            data.meterFinished=true;data.meterCollecting=false
+            PaintMeterTotals(data);ObserveMeterPaint(data)
+            HoldResult(data,5.3)
+            return
+        end
         data.exiting=true
         CancelCombatRetry()
         FadeResultSound(data)
@@ -415,7 +423,8 @@ local function Show(data)
         return false
     end
     ObserveMeterPaint(data)
-    HoldResult(data,data.series and 3.2 or data.meterCollecting and 7.5 or 5.3)
+    local wait=data.meterCollecting and ns.DuelMeterResearch.GetPresentationWaitLimit()
+    HoldResult(data,data.series and 3.2 or wait or 5.3)
     return true
 end
 -- Keep confirmed ordinary knockout banners independent of combat lockdown.
@@ -476,7 +485,8 @@ ResolveVisibleCombat=function(regen)
     if Idle() then
         data.combatBanner=nil
         CancelCombatRetry()
-        if data.meterCollecting then HoldResult(data,7.5) end
+        -- The collection watchdog already covers the full recovery window.
+        -- Do not restart it when combat ends.
     elseif regen and not data.combatRetried and C_Timer and type(C_Timer.NewTimer)=="function" then
         data.combatRetried=true
         CancelCombatRetry()
@@ -573,10 +583,16 @@ end
 local function MeterResult(_,cycle,totals)
     local data=current or pending
     if not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return false,"matching result unavailable" end
+    if data.meterFinished then return false,"meter presentation already resolved" end
+    local wasCollecting=data.meterCollecting
     data.meterFinished=true;data.meterCollecting=false;data.meterTotals=totals
     if pending==data then return false,"queued for deferred banner" end
     if current~=data or not root or not root:IsShown() then return false,"result no longer visible" end
-    if not totals then PaintMeterTotals(data);ObserveMeterPaint(data);return false,"no eligible totals" end
+    if not totals then
+        PaintMeterTotals(data);ObserveMeterPaint(data)
+        if wasCollecting and not data.exiting then HoldResult(data,5.3) end
+        return false,"no eligible totals"
+    end
     -- A late update may arrive during the exit animation. Stop that
     -- animation before extending the hold, without replaying the cue.
     M.Stop(animation);Progress(1)

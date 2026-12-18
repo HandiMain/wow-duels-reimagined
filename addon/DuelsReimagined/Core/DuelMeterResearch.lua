@@ -6,7 +6,7 @@ local function Build(api,detector,client)
     local R={}
     local active,frame,timer,last,automaticRemove,lastAutomatic
     local automaticStatus="Not initialized"
-    local WAIT,ATTEMPTS=1,5
+    local WAIT,ATTEMPTS,RECOVERY=1,5,15
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
     local Safety=ns.RuntimeSafety
     local function Plain(v,kind)return Safety.Plain(v,api,kind)end
@@ -37,6 +37,22 @@ local function Build(api,detector,client)
     end
     local function EnumValue(name)
         return Field(Field(api.Enum,"DamageMeterType","table"),name,"number")
+    end
+    -- Beta estimates are supported on the observed Retail patch/interface
+    -- family, with runtime API and enum checks at each eligible capture.
+    local function AutomaticShape()
+        local m=Plain(api.C_DamageMeter,"table")
+        if not m then return false end
+        for _,name in ipairs({"IsDamageMeterAvailable","GetAvailableCombatSessions","GetCombatSessionFromID","GetCombatSessionSourceFromID"}) do
+            if not Field(m,name,"function") then return false end
+        end
+        local seen={}
+        for _,name in ipairs(kinds) do
+            local value=Number(EnumValue(name),2147483647)
+            if value==nil or value%1~=0 or seen[value] then return false end
+            seen[value]=true
+        end
+        return true
     end
     local function Sessions(m)
         if not ClearCombat() or not OpenWorld() then return nil end
@@ -257,6 +273,7 @@ local function Build(api,detector,client)
         if not ClearCombat() or not OpenWorld() then Finish("Combat or world state changed");return end
         local m=Meter()
         local sessions,count
+        if a.automatic and not AutomaticShape() then Finish("Meter API changed during capture");return end
         if m then sessions,count=Sessions(m) end
         local detail={}
         local line,candidate,rejection
@@ -329,7 +346,7 @@ local function Build(api,detector,client)
             if outcome~="won" and outcome~="lost" and outcome~="fled" and outcome~="they_fled" then Finish("Outcome not supported");return end
             a.outcome=outcome
             local now=Clock();a.finishedAt=now;a.elapsed=now and Number(now-a.started,86400) or nil
-            a.recoveryUntil=now and now+15 or nil
+            a.recoveryUntil=now and now+RECOVERY or nil
             ReadyToRead()
         end
     end
@@ -348,6 +365,8 @@ local function Build(api,detector,client)
     end
     function R.IsActive()return active~=nil end
     function R.IsCollecting(cycle)return active~=nil and active.automatic==true and active.cycle==cycle end
+    -- A single presentation watchdog covers combat recovery and all reads.
+    function R.GetPresentationWaitLimit()return RECOVERY+WAIT*ATTEMPTS+1 end
     function R.GetAutomaticStatus()return automaticStatus end
     function R.Stop()if active then Finish("Stopped by player")end end
     function R.GetReport()
@@ -362,6 +381,7 @@ local function Build(api,detector,client)
         local kind=client()
         if kind~="retail" and kind~="forever" then return false,"Client unsupported." end
         if not ClearCombat() or not OpenWorld() then return false,"Start outside combat, ungrouped and outside instances." end
+        if snapshot and not AutomaticShape() then return false,"Meter API or enums unavailable." end
         if not Meter() then return false,"Blizzard's damage meter is unavailable or disabled." end
         if not api.C_Timer or type(api.C_Timer.NewTimer)~="function" then return false,"Timed cleanup unavailable." end
         local s=snapshot or detector.GetSnapshot()
@@ -381,14 +401,21 @@ local function Build(api,detector,client)
         return true,"Research armed for one normal duel. Do not reset the damage meter or enter other combat."
     end
     function R.Arm(done)return Start(done,nil)end
-    -- Temporary ordinary beta presentation on the one observed Retail build.
+    -- Temporary ordinary beta estimates on the observed 12.1.7 API
+    -- family. Same-patch hotfix builds still require the live read gates;
+    -- a changed version/interface requires a new compatibility review.
     -- The explicit diagnostic command still takes precedence.
     function R.EnableAutomatic(done)
         if automaticRemove then return true end
         if client()~="retail" or type(done)~="function" then automaticStatus="Unsupported client or callback";return false end
-        local ok,_,build=pcall(api.GetBuildInfo)
-        if not ok or Plain(build,"string")~="71423" then automaticStatus="Unsupported game build";return false end
-        automaticStatus="Ready for next eligible duel"
+        local ok,version,build,_,interface=pcall(api.GetBuildInfo)
+        local buildText=ok and Plain(build,"string")
+        local buildNumber=buildText and buildText:match("^%d+$") and tonumber(buildText)
+        if not ok or Plain(version,"string")~="12.1.7" or Plain(interface,"number")~=120107
+            or not buildNumber or buildNumber<71423 or buildNumber>2147483647 then
+            automaticStatus="Unsupported game version or interface";return false
+        end
+        automaticStatus=AutomaticShape() and "Ready for next eligible duel" or "Waiting for compatible meter APIs"
         automaticRemove=detector.Subscribe(function(v)
             local good=pcall(function()
                 if active then if active.automatic then Observe(v) end;return end
