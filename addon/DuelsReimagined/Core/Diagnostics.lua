@@ -406,7 +406,16 @@ end)
 Check("Opponent discovery","health",function()
     local p=ns.OpponentDiscovery.GetSnapshot()
     Assert(p.scope=="LOCAL" and p.rankEligible==false,"invalid discovery state")
-    return "PASS",p.state.." / "..p.reason
+    -- Safe evidence for two-client preference tests: never include a name,
+    -- GUID, nonce, route, or raw offer in the support report.
+    local localMode=ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.GetPreferredMode and ns.CompetitiveLifecycle.GetPreferredMode()
+    local peerMode=p.state=="compatible" and type(p.rankOffer)=="string" and p.rankOffer:match("^([RU])|")
+    local resources=ns.OpponentDiscovery.GetDiagnosticResources and ns.OpponentDiscovery.GetDiagnosticResources() or {}
+    return "PASS",p.state.." / "..p.reason..
+        "; selected="..(localMode=="Ranked" and "Ranked" or localMode=="Unranked" and "Unranked" or "Unknown")..
+        "; peer="..(peerMode=="R" and "Ranked" or peerMode=="U" and "Unranked" or "Unknown")..
+        "; observers="..math.min(32,math.max(0,tonumber(resources.observers) or 0))..
+        "; pending="..math.min(33,math.max(0,tonumber(resources.pending) or 0))
 end)
 Check("Preference migration protection","health",function()
     if not ns.Settings or not ns.Settings.GetStorageHealth then return "SKIP","Storage audit unavailable." end
@@ -933,6 +942,12 @@ local function SafeTechnicalDetail(id,value)
     elseif key=="Opponent discovery" then
         local state,reason=value:match("^(%a+) / ([%a_]+)$")
         if discoveryStates[state] and discoveryReasons[reason] then return value end
+        local selected,peer,observers,pending
+        state,reason,selected,peer,observers,pending=value:match(
+            "^(%a+) / ([%a_]+); selected=(%a+); peer=(%a+); observers=(%d+); pending=(%d+)$")
+        local modes={Ranked=true,Unranked=true,Unknown=true}
+        if discoveryStates[state] and discoveryReasons[reason] and modes[selected] and modes[peer]
+            and tonumber(observers)<=32 and tonumber(pending)<=33 then return value end
     elseif eventLabels[key] then
         local label,a,b,c=value:match("^(.-): (%d+) assessed cycle%(s%), (%d+) unknown expectation%(s%), (%d+) inconsistency%(s%)%.$")
         if label==eventLabels[key] and tonumber(a)<=24 and tonumber(b)<=24 and tonumber(c)<=24 then return value end

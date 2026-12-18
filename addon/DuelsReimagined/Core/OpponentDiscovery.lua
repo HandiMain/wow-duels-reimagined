@@ -4,6 +4,10 @@ local _,ns=...
 local P={}
 ns.OpponentDiscovery=P
 local WAIT,GAP,TTL,RENEW_BEFORE=8,3,60,10
+-- Discovery replies share the transport prefix with actual duel protocols.
+-- A small burst and paced refill cover ten simultaneous watchers within WAIT,
+-- without letting a swarm of requests create an unbounded queue.
+local MAX_REQUESTERS,REPLY_BURST,REPLY_RATE,REPLY_RETRIES=32,4,1,2
 local PROTOCOL="1"
 local function Plain(v)
     if type(issecretvalue)=="function" then
@@ -76,11 +80,20 @@ end
 local function Build(api)
     local D={}
     local state={state="idle",reason="no_probe",revision=0,scope=api.scope,rankEligible=false}
-    local pending,lastProbe,lastReply,seq=nil,-math.huge,-math.huge,0
+    local pending,lastProbe,seq=nil,-math.huge,0
     local listeners={}
-    local confirmed,requester
+    local confirmed
+    local requesters,replyOrder={},0
+    local replyTokens,replyAt=REPLY_BURST,nil
+    local replyTimer,replyWakeAt,replyGeneration
+    replyGeneration=0
     local watched,renewalTimer
-    local ArmRenewal
+    local ArmRenewal,PumpReplies
+    local function CancelReplyWake()
+        replyGeneration=replyGeneration+1
+        if replyTimer then replyTimer:Cancel() end
+        replyTimer,replyWakeAt=nil,nil
+    end
     local function CancelRenewal()
         if renewalTimer then renewalTimer:Cancel();renewalTimer=nil end
     end
@@ -154,11 +167,21 @@ local function Build(api)
     end
     function D.GetDiagnosticResources()
         local n=0;for _ in pairs(listeners) do n=n+1 end
-        return {pending=pending and 1 or 0,subscriptions=n,timers=renewalTimer and 1 or 0}
+        local queued,observers=0,0
+        local now=Clock()
+        for _,q in pairs(requesters) do
+            if not now or now<(q.sent and q.expires or q.deadline) then
+                observers=observers+1
+                if q.dirty then queued=queued+1 end
+            end
+        end
+        return {pending=(pending and 1 or 0)+queued,subscriptions=n,
+            timers=(renewalTimer and 1 or 0)+(replyWakeAt and 1 or 0),observers=observers}
     end
     function D.Reset()
-        CancelRenewal();watched=nil
-        pending,confirmed,requester=nil,nil,nil
+        CancelRenewal();CancelReplyWake();watched=nil
+        pending,confirmed=nil,nil
+        requesters={}
         Change("idle","reset")
     end
     function D.Probe(unit,expectedGuid,force,renewal)
@@ -242,36 +265,109 @@ local function Build(api)
         local ok,v=pcall(api.rankOffer)
         if ok and type(v)=="string" then return v end
     end
-    local function Advertise(q,now)
-        local offer=Offer()
-        local rank
-        if offer and q.rankCapable and api.rankStatus then
-            local ok,v=pcall(api.rankStatus)
-            if ok and RankFields(v) then rank=v end
+    local function PruneRequesters(now)
+        local count=0
+        for key,q in pairs(requesters) do
+            if now>=(q.sent and q.expires or q.deadline) then requesters[key]=nil
+            else count=count+1 end
         end
+        return count
+    end
+    local function MarkReply(q,now)
+        if q.dirty then return end
+        replyOrder=replyOrder+1
+        q.dirty=true;q.order=replyOrder;q.tries=0
+        q.due=math.max(now,(q.lastSent or -math.huge)+GAP)
+    end
+    local function ScheduleReply(now,due)
+        if replyWakeAt and replyWakeAt<=due then return end
+        CancelReplyWake()
+        replyWakeAt=due
+        local generation=replyGeneration
+        local function Wake()
+            if generation~=replyGeneration then return end
+            replyTimer,replyWakeAt=nil,nil
+            PumpReplies()
+        end
+        local delay=math.max(.05,due-now)
+        if api.timer then replyTimer=api.timer(delay,Wake) end
+        if not replyTimer then api.after(delay,Wake) end
+    end
+    local function ReplyBody(q,offer,rank)
         local reply=q.reply
         if offer and #reply+#offer+1<=237 then
             reply=reply.."|"..offer
-            if rank and #reply+#rank+2<=237 then reply=reply.."|S"..rank else rank=nil end
-        else rank=nil end
-        if q.advertised==offer and q.advertisedRank==rank and q.sent then return true end
-        lastReply=now
-        if api.send(reply,q.route) then q.advertised=offer;q.advertisedRank=rank;q.sent=true;return true end
+            if q.rankCapable and rank and #reply+#rank+2<=237 then reply=reply.."|S"..rank else rank=nil end
+        else offer,rank=nil,nil end
+        return reply,offer,rank
     end
-    function D.PublishOffer()
-        local q,now=requester,Clock()
-        if not q or not now or now>=q.expires or not api.available() then return end
-        if now-lastReply<GAP then
-            if not q.queued then
-                q.queued=true
-                api.after(GAP-(now-lastReply),function()
-                    q.queued=false
-                    if requester==q then D.PublishOffer() end
-                end)
+    PumpReplies=function()
+        local now=Clock()
+        if not now then CancelReplyWake();return end
+        PruneRequesters(now)
+        if replyAt then replyTokens=math.min(REPLY_BURST,replyTokens+math.max(0,now-replyAt)*REPLY_RATE) end
+        replyAt=now
+        -- A single wake owns all queued replies; no periodic observer polling.
+        CancelReplyWake()
+        if not api.available() then
+            for key,q in pairs(requesters) do
+                if not q.sent then requesters[key]=nil else q.dirty=false end
             end
             return
         end
-        Advertise(q,now)
+        local offer,rank,readOffer
+        while replyTokens>=1 do
+            local best
+            for _,q in pairs(requesters) do
+                if q.dirty and q.due<=now and (not best or
+                    not q.sent and best.sent or q.sent==best.sent and q.order<best.order) then best=q end
+            end
+            if not best then break end
+            if not readOffer then
+                readOffer=true;offer=Offer()
+                if offer and api.rankStatus then
+                    local ok,v=pcall(api.rankStatus)
+                    if ok and RankFields(v) then rank=v end
+                end
+            end
+            local body,advertised,advertisedRank=ReplyBody(best,offer,rank)
+            best.dirty=false
+            if not best.sent or best.advertised~=advertised or best.advertisedRank~=advertisedRank then
+                replyTokens=replyTokens-1
+                local ok,_,detail=api.send(body,best.route)
+                if ok then
+                    if not best.sent then best.expires=now+TTL end
+                    best.sent=true;best.lastSent=now
+                    best.advertised,best.advertisedRank=advertised,advertisedRank
+                elseif detail=="AddonMessageThrottle" or detail=="Throttle" then
+                    -- Respect the native transport refusal. Initial replies
+                    -- never outlive their request window; updates never extend TTL.
+                    replyTokens=0
+                    if best.tries<REPLY_RETRIES then
+                        best.tries=best.tries+1;best.dirty=true;best.due=now+1/REPLY_RATE
+                    end
+                end
+            end
+        end
+        local wake
+        local tokenReady=now+math.max(0,1-replyTokens)/REPLY_RATE
+        for _,q in pairs(requesters) do
+            if q.dirty then
+                local deadline=q.sent and q.expires or q.deadline
+                local due=math.min(deadline,math.max(q.due,tokenReady))
+                wake=not wake and due or math.min(wake,due)
+            end
+        end
+        if wake then ScheduleReply(now,wake) end
+    end
+    function D.PublishOffer()
+        local now=Clock()
+        if not now or not api.available() then return end
+        PruneRequesters(now)
+        for _,q in pairs(requesters) do
+            if q.sent then MarkReply(q,now) end
+        end
+        PumpReplies()
     end
     function D.Receive(body,sender)
         body,sender=Packet(body),Text(sender)
@@ -305,13 +401,17 @@ local function Build(api)
         Expire(now)
         if not api.available() then return end
         if kind=="H" then
-            -- Only reply to the actual event sender. Optional public rank
-            -- summary only; no history, chat text or reply loops.
-            if now-lastReply<GAP then return end
-            lastReply=now
+            -- Track each actual sender independently. One bounded slot per
+            -- normalized sender, replaced by their newest native request.
+            -- Duplicate packets cannot refresh the observation lifetime.
+            local count=PruneRequesters(now)
+            local old=requesters[key]
+            if old and old.nonce==nonce then return end
+            if not old and count>=MAX_REQUESTERS then return end
             local q={reply=table.concat({"A",nonce,api.kind,PROTOCOL,me.guid,from},"|"),
-                route=sender,expires=now+TTL,rankCapable=nonce:match("^r1%-")~=nil}
-            if Advertise(q,now) then requester=q end
+                route=sender,nonce=nonce,deadline=now+WAIT,lastSent=old and old.lastSent,
+                rankCapable=nonce:match("^r1%-")~=nil,sent=false}
+            requesters[key]=q;MarkReply(q,now);PumpReplies()
             return
         end
         local q=pending

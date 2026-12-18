@@ -235,6 +235,22 @@ Check(old and D.IsShareReport((old:gsub("Support Report | v5","Support Report | 
 Check(not D.IsShareReport(actual:gsub("Diagnostic read retry: none","Diagnostic read retry: PrivateCharacter")),"triage privacy validation")
 Check(actual:find("Addon version: 1.2.3",1,true) and actual:find("Game build: 123456",1,true),"safe version metadata")
 Check(actual:find("Local duel recording: enabled",1,true) and actual:find("Ranked exchange: disabled",1,true),"live gate metadata")
+-- Preference diagnosis is read-only and sanitized; never share the actual opponent.
+do
+    local discovery=ns.OpponentDiscovery
+    ns.CompetitiveLifecycle.GetPreferredMode=function()return "Ranked" end
+    ns.OpponentDiscovery={
+        GetSnapshot=function()return {scope="LOCAL",rankEligible=false,state="compatible",reason="matching_reply",
+            opponent={guid="PrivateCharacter"},rankOffer="U|1000|"..string.rep("a",64)}end,
+        GetDiagnosticResources=function()return {observers=10,pending=2,timers=1}end}
+    local share=D.BuildShareReport(D.Run("health"))
+    Check(share:find("compatible / matching_reply; selected=Ranked; peer=Unranked; observers=10; pending=2",1,true),
+        "independent preference evidence exported")
+    Check(D.IsShareReport(share) and not share:find("PrivateCharacter",1,true),"preference report privacy")
+    Check(not D.IsShareReport((share:gsub("observers=10","observers=99"))),"observer count must be bounded")
+    Check(not D.IsShareReport((share:gsub("peer=Unranked","peer=PrivateCharacter"))),"only known mode labels")
+    ns.OpponentDiscovery=discovery;ns.CompetitiveLifecycle.GetPreferredMode=nil
+end
 print("Player diagnostic scan: PASS (bounded health checks, rejected synthetic providers, overlap, cancellation, combat and metadata)")
 
 -- Privacy projection must omit all untrusted strings, not just recognizable

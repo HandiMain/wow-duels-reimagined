@@ -86,6 +86,110 @@ do
 end
 print("Silent opponent renewal: PASS (retained confirmation, pause, resume, timeout, late reply, target cleanup)")
 
+-- Multiple real discovery engines, independent preferences and native-style
+-- delayed delivery. No test packet reaches Communication or player data.
+for _,kind in ipairs({"forever","retail"}) do
+    local now,timers,packets,peers=100,{},{},{}
+    local fp=string.rep("a",64)
+    local suffix="|1000|"..fp.."|esa"
+    local throttleOnce,throttled=false,false
+    local function schedule(delay,fn)
+        local job={at=now+delay,fn=fn}
+        function job:Cancel()self.cancelled=true end
+        timers[#timers+1]=job
+        return job
+    end
+    local function advance(to)
+        while true do
+            local first
+            for _,job in ipairs(timers)do
+                if not job.cancelled and job.at<=to and (not first or job.at<first.at) then first=job end
+            end
+            if not first then break end
+            now=first.at;first.cancelled=true;first.fn()
+        end
+        now=to
+    end
+    local function endpoint(i,mode)
+        local who={guid="Player-7-"..i,fullName="Crowd"..i..(kind=="forever" and " Ash" or "-Home")}
+        local node={who=who,mode=mode,online=true}
+        peers[who.fullName]=node
+        node.D=P.NewSimulated({scope="SIMULATED",kind=kind,now=function()return now end,
+            home=function()return "Home" end,noncePrefix="crowd-"..i,identity=function(unit)
+                if unit=="player" then return who end
+                return unit=="target" and node.target and node.target.who
+            end,available=function()return node.online end,
+            rankOffer=function()return node.mode..suffix end,rankStatus=function()return "1,0,0" end,
+            send=function(body,route)
+                assert(node.online and peers[route],"mock sender/route")
+                if throttleOnce and not throttled and i==0 and body:sub(1,2)=="A|" and now>=101 then
+                    throttled=true;return false,"refused","AddonMessageThrottle"
+                end
+                packets[#packets+1]={from=i,body=body,route=route,time=now}
+                schedule(.01,function()
+                    local dest=peers[route]
+                    if dest.online then dest.D.Receive(body,who.fullName) end
+                end)
+                return true
+            end,after=schedule,timer=schedule})
+        return node
+    end
+    local hub=endpoint(0,"R")
+    local observers={}
+    for i=1,10 do
+        observers[i]=endpoint(i,i==1 and "U" or "R")
+        observers[i].target=hub
+    end
+    hub.target=observers[1]
+    throttleOnce=true
+    for _,node in ipairs(observers)do assert(node.D.Probe("target")) end
+    assert(hub.D.Probe("target"))
+    advance(107.9)
+    assert(throttled and hub.D.GetSnapshot().rankOffer=="U"..suffix)
+    for _,node in ipairs(observers)do
+        local state=node.D.GetSnapshot()
+        assert(state.state=="compatible" and state.rankOffer=="R"..suffix and state.opponent.guid==hub.who.guid
+            and not state.rankEligible,"all ten independent observers receive the hub's preference")
+    end
+    assert(hub.D.GetDiagnosticResources().observers==10 and hub.D.GetDiagnosticResources().pending==0)
+    local originalExpires=observers[1].D.GetSnapshot().expiresAt
+    -- Rapid preference toggles coalesce; every observer gets the latest value.
+    hub.mode="U";hub.D.PublishOffer()
+    advance(108.2);hub.mode="R";hub.D.PublishOffer()
+    advance(108.4);hub.mode="U";hub.D.PublishOffer()
+    advance(121)
+    for _,node in ipairs(observers)do assert(node.D.GetSnapshot().rankOffer=="U"..suffix) end
+    assert(observers[1].D.GetSnapshot().expiresAt==originalExpires,"advertisements never extend trust")
+    assert(observers[1].mode=="U" and observers[2].mode=="R","local choices are independent")
+    observers[1].mode="R";observers[1].D.PublishOffer()
+    advance(122)
+    assert(hub.D.GetSnapshot().rankOffer=="R"..suffix,"reverse preference exchange")
+    -- Switching one observer to another target cannot be overwritten by a
+    -- late preference update from the old hub.
+    observers[2].target=observers[1];assert(observers[2].D.Probe("target",nil,true))
+    advance(123)
+    assert(observers[2].D.GetSnapshot().opponent.guid==observers[1].who.guid
+        and observers[2].D.GetSnapshot().rankOffer=="R"..suffix)
+    hub.mode="R";hub.D.PublishOffer();advance(137)
+    assert(observers[2].D.GetSnapshot().opponent.guid==observers[1].who.guid
+        and observers[2].D.GetSnapshot().rankOffer=="R"..suffix,"old sender cannot overwrite current opponent")
+    observers[10].online=false
+    advance(170)
+    local before=#packets;hub.mode="U";hub.D.PublishOffer();advance(171)
+    assert(#packets==before and hub.D.GetDiagnosticResources().observers==0
+        and hub.D.GetDiagnosticResources().timers==0,"expired observers and disconnected peer leave no queued updates")
+    -- Bound a larger crowd and cancel every queued reply on world reset.
+    for i=11,50 do local node=endpoint(i,"R");node.target=hub;assert(node.D.Probe("target")) end
+    advance(171.02)
+    assert(hub.D.GetDiagnosticResources().observers<=32 and hub.D.GetDiagnosticResources().timers==1)
+    hub.D.Reset()
+    assert(hub.D.GetDiagnosticResources().observers==0 and hub.D.GetDiagnosticResources().pending==0
+        and hub.D.GetDiagnosticResources().timers==0)
+    before=#packets;advance(185)
+    assert(#packets==before,"world reset cancels all queued replies")
+end
+print("Crowded discovery: PASS (ten observers, both clients, throttle retry, independent updates, target swap, expiry, bounded queue and reset)")
+
 -- Display rank is negotiated by nonce; old peers receive the unchanged wire.
 do
     local now,packets,rank=100,{},"1,0,0"
