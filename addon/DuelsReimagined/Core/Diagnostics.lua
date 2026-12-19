@@ -172,7 +172,7 @@ function D.ClearIncidents()
     incidents={};triagePrevious=nil
     if ns.DeveloperEvidence and ns.DeveloperEvidence.ClearIncidents then pcall(ns.DeveloperEvidence.ClearIncidents) end
 end
--- Observe attributable protected actions here; opt-in native capture is
+-- Observe attributable protected actions here; automatic native capture is
 -- owned by DiagnosticAudit and preserves the previous error handler.
 local driver=CreateFrame("Frame")
 for _,event in ipairs({"ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN","LUA_WARNING"}) do
@@ -197,7 +197,7 @@ local function ImportErrors()
     local bg,why,reader=ns.DiagnosticAudit.BugGrabberAPI()
     if not bg then
         return "SKIP",why=="incompatible" and "BugGrabber public reader incompatible." or
-            "BugGrabber not loaded; native capture is optional."
+            "BugGrabber not loaded; native capture coverage is checked separately."
     end
     local ok,items=pcall(reader,bg)
     if not ok or type(Plain(items))~="table" then return "SKIP","BugGrabber history unavailable." end
@@ -904,8 +904,8 @@ local detailExact={
     ["Feature availability"]={"Feature status provider unavailable."},
     ["Settings / defaults / bounds"]={"Validated current normalized settings; no preferences changed."},
     ["War Games client gate and setup"]={"Retail-only by design."},
-    ["Native Lua error capture"]={"Native handler active; forwards existing handler. Only path-attributable errors captured.","BugGrabber public reader available; its capture ownership is preserved.","BugGrabber global exists but its API is incompatible; handler ownership left untouched.","Another addon replaced the native handler.","Native capture is off. Start Capture to record later Lua errors."},
-    ["Incident history / Lua error integration"]={"BugGrabber not loaded; native capture is optional.","BugGrabber public reader incompatible.","BugGrabber history unavailable."},
+    ["Native Lua error capture"]={"Native handler active; forwards existing handler. Only path-attributable errors captured.","BugGrabber public reader available; its capture ownership is preserved.","BugGrabber global exists but its API is incompatible; handler ownership left untouched.","Another addon replaced the native handler.","Native capture is off. Start Capture to record later Lua errors.","Native error handler unavailable; automatic capture could not start."},
+    ["Incident history / Lua error integration"]={"BugGrabber not loaded; native capture is optional.","BugGrabber not loaded; native capture coverage is checked separately.","BugGrabber public reader incompatible.","BugGrabber history unavailable."},
     ["Preference migration protection"]={"Storage audit unavailable.","Preferences not loaded.","Account preferences unreadable; original root preserved. Changes are session-only.","Character preferences unreadable; original root preserved.","Character preference schema unreadable; original root preserved.","Combat Review storage invalid; original archive preserved.","Both current and legacy review archives exist; legacy sources preserved.","Review validator not loaded.","Legacy review migration blocked; original records and notes preserved.","Legacy review migration pending; validation passed without writing.","Saved review metadata exceeds scan coverage; archive preserved.","Saved review metadata invalid; archive preserved.","Account and character preference roots readable; review metadata and migration boundary checked. Not a complete record-content audit."},
     ["Resource ownership trends"]={"Manual resource comparison unavailable.","No manual resource snapshots this session. Open Resource check to compare warmed-up ownership.","Historical manual samples; this health check does not capture resources again."},
     ["Layout recovery"]={"Layout preview unavailable."},

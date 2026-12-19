@@ -36,6 +36,14 @@ _G.DuelsReimaginedDB=original
 assert(loadfile("addon/DuelsReimagined/Core/DiagnosticTriage.lua"))("DuelsReimagined",ns)
 assert(loadfile("addon/DuelsReimagined/Core/Diagnostics.lua"))("DuelsReimagined",ns)
 local D=ns.Diagnostics
+local oldGet,oldSet,oldBG,oldStack=geterrorhandler,seterrorhandler,_G.BugGrabber,debugstack
+local forwarded,installs=0,0
+local originalHandler=function() forwarded=forwarded+1 end
+local current=originalHandler
+geterrorhandler=function() return current end
+seterrorhandler=function(fn) current=fn;installs=installs+1 end
+_G.BugGrabber=nil
+debugstack=nil
 assert(loadfile("addon/DuelsReimagined/Core/DiagnosticAudit.lua"))("DuelsReimagined",ns)
 local A=ns.DiagnosticAudit
 local calls=0
@@ -57,28 +65,37 @@ result.status="changed"
 Check(D.GetLast().status=="FAIL","last result copy")
 D.ClearIncidents()
 Check(#D.GetIncidents()==0,"session ledger clear")
--- Explicit capture forwards both unrelated and attributable errors; restore
--- only our own handler. Fixtures never install a real WoW error handler.
-local oldGet,oldSet,oldBG=geterrorhandler,seterrorhandler,_G.BugGrabber
-local forwarded=0
-local originalHandler=function() forwarded=forwarded+1 end
-local current=originalHandler
-geterrorhandler=function() return current end
-seterrorhandler=function(fn) current=fn end
-_G.BugGrabber=nil
-Check(A.StartCapture() and A.CaptureState()=="active","native capture starts")
+-- Loading the module starts capture even if the Diagnostics UI never opens.
+Check(A.CaptureState()=="active" and installs==1,"native capture starts automatically")
 current("Interface/AddOns/OtherAddon/Core.lua:1: fixture")
 Check(#D.GetIncidents()==0 and forwarded==1,"unrelated error forwarded only")
 current("Interface/AddOns/DuelsReimagined/Core.lua:1: fixture")
-Check(#D.GetIncidents()==1 and forwarded==2,"attributable error captured and forwarded")
-Check(A.StopCapture() and current==originalHandler,"restore original handler")
-Check(A.StartCapture(),"restart capture")
+current("Interface/AddOns/DuelsReimagined/Core.lua:1: fixture")
+Check(#D.GetIncidents()==1 and D.GetIncidents()[1].count==2 and forwarded==3,"attributable errors grouped and forwarded")
+D.ClearIncidents()
+local wrapper=current
 local other=function() end
 current=other
-Check(A.CaptureState()=="replaced" and A.StopCapture() and current==other,"never replace newer handler")
+Check(A.CaptureState()=="replaced" and A.ErrorCoverage()=="WARN" and current==other and installs==1,"never reclaim a newer handler")
+-- A late collector supersedes native capture even if it chains our wrapper.
+_G.BugGrabber={GetDB=function()return {}end}
+wrapper("Interface/AddOns/DuelsReimagined/Core.lua:1: fixture")
+Check(A.CaptureState()=="external" and #D.GetIncidents()==0 and forwarded==4,"late collector prevents duplicate native capture")
+-- Existing compatible/incompatible collectors and refused APIs are fail-safe.
+local function AuditFixture()
+    local isolated={Diagnostics=D}
+    assert(loadfile("addon/DuelsReimagined/Core/DiagnosticAudit.lua"))("DuelsReimagined",isolated)
+    return isolated.DiagnosticAudit
+end
+Check(AuditFixture().CaptureState()=="external" and current==other and installs==1,"defer to existing collector on load")
 _G.BugGrabber={}
-Check(not A.StartCapture(),"defer to BugGrabber")
-geterrorhandler,seterrorhandler,_G.BugGrabber=oldGet,oldSet,oldBG
+Check(AuditFixture().CaptureState()=="external_unknown" and installs==1,"unknown external handler preserved on load")
+_G.BugGrabber=nil
+seterrorhandler=function()error("refused")end
+Check(AuditFixture().CaptureState()=="off" and current==other,"refused handler leaves original in place")
+seterrorhandler=nil
+Check(AuditFixture().ErrorCoverage()=="SKIP","missing API is explicitly unavailable")
+geterrorhandler,seterrorhandler,_G.BugGrabber,debugstack=oldGet,oldSet,oldBG,oldStack
 -- Actual BugGrabber v12.1.1 API: GetDB, GetSessionId, IsPaused.
 local oldBG2=_G.BugGrabber
 local cache={
@@ -106,7 +123,7 @@ end
 Check(imported==1 and #cache==3,"collector import is read only")
 _G.BugGrabber={}
 Check(A.CaptureState()=="external_unknown","incompatible global explicitly marked")
-Check(not A.StartCapture(),"unknown external handler preserved")
+Check(A.ErrorCoverage()=="SKIP","unknown external handler coverage is not claimed")
 _G.BugGrabber=oldBG2
 
 -- No expensive refresh from normal sampling; manual history is bounded.
@@ -447,15 +464,16 @@ do
     Check(report:find("Technical | Health / Client and API profile | retail",1,true)~=nil,"safe technical detail")
     Check(report:find("Automatic diagnostic history (7 UTC days): ready",1,true)~=nil,"history merged")
     Check(not D.IsShareReport(report.."\nPrivateCharacter: 1"),"appended history label rejected")
-    Check(not D.IsShareReport(report:gsub("Manually captured addon Lua errors: 2","Manually captured addon Lua errors: 9999999")),"history count bound")
+    Check(not D.IsShareReport(report:gsub("Captured addon Lua errors: 2","Captured addon Lua errors: 9999999")),"history count bound")
     Check(not D.IsShareReport(report:gsub("Technical | Health / Client and API profile | retail","Technical | Health / Client and API profile | PrivateCharacter")),"unsafe technical detail rejected")
-    Check(report:find("Manually captured addon Lua errors: 2",1,true)~=nil,"incident projection")
+    Check(report:find("Captured addon Lua errors: 2",1,true)~=nil,"incident projection")
+    Check(D.IsShareReport(report:gsub("Captured addon Lua errors: 2","Manually captured addon Lua errors: 2")),"legacy error label remains accepted")
     Check(report:find("Other addon incident observations: 1",1,true)~=nil,"unknown category projected")
     Check(not report:find("PrivateCharacter",1,true) and not report:find("SECRET",1,true) and not report:find("private message",1,true),"private strings excluded")
     Check(not D.ObserveHistory("Player-123-SECRET"),"unapproved observation rejected")
     Check(S.ClearDiagnosticHistory() and S.GetDiagnosticHistory().state=="empty","manual clear")
     local cleared=D.BuildShareReport(fixture)
-    Check(D.IsShareReport(cleared) and cleared:find("Automatic diagnostic history (7 UTC days): empty",1,true) and not cleared:find("Manually captured addon Lua errors:",1,true),"no stale export after clear")
+    Check(D.IsShareReport(cleared) and cleared:find("Automatic diagnostic history (7 UTC days): empty",1,true) and not cleared:find("Captured addon Lua errors:",1,true),"no stale export after clear")
     S.Set("diagnosticHistoryEnabled",false)
     local disabled=D.BuildShareReport(fixture)
     Check(D.IsShareReport(disabled) and disabled:find("Automatic diagnostic history (7 UTC days): disabled",1,true),"disabled collection still allows report")

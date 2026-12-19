@@ -83,15 +83,16 @@ local function Build()
     scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
     local D=ns.Diagnostics
     local A=ns.DiagnosticAudit
-    local scan,copy,details,capture,availability,triage,resources,layoutRecovery
+    local scan,copy,details,advancedAction,availability,triage,resources,layoutRecovery
     local function RefreshButtons()
         local busy=D.IsRunning()
         scan:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>0));copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
         details:SetShown(layoutView or resourceView)
         details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or resourceView))
         resources:ClearAllPoints()
-        resources:SetPoint("TOPLEFT",frame,"TOPLEFT",(layoutView or resourceView) and 582 or 390,-78)
-        capture:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
+        resources:SetPoint("TOPLEFT",frame,"TOPLEFT",(layoutView or resourceView) and 582 or 202,-78)
+        advancedAction:SetShown(layoutView or resourceView)
+        advancedAction:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
         scan.label:SetText(Tr(layoutView and "Confirm adjustment" or resourceView and "Take snapshot" or "Run Scan"))
         if layoutRecovery then layoutRecovery:SetEnabled(not busy);layoutRecovery.label:SetText(Tr(layoutView and "Back to report" or "Layout recovery")) end
         if resources then resources:SetEnabled(not busy);resources.label:SetText(Tr(resourceView and "Back to report" or "Resource check")) end
@@ -101,7 +102,7 @@ local function Build()
             triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
             triage.label:SetText(Tr(triageView and "Back to report" or "Issue summary"))
         end
-        capture.label:SetText(Tr(layoutView and "Next adjustment" or resourceView and "Reset baseline" or A.CaptureState()=="active" and "Stop error capture" or "Capture errors"))
+        advancedAction.label:SetText(Tr(layoutView and "Next adjustment" or "Reset baseline"))
     end
     local function Render()
         local r=D.GetLast()
@@ -143,7 +144,7 @@ local function Build()
         if not ok then status:SetText(Tr(why or "Scan unavailable.")) end
         RefreshButtons()
     end)
-    capture=Button("Capture errors",202,78,180,"dark",function()
+    advancedAction=Button("Reset baseline",202,78,180,"dark",function()
         if D.IsRunning() then return end
         if layoutView then
             if #layoutPreview.items>1 then layoutSelected=layoutSelected%#layoutPreview.items+1 end
@@ -152,14 +153,8 @@ local function Build()
         if resourceView then
             A.ResetResourceSentinel();RenderResources("Baseline cleared. Memory samples are retained separately.");return
         end
-        if A.CaptureState()=="active" then
-            local ok=A.StopCapture();status:SetText(Tr(ok and "Error capture stopped. Run a scan to include captured errors." or "Unable to restore the previous error handler."))
-        else
-            local ok,why=A.StartCapture()
-            status:SetText(Tr(ok and "Capture active for this session. Close, reproduce the issue, then run a scan." or why))
-        end
-        RefreshButtons()
     end)
+    advancedAction:Hide()
     -- Advanced action only: no Basic/Technical report switch.
     details=Button("Sample memory",390,78,184,"dark",function()
         if D.IsRunning() then return end

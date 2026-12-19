@@ -14,6 +14,10 @@
 Core\RuntimeSafety.lua
 Core\BuildIdentity.lua
 Core\DeveloperEvidence.lua
+# Install error capture before the remaining addon modules initialize.
+Core\DiagnosticTriage.lua
+Core\Diagnostics.lua
+Core\DiagnosticAudit.lua
 Core\Localization.lua
 # Locale catalogs load before any UI reads localized text.
 Locales\ltLT.lua
@@ -43,8 +47,6 @@ Core\DuelBoundary.lua
 Core\PreparationRules.lua
 Core\DuelReadiness.lua
 Core\DuelPreparation.lua
-Core\DiagnosticTriage.lua
-Core\Diagnostics.lua
 Core\CombatReviewMetrics.lua
 Core\DuelMeterResearch.lua
 Core\BurstReview.lua
@@ -52,7 +54,6 @@ Core\CombatRecorder.lua
 Core\LoadoutEvolution.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
-Core\DiagnosticAudit.lua
 Core\Communication.lua
 Core\UpdateNotices.lua
 Core\Presence.lua

@@ -1181,7 +1181,7 @@ do
         {"discovery_send_refused","Opponent check sends refused"},
         {"protected_action","Blocked or forbidden addon actions"},
         {"lua_warning","Addon Lua warnings"},
-        {"native_error","Manually captured addon Lua errors"},
+        {"native_error","Captured addon Lua errors"},
         {"external_error","Imported addon errors"},
         {"duel_listener","Duel event listener errors"},
         {"competitive_incident","Competitive lifecycle incidents"},
@@ -1218,6 +1218,8 @@ do
     }
     local keys,labels={},{}
     for i,v in ipairs(schema)do keys[v[1]]=true;labels[v[2]]=i end
+    -- Older saved support exports remain valid.
+    labels["Manually captured addon Lua errors"]=labels["Captured addon Lua errors"]
     local DAYS,CAP=7,99999
     local header="Automatic diagnostic history (7 UTC days): "
     local traceHeader="Recent technical sequences: "

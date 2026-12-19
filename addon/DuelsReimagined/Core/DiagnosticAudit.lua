@@ -20,8 +20,8 @@ local function Text(v)
     v=Plain(v);return type(v)=="string" and v or ""
 end
 
--- Opt-in session capture. Forward to the prior handler, never suppress errors
--- or replace another addon's subsequently installed handler.
+-- Automatic session capture: install once at load, forward to the prior
+-- handler, and never reclaim ownership from another addon.
 local capture
 -- BugGrabber 12.1.1 exposes GetDB, GetSessionId and IsPaused.
 -- The presence of its global alone is not evidence that the API is readable.
@@ -39,24 +39,12 @@ function A.CaptureState()
     if not capture or not capture.enabled then return "off" end
     return Call(geterrorhandler)==capture.wrapper and "active" or "replaced"
 end
-function A.StopCapture()
-    if not capture then return true end
-    local old=capture
-    old.enabled=false
-    if Call(geterrorhandler)==old.wrapper then
-        if not pcall(seterrorhandler,old.previous) then return false end
-    end
-    capture=nil
-    return true
-end
-function A.StartCapture()
+local function InstallCapture()
     local bg,why=A.BugGrabberAPI()
-    if bg or why=="incompatible" then return false,"External error collector detected; leaving its handler untouched." end
-    if A.CaptureState()=="active" then return true,"Capture already active." end
-    if capture then A.StopCapture() end
+    if bg or why=="incompatible" or capture then return end
     local previous=Call(geterrorhandler)
     if type(previous)~="function" or type(seterrorhandler)~="function" then
-        return false,"Client error-handler API unavailable."
+        return
     end
     local state={previous=previous,enabled=true,busy=false}
     state.wrapper=function(msg)
@@ -90,10 +78,9 @@ function A.StartCapture()
     local ok=pcall(seterrorhandler,state.wrapper)
     if not ok or Call(geterrorhandler)~=state.wrapper then
         state.enabled=false
-        return false,"Client refused the error handler."
+        return
     end
     capture=state
-    return true,"Native capture active for this session."
 end
 function A.ErrorCoverage()
     local state=A.CaptureState()
@@ -101,7 +88,7 @@ function A.ErrorCoverage()
     if state=="external" then return "SKIP","BugGrabber public reader available; its capture ownership is preserved." end
     if state=="external_unknown" then return "SKIP","BugGrabber global exists but its API is incompatible; handler ownership left untouched." end
     if state=="replaced" then return "WARN","Another addon replaced the native handler." end
-    return "SKIP","Native capture is off. Start Capture to record later Lua errors."
+    return "SKIP","Native error handler unavailable; automatic capture could not start."
 end
 
 local roots={"DuelsReimaginedWindow","DuelsReimaginedDiagnosticsWindow",
@@ -631,3 +618,7 @@ function A.ReleaseGate(r)
     if not r or r.mode~="complete" then return "NOT READY: run Complete Check." end
     return "DEVELOPMENT CHECKS PASS; RELEASE BLOCKED: CI, full visual/resource coverage and real Retail/Forever multiplayer evidence require separate verification."
 end
+
+-- Before gameplay/localization/UI initialization, without opening Diagnostics.
+-- If a collector already owns capture or the client refuses, leave it alone.
+InstallCapture()

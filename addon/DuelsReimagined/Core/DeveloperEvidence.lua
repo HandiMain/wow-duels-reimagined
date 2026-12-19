@@ -369,7 +369,7 @@ function E.RecordIncident(kind,message,amount,action)
     if #errors>MAX_ERRORS then table.remove(errors,1);errorEvictions=math.min(1000000000,errorEvictions+1) end
 end
 -- Before Diagnostics.lua exists, capture only the native warning event.
--- DiagnosticAudit remains the sole owner of optional native error capture.
+-- DiagnosticAudit remains the sole owner of automatic native error capture.
 if type(CreateFrame)=="function" then
     local f=CreateFrame("Frame")
     for _,event in ipairs({"ADDON_LOADED","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","LUA_WARNING"})do

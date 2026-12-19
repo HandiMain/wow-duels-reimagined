@@ -61,6 +61,9 @@ class DiagnosticsContracts(unittest.TestCase):
         toc=read("DuelsReimagined.toc")
         self.assertLess(toc.index("Core\\DiagnosticTriage.lua"),toc.index("Core\\Diagnostics.lua"))
         self.assertLess(toc.index("Core\\Diagnostics.lua"),toc.index("Core\\DiagnosticAudit.lua"))
+        self.assertLess(toc.index("Core\\DiagnosticAudit.lua"),toc.index("Core\\Localization.lua"))
+        self.assertIn("\nInstallCapture()",audit)
+        self.assertNotIn("function A.StopCapture",audit)
         for owner in ("DuelDetection","Group","Presence","Communication","WarGames"):
             self.assertIn("GetDiagnosticResources()",read("Core/"+owner+".lua"))
         for marker in ("C_AddOnProfiler.GetAddOnMetric","RecentAverageTime",
@@ -98,7 +101,11 @@ class DiagnosticsContracts(unittest.TestCase):
         u=read("UI/Diagnostics.lua")
         self.assertIn('scan=Button("Run Scan",20,78,174,"gold"',u)
         self.assertIn('D.RunAsync("health"',u)
-        self.assertIn('capture=Button("Capture errors"',u)
+        self.assertNotIn('Button("Capture errors"',u)
+        self.assertNotIn('Stop error capture',u)
+        self.assertNotIn('StartCapture',u)
+        self.assertIn('advancedAction:SetShown(layoutView or resourceView)',u)
+        self.assertIn('advancedAction=Button("Reset baseline"',u)
         self.assertIn('details=Button("Sample memory"',u)
         self.assertIn('copy=Footer("Copy report"',u)
         self.assertIn('box:SetFocus();box:HighlightText()',u)

@@ -1411,12 +1411,12 @@ function Options.RefreshIntegrations()
     status.narcissusInspect:SetText(ProviderStatus("Narcissus — Talents",inspect.narcissus))
     local audit=ns.DiagnosticAudit
     local capture=audit and audit.CaptureState and audit.CaptureState() or "unknown"
-    local captureLabels={external="Delegated",external_unknown="Unavailable",active="Active",off="Off",replaced="Replaced",unknown="Unavailable"}
+    local captureLabels={external="Delegated",external_unknown="Unavailable",active="Active",off="Unavailable",replaced="Replaced",unknown="Unavailable"}
     local captureText={
         external="BugGrabber's error reader is available. Duels reads its cache without replacing the error handler.",
         external_unknown="An external error collector is present but its reader is unavailable. Duels leaves its handler untouched.",
         active="Duels is capturing attributable Lua errors and forwarding them to the previous handler.",
-        off="Native Lua error capture is off. You can enable it in Diagnostics if troubleshooting requires it.",
+        off="Error capture status is unavailable.",
         replaced="Another addon replaced the error handler. Duels will not take it back automatically.",
         unknown="Error capture status is unavailable.",
     }
