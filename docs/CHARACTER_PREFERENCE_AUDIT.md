@@ -4,7 +4,7 @@ Approved: character-specific settings by default, explicit account exceptions, o
 
 ## Scope
 - Account: addon/Handbook language, Reduce Motion, diagnostic-history permission, feature-hint preference and seen markers, tutorial acknowledgement, patch-note/update acknowledgement. Retired keys are cleanup-only.
-- Character: every registered nonfixed gameplay and visual setting, access and menu layout, Studio palettes/sounds/favorites, wheel layout (still separately keyed by client), quick action favorites, War Games arena favorites, navigation workspace, diagnostic history/reports/baselines.
+- Character: every registered nonfixed gameplay and visual setting, access and menu layout, Studio palettes and selected sounds, wheel layout (still separately keyed by client), quick action favorites, War Games arena favorites, navigation workspace, diagnostic history/reports/baselines.
 - CompetitiveStorage: unchanged by this preferences checkpoint. Account competitive evidence/challenges and character histories remain separate. Blizzard owns keybinding scope.
 - Unknown keys cannot write through the preference view. The view is private and never serialized. Existing normalized getters, setters, callbacks, layout validators and reset functions remain the behavioral authority.
 - Corrupt or unsupported preference roots are preserved and use session-only defaults. No historical records or diagnostic exports are copied across characters.

@@ -191,7 +191,7 @@ local chapters={
             "Keep the interface comfortable for you.",
             {"Appearance and access","In Options > Interface, adjust fonts, launchers, Peek, interface sounds and accessibility. Integrations shows supported addon compatibility."},
             {"Duel Widget","In Options > Duel Widget, adjust size, opacity, growth direction, visibility, session statistics and preparation reminders."},
-            {"Combat visuals","In Studio, choose an effect, edit its visual and sound settings, and preview it. Supported sound pickers let you favorite cues and enable random playback."},
+            {"Combat visuals","In Studio, choose an effect, edit its visual and sound settings, and preview it."},
             "Enable Reduce Motion if you prefer fewer animations."),
         Spread("Your Journey Begins","Commands & Help",
             "Use search or Quick Actions to reach useful pages. For a faster shortcut, bind the Action Wheel in WoW's Key Bindings. Hold the key, point at a choice and release to open it.",

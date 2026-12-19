@@ -8,7 +8,7 @@ CreateFrame=function()
     if not loader then loader=f end
     return f
 end
-DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceA"}
+DuelsReimaginedDB={duelCountdownSoundPack="pack:VoiceA",soundFavorites={duelCountdownSoundPack={keys={"pack:VoiceB"},random=true}}}
 DuelsReimaginedCharacterPreferences={sentinel="unchanged"}
 local now=100
 GetTime=function()return now end
@@ -30,22 +30,8 @@ local S,A=ns.Settings,ns.CountdownAudio
 local key="duelCountdownSoundPack"
 local checks=0
 local function check(value,label)assert(value,label);checks=checks+1 end
-local function add(k,a,b)
-    check(S.ToggleSoundFavorite(k,a),"star A")
-    check(S.ToggleSoundFavorite(k,b),"star B")
-    check(S.SetSoundRandom(k,true),"shuffle enabled")
-end
-local f,random=S.GetSoundFavorites(key)
-check(#f==0 and not random and S.Get(key)=="pack:VoiceA","old single preference preserved")
-add(key,"pack:VoiceA","pack:VoiceB")
-f,random=S.GetSoundFavorites(key)
-check(#f==2 and random and S.IsModified(key),"saved favorites")
-f[1]="bad"
-check(S.GetSoundFavorites(key)[1]=="pack:VoiceA","get returns a copy")
-check(#S.GetSoundFavorites("showdownCountdownSoundPack")==0,"scopes independent")
-check(not S.ToggleSoundFavorite("duelFightSoundPack","pack:VoiceA"),"reject wrong cue kind")
-check(not S.ToggleSoundFavorite("notificationWarningSoundPack","notification:default"),"warning not shuffled")
-check(not S.ToggleSoundFavorite("badKey","pack:VoiceA"),"reject unknown setting")
+check(S.Get(key)=="pack:VoiceA" and DuelsReimaginedDB.soundFavorites==nil,"legacy account shuffle removed; single selection preserved")
+check(S.GetSoundFavorites==nil and A.SelectSound==nil,"retired APIs absent")
 check(DuelsReimaginedCharacterPreferences.sentinel=="unchanged","character storage untouched")
 local function countdown(preview)
     A.ResetCountdownSelection(preview,true)
@@ -62,9 +48,8 @@ local function countdown(preview)
     A.Stop(preview and "countdownPreview" or "countdown")
     return prefix
 end
-local first=countdown(false)
-local previewFirst=countdown(true)
-check(countdown(true)~=previewFirst,"world preview avoids consecutive repeats")
+check(countdown(false)=="VoiceA" and countdown(false)=="VoiceA","stable selected voice")
+check(countdown(true)=="VoiceA","world preview uses selected voice")
 InCombatLockdown=function()return false end
 ns.DuelDetection={GetSnapshot=function()return {state="idle"}end}
 local function studioCue()
@@ -72,32 +57,21 @@ local function studioCue()
     local path=played[#played][1]
     A.Stop("preview");now=now+1;return path
 end
-check(studioCue()~=studioCue(),"Studio Play Preview uses shuffle")
-local second=countdown(false)
-check(second~=first,"preview did not consume live shuffle history")
-check(countdown(false)~=second,"no consecutive live repeat")
-check(S.SetSoundRandom(key,false),"single mode")
-check(countdown(false)=="VoiceA","original single choice restored")
-check(#S.GetSoundFavorites(key)==2,"single mode retains stars")
-check(S.SetSoundRandom(key,true),"restore random")
-S.ToggleSoundFavorite(key,"pack:VoiceB")
-S.ToggleSoundFavorite(key,"pack:Missing")
-check(countdown(false)=="VoiceA","missing favorite skipped")
-S.ToggleSoundFavorite(key,"pack:VoiceA")
-check(countdown(false)=="VoiceA","all unavailable falls back to original selection")
-check(#S.GetSoundFavorites(key)==1,"unavailable favorite retained")
-add("duelFightSoundPack","fight:one","fight:two")
+check(studioCue()==studioCue(),"Studio previews selected voice")
+S.Set(key,"pack:VoiceB")
+check(countdown(false)=="VoiceB" and countdown(true)=="VoiceB","explicit selection updates live and preview")
+S.Set("duelFightSoundPack","fight:one")
 local function fight()
     check(A.PlayFight(false,"countdown")~=nil,"fight played")
     local path=played[#played][1];A.Stop("fight");now=now+1;return path
 end
-check(fight()~=fight(),"fight shuffle")
-add("duelVictorySoundPack","victory:one","victory:two")
+check(fight()==fight(),"fight uses selected cue")
+S.Set("duelVictorySoundPack","victory:one")
 local function result()
     check(A.PlayResult("victory",false),"result played")
     local path=played[#played][1];A.Stop("victory");now=now+6;return path
 end
-check(result()~=result(),"victory shuffle")
+check(result()==result(),"victory uses selected cue")
 -- Use the shipped original catalogue, not fabricated short fixture media,
 -- to verify that Studio resolves the longest result and allows its full length.
 local priorManifest=ns.SoundPacks
@@ -107,7 +81,6 @@ C_Timer={NewTimer=function(seconds,fn)
     sampleTimers[#sampleTimers+1]=timer;return timer
 end}
 assert(loadfile(root.."Core/SoundPacks.lua"))("DuelsReimagined",ns)
-S.SetSoundRandom("duelVictorySoundPack",false)
 S.Set("duelVictorySoundPack","victory:victory8")
 check(A.PreviewCue("victory"),"long original result preview")
 local sample=sampleTimers[#sampleTimers]
@@ -130,32 +103,17 @@ check(not A.IsNotificationAvailable("warning","notification:chime"),"notificatio
 S.Set(nk,"notification:chime")
 local path,duration=A.ResolveNotificationSound("achievement",S.Get(nk))
 check(path and path:find("achievement\\chime.ogg",1,true) and duration==2,"notification path and duration")
-add(nk,"notification:default","notification:chime")
-local function available(v)return A.IsNotificationAvailable("achievement",v)end
-local one=A.SelectSound(nk,false,available)
-A.RememberSound(nk,one,false)
-local sample=A.SelectSound(nk,true,available);A.RememberSound(nk,sample,true)
-check(A.SelectSound(nk,false,available)~=one,"notification preview isolated")
-check(A.SelectSound(nk,true,available)~=sample,"notification preview avoids repeats")
 ns.Notifications={GetPreviewSoundPath=function()
-    local v=A.SelectSound(nk,true,available)
-    return v,2,nk,v
+    return A.ResolveNotificationSound("achievement",S.Get(nk))
 end}
 check(A.PreviewCue("notification","achievement"),"notification Studio sample")
 local prior=played[#played][1];A.Stop("preview");now=now+1
 check(A.PreviewCue("notification","achievement"),"notification second Studio sample")
-check(played[#played][1]~=prior,"notification direct preview remembers accepted sample")
+check(played[#played][1]==prior,"notification uses selected sound")
 A.Stop("preview")
-S.Reset(nk);check(S.Get(nk)=="notification:default" and #S.GetSoundFavorites(nk)==0,"notification reset")
-DuelsReimaginedCharacterPreferences.preferenceV1.values.soundFavorites[key]={keys={"pack:VoiceA","pack:VoiceA",false,"wrong","builtin:tick","pack:VoiceB"},random=true}
-check(#S.GetSoundFavorites(key)==2,"corrupt entries and duplicates filtered")
-local saved=DuelsReimaginedCharacterPreferences;DuelsReimaginedCharacterPreferences={preferenceV1={version=1,values={duelCountdownSoundPack="pack:VoiceB"}}}
-check(#S.GetSoundFavorites(key)==0 and S.Get(key)=="pack:VoiceB","new saved root read")
-DuelsReimaginedCharacterPreferences=saved
-S.Reset(key);f,random=S.GetSoundFavorites(key)
-check(#f==0 and not random and S.Get(key)=="pack:Overwatch/Wrecking Ball","reset clears only associated favorites")
-check(#S.GetSoundFavorites("duelFightSoundPack")==2,"other cue favorites preserved")
-check(not S.ToggleSoundFavorite(key,"builtin:tick"),"retired tick cannot be starred")
+S.Reset(nk);check(S.Get(nk)=="notification:default","notification reset")
+S.Reset(key);check(S.Get(key)=="pack:Overwatch/Wrecking Ball","reset restores category default")
+check(S.Get("duelFightSoundPack")=="fight:one","other cue unchanged")
 DuelsReimaginedCharacterPreferences.preferenceV1.values.duelCountdownSoundPack="builtin:tick"
 check(S.Get(key)=="pack:Overwatch/Wrecking Ball","legacy tick resolves to new default")
-print("Sound favorites runtime: PASS ("..checks.." checks)")
+print("Direct sound selection runtime: PASS ("..checks.." checks)")

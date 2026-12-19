@@ -11,7 +11,7 @@ class AudioPlaybackTests(unittest.TestCase):
         lua = shutil.which("lua5.1") or shutil.which("lua")
         if not lua:
             self.skipTest("Lua interpreter unavailable")
-        for file in ("check_audio_playback_runtime.lua", "check_interface_audio_runtime.lua", "check_sound_favorites_runtime.lua"):
+        for file in ("check_audio_playback_runtime.lua", "check_interface_audio_runtime.lua", "check_sound_selection_runtime.lua"):
             with self.subTest(file=file):
                 subprocess.run([lua, "tools/community/" + file], cwd=ROOT, check=True)
 

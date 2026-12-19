@@ -76,7 +76,6 @@ local ns={
     end},
     Motion={Stop=function()end,Value=function(key,_,to,_,apply)apply(key,to)end},
     Settings={Get=function(k)return prefs[k] end,
-        GetSoundFavorites=function()return {},false end,
         GetNotificationSoundKey=function(kind)return "notification:"..kind end,
         GetDuelHUDPosition=function()return .3,.52 end,
         IsUpdateSnoozed=function(v)return snoozed==v end,SnoozeUpdate=function(v)snoozed=v end},

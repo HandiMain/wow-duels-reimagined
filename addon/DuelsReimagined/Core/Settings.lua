@@ -295,16 +295,11 @@ function Settings.GetDefault(key)
 end
 
 function Settings.IsModified(key)
-    if Settings.GetSoundFavorites then
-        local favorites,random=Settings.GetSoundFavorites(key)
-        if random or #favorites>0 then return true end
-    end
     local default = Settings.GetDefault(key)
     return default ~= nil and Settings.Get(key) ~= default
 end
 
 function Settings.Reset(key)
-    if Settings.ResetSoundFavorites then Settings.ResetSoundFavorites(key) end
     if IsMatchPreference(key) then
         -- Reset means AUTO: remove the override rather than saving whatever
         -- the third-party addon happens to report in this session.
@@ -356,7 +351,7 @@ for key in ([[
     boundarySoundPack duelCountdownStyle duelCountdownSoundPack duelCountdownAudioChannel
     duelFightSoundPack duelFightAudioChannel interfaceSoundChannel duelCountdownFont
     duelHUDScale duelHUDOpacity menuScale spectatorCardScale spectatorCardSpacing spectatorScoreScale
-    fontChoice fontScale fontOutline soundFavorites windowSize quickActionFavorites actionWheelRetail
+    fontChoice fontScale fontOutline windowSize quickActionFavorites actionWheelRetail
     actionWheelForever warGamesArenaFavorites lastWorkspace effectColors showdownEffectColors rankedEffectColors
     widgetPosition visualLayouts duelHUDPosition diagnosticHistory diagnosticReports diagnosticBaselines
     playerTooltipMode handbookWelcome
@@ -447,66 +442,6 @@ local view=setmetatable({},{
 ReadDB=function()return view end
 local function WriteDB()return view end
 
--- Audio choices are character preferences, independent of competitive records.
--- Unknown keys and malformed entries are never propagated to playback.
-local MAX_SOUND_FAVORITES=64
-local function SoundFavoriteValidator(key)
-    local base=scopedCountdown[key] and scopedCountdown[key].base or key
-    if base=="duelCountdownSoundPack" then return ValidCountdownPack end
-    if base=="duelFightSoundPack" then return ValidFightPack end
-    local kind=resultSoundKeys[base]
-    if kind then return function(value)return ValidResultSound(value,kind)end end
-    if notificationSoundKeys[key] and notificationSoundKeys[key]~="warning" then return ValidNotificationPack end
-end
-local function SoundFavoriteEntry(key)
-    local valid=SoundFavoriteValidator(key)
-    local db=ReadDB()
-    local store=db and db.soundFavorites
-    local entry=type(store)=="table" and store[key]
-    local list,seen={},{}
-    if not valid or type(entry)~="table" then return list,false end
-    if type(entry.keys)=="table" then
-        for i=1,MAX_SOUND_FAVORITES do
-            local value=entry.keys[i]
-            if valid(value) and not seen[value] then
-                list[#list+1]=value;seen[value]=true
-            end
-        end
-    end
-    return list,entry.random==true
-end
-function Settings.GetSoundFavorites(key)
-    return SoundFavoriteEntry(key)
-end
-local function SaveSoundFavorites(key,list,random)
-    if not SoundFavoriteValidator(key) then return false end
-    local db=WriteDB()
-    if type(db.soundFavorites)~="table" then db.soundFavorites={} end
-    if #list==0 and not random then db.soundFavorites[key]=nil
-    else db.soundFavorites[key]={keys=list,random=random==true} end
-    return true
-end
-function Settings.ToggleSoundFavorite(key,value)
-    local valid=SoundFavoriteValidator(key)
-    if not valid or not valid(value) then return false end
-    local list,random=SoundFavoriteEntry(key)
-    for i,existing in ipairs(list)do
-        if existing==value then table.remove(list,i);return SaveSoundFavorites(key,list,random) end
-    end
-    if #list>=MAX_SOUND_FAVORITES then return false end
-    list[#list+1]=value
-    return SaveSoundFavorites(key,list,random)
-end
-function Settings.SetSoundRandom(key,random)
-    if not SoundFavoriteValidator(key) or type(random)~="boolean" then return false end
-    local list=SoundFavoriteEntry(key)
-    return SaveSoundFavorites(key,list,random)
-end
-function Settings.ResetSoundFavorites(key)
-    if not SoundFavoriteValidator(key) then return end
-    local db=ReadDB()
-    if db and type(db.soundFavorites)=="table" then db.soundFavorites[key]=nil end
-end
 function Settings.GetNotificationSoundKey(kind)
     for key,value in pairs(notificationSoundKeys)do if value==kind then return key end end
 end
@@ -2288,6 +2223,8 @@ loader:SetScript("OnEvent", function(self, _, loadedName)
     local account,character=Account(false),Character()
     account.duelFinaleCamera=nil;account.duelFinaleHideHUD=nil
     character.duelFinaleCamera=nil;character.duelFinaleHideHUD=nil
+    -- Retire shuffle lists; keep each explicitly selected sound.
+    account.soundFavorites=nil;character.soundFavorites=nil
     for key in pairs(fixedPreferences) do db[key]=nil end
     -- Preserve an explicit off choice from the initial tooltip build.
     if type(db.playerTooltipEnabled)~="boolean" and db.playerTooltipMode=="disabled" then db.playerTooltipEnabled=false end

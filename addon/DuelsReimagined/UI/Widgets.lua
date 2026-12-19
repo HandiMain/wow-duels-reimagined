@@ -1403,10 +1403,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
     valueText:SetPoint("LEFT", control, "LEFT", 9, 0)
     valueText:SetPoint("RIGHT", control, "RIGHT", -25, 0)
     valueText:SetJustifyH("LEFT")
-    Widgets.AttachModified(row, control, onReset and function()
-        onReset()
-        if row.soundKey then row:RefreshSoundChoices() end
-    end or nil)
+    Widgets.AttachModified(row, control, onReset)
     ns.Tooltips.Bind(control, function()
         return { title = RowText(row,caption),
             detail = RowText(row,row.available and detail or
@@ -1440,16 +1437,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
             entry.button:SetPoint("TOPRIGHT",popup,"TOPRIGHT",-inset,-6-(i-1)*31)
             local opt = choices[offset + i]
             entry.button:SetShown(opt ~= nil)
-            if entry.star then
-                local hasStar=opt~=nil and not opt.heading and opt.key~="random:favorites"
-                entry.star:SetShown(hasStar)
-                entry.label:SetPoint("RIGHT",entry.button,"RIGHT",hasStar and -34 or -25,0)
-                if hasStar then
-                    local favorite=row.favoriteSet and row.favoriteSet[opt.key]
-                    entry.star.glyph:SetVertexColor(unpack(favorite and C.gold or C.muted))
-                    entry.star.glyph:SetAlpha(favorite and 1 or .55)
-                end
-            end
             if opt then
                 if fontSamples then ns.Fonts.PaintSample(entry.label,opt.key,opt.label,16,math.max(1,popup:GetWidth()-inset-43))
                 else
@@ -1482,15 +1469,7 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
                 RebuildChoices();Render();return
             end
             Widgets.CloseChoices()
-            if option and row.soundKey then
-                if option.key=="random:favorites" then
-                    ns.Settings.SetSoundRandom(row.soundKey,true)
-                    row:RefreshSoundChoices();return
-                end
-                ns.Settings.SetSoundRandom(row.soundKey,false)
-            end
             if option and onChoose then onChoose(option.key) end
-            if row.soundKey then row:RefreshSoundChoices() end
         end)
         ns.Tooltips.Bind(b, function()
             local choice = (row.choices or {})[offset + i]
@@ -1555,26 +1534,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         control:SetChoiceOpen(true)
     end)
     function row:SetChoices(choices, selected, displayOverride)
-        if self.soundKey then
-            self.soundChoices=choices or {}
-            local favorites,random=ns.Settings.GetSoundFavorites(self.soundKey)
-            self.favoriteSet={}
-            for _,key in ipairs(favorites)do self.favoriteSet[key]=true end
-            choices={{key="random:favorites",label=RowFormat(self,"Random favorites (%d)",#favorites)}}
-            local present={}
-            for _,choice in ipairs(self.soundChoices)do
-                choices[#choices+1]=choice
-                present[choice.key]=true
-            end
-            -- Preserve temporarily unavailable favorites and let players remove
-            -- them even if the SharedMedia provider is no longer installed.
-            for _,key in ipairs(favorites)do
-                if not present[key] then
-                    choices[#choices+1]={key=key,label=RowFormat(self,"%s (unavailable)",key:gsub("^lsm:",""))}
-                end
-            end
-            if random then selected="random:favorites" end
-        end
         self.allChoices=grouped and (choices or {}) or nil
         self.choices = choices or {}
         if grouped then RebuildChoices() end
@@ -1582,46 +1541,6 @@ function Widgets.ChoiceRow(parent, caption, detail, onChoose, onReset, above, fo
         self.displayOverride=displayOverride
         PaintValue()
         if popup:IsShown() then Render() end
-    end
-    function row:RefreshSoundChoices()
-        if not self.soundKey then return end
-        self:SetChoices(self.soundChoices or {},ns.Settings.Get(self.soundKey))
-        self:SetModified(ns.Settings.IsModified(self.soundKey))
-    end
-    -- Optional sound-specific affordance on the existing virtualized dropdown.
-    -- Reuse the Quick Actions star cell, the same catcher and scrolling owner.
-    function row:EnableSoundFavorites(key)
-        if self.soundKey then return end
-        self.soundKey=key
-        for i,entry in ipairs(items)do
-            local star=CreateFrame("Button",nil,entry.button)
-            star:SetSize(28,27);star:SetPoint("RIGHT",entry.button,"RIGHT",-2,0)
-            star:SetFrameLevel(entry.button:GetFrameLevel()+1)
-            star:RegisterForClicks("LeftButtonUp")
-            star.glyph=star:CreateTexture(nil,"ARTWORK")
-            star.glyph:SetSize(19,19);star.glyph:SetPoint("CENTER")
-            star.glyph:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\QuickActionGlyphs.png")
-            star.glyph:SetTexCoord(225/256,255/256,1/64,31/64)
-            if Chrome and Chrome.Sharp then Chrome.Sharp(star.glyph) end
-            star:Hide();entry.star=star
-            star:EnableMouseWheel(true)
-            star:SetScript("OnMouseWheel",function(_,delta)
-                local handler=popup:GetScript("OnMouseWheel")
-                if handler then handler(popup,delta) end
-            end)
-            star:SetScript("OnClick",function()
-                local opt=(row.choices or {})[offset+i]
-                if not opt or opt.heading or opt.key=="random:favorites" then return end
-                if ns.Settings.ToggleSoundFavorite(key,opt.key) then row:RefreshSoundChoices()
-                elseif ns.Tooltips then ns.Tooltips.Show(star,{title=RowText(row,"Favorites"),detail=RowText(row,"Up to 64 favorites per sound.")}) end
-            end)
-            ns.Tooltips.Bind(star,function()
-                local opt=(row.choices or {})[offset+i]
-                if not opt then return end
-                return {title=RowText(row,row.favoriteSet and row.favoriteSet[opt.key] and "Remove favorite" or "Add favorite"),
-                    detail=RowText(row,"Choose Random favorites to shuffle these sounds."),anchor="LEFT"}
-            end)
-        end
     end
     function row:SetAvailable(enabled, reason)
         self.available = enabled and true or false

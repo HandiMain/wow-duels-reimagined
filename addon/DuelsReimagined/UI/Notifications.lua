@@ -614,11 +614,11 @@ local function DefaultNotificationSound(kind)
         or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
     return path,duration
 end
-local function NotificationSound(state,sample)
+local function NotificationSound(state)
     local kind=NotificationKind(state)
     local setting=Settings.GetNotificationSoundKey(kind)
     local catalogue=ns.CountdownAudio
-    local key=catalogue.SelectSound(setting,sample,function(v)return catalogue.IsNotificationAvailable(kind,v)end)
+    local key=Settings.Get(setting)
     local path,duration=catalogue.ResolveNotificationSound(kind,key)
     if not path then
         path,duration=DefaultNotificationSound(kind)
@@ -628,7 +628,7 @@ local function NotificationSound(state,sample)
 end
 function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
-    return NotificationSound(state,true)
+    return NotificationSound(state)
 end
 local function Play()
     if shownSound or not Settings.Get("notificationSounds") then return end
@@ -642,14 +642,13 @@ local function Play()
     -- Samples must not consume the real notice's sound throttle.
     local previous=sample and lastPreviewSound or warning and lastWarning or lastSound
     if type(now)~="number" or now-previous<(warning and WARNING_SOUND_SECONDS or 4.1) then return end
-    local path,duration,setting,key=NotificationSound(current and current.kind,sample)
+    local path,duration,_,key=NotificationSound(current and current.kind)
     if not path then return end
     local custom=key~="notification:default"
     if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration,custom) then
         -- Only an accepted custom cue extends the card's existing reading time.
         -- SharedMedia's duration is a bounded estimate, not measured playback.
         lifetime.soundDuration=custom and duration or nil
-        ns.CountdownAudio.RememberSound(setting,key,sample)
         if sample then lastPreviewSound=now elseif warning then lastWarning=now else lastSound=now end
     end
 end

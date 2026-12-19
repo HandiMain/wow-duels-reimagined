@@ -188,28 +188,6 @@ function A.GetNotificationChoices(kind,selected)
     return out
 end
 
--- Selection history is session-only and isolated from samples.
--- The settings owner stores stable IDs; no playback, timers or media handles here.
-local lastLive,lastPreview={},{}
-function A.SelectSound(key,preview,isAvailable)
-    local fallback=Settings.Get(key)
-    local list,random=Settings.GetSoundFavorites(key)
-    if not random then return fallback end
-    local history=preview and lastPreview or lastLive
-    local valid,alternate={},{}
-    for _,value in ipairs(list)do
-        if isAvailable(value) then
-            valid[#valid+1]=value
-            if value~=history[key] then alternate[#alternate+1]=value end
-        end
-    end
-    local pool=#alternate>0 and alternate or valid
-    return #pool>0 and pool[math.random(#pool)] or fallback
-end
-function A.RememberSound(key,value,preview)
-    local history=preview and lastPreview or lastLive
-    if key then history[key]=value end
-end
 local countdownSelections={}
 function A.ResetCountdownSelection(preview,world)
     local owner=preview and (world and "countdownPreview" or "preview") or "countdown"
@@ -370,14 +348,14 @@ function A.Play(stage,preview,context,world)
     local setting=Settings.CountdownKey(context,"duelCountdownSoundPack")
     local selection=countdownSelections[owner]
     if not selection or selection.setting~=setting or stage>=selection.stage then
-        selection={setting=setting,key=A.SelectSound(setting,preview,A.IsAvailable)}
+        selection={setting=setting,key=Settings.Get(setting)}
         countdownSelections[owner]=selection
     end
     selection.stage=stage
-    local key,choice,shared=ResolveCue(available,setting,selection.key)
+    local _,choice,shared=ResolveCue(available,setting,selection.key)
     local path=shared or (choice and choice.folder..stage..".ogg")
     local played=PlayPath(path,Settings.GetCountdown(context,"duelCountdownAudioChannel") or "SFX",owner,1)
-    if played then A.RememberSound(setting,key,preview) end
+
     return played
 end
 function A.PlayFight(preview,context,world)
@@ -386,12 +364,11 @@ function A.PlayFight(preview,context,world)
     if not Settings.GetCountdown(context,"duelCountdownVisual") or not Settings.GetCountdown(context,"duelFightSounds") then return nil end
     RefreshCatalog()
     local setting=Settings.CountdownKey(context,"duelFightSoundPack")
-    local key,choice,shared=ResolveCue(fightPacks,setting,A.SelectSound(setting,preview,A.IsFightAvailable))
+    local _,choice,shared=ResolveCue(fightPacks,setting,Settings.Get(setting))
     -- SharedMedia supplies no duration metadata. Keep the existing bounded
     -- stage timer and allow up to five seconds for an arbitrary clip.
     local duration=shared and 4.95 or choice and choice.duration or .5
     if PlayPath(shared or (choice and choice.path),Settings.GetCountdown(context,"duelFightAudioChannel") or "SFX",owner,duration+.05) then
-        A.RememberSound(setting,key,preview)
         return duration
     end
 end
@@ -401,7 +378,7 @@ function A.PlayResult(which,preview,world)
     if Settings.Get("duelResultVisual")~=true or Settings.Get(prefix.."Sounds")~=true then return false end
     RefreshCatalog()
     local setting=prefix.."SoundPack"
-    local key,choice,shared=ResolveCue(resultPacks[which],setting,A.SelectSound(setting,preview,function(v)return A.IsResultAvailable(which,v)end))
+    local _,choice,shared=ResolveCue(resultPacks[which],setting,Settings.Get(setting))
     local owner=preview and (world and "resultPreview" or "preview") or which
     if preview and not Audio.CanPlay(owner) then return false end
     A.Stop(preview and owner or "preview")
@@ -411,7 +388,7 @@ function A.PlayResult(which,preview,world)
     local seconds=choice and choice.duration+.25 or 5.85
     local played=PlayPath(shared or (choice and choice.path),
         Settings.Get(prefix.."AudioChannel") or "SFX",owner,seconds)
-    if played then A.RememberSound(setting,key,preview) end
+
     return played
 end
 -- Never preempt a live cue. The normal cue functions can preempt this sample.
@@ -427,11 +404,11 @@ function A.PreviewCue(which,state,context)
     elseif which=="victory" or which=="defeat" then return A.PlayResult(which,true)
     elseif which=="boundary" then return A.PlayBoundary(true)
     elseif which=="notification" and ns.Notifications and ns.Notifications.GetPreviewSoundPath then
-        local path,duration,setting,key=ns.Notifications.GetPreviewSoundPath(state)
+        local path,duration=ns.Notifications.GetPreviewSoundPath(state)
         if path then
             A.Stop("preview")
             local played=PlayPath(path,"SFX","preview",duration or 10)
-            if played then A.RememberSound(setting,key,true) end
+
             return played
         end
     end

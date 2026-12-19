@@ -393,7 +393,6 @@ local soundPack=Widgets.ChoiceRow(countdownCard,"Countdown sound",
     "Choose a game voice pack, a built-in cue or a SharedMedia sound repeated for 3, 2 and 1.",
     function(key) Settings.Set("duelCountdownSoundPack",key) end,
     function() Settings.Reset("duelCountdownSoundPack") end,false,false,true)
-soundPack:EnableSoundFavorites("duelCountdownSoundPack")
 soundPack.BeforeOpen=function()
     local key=Settings.Get("duelCountdownSoundPack")
     soundPack:SetChoices(ns.CountdownAudio.GetChoices(key),key)
@@ -412,7 +411,6 @@ local fightPack=Widgets.ChoiceRow(countdownCard,"FIGHT! sound effect",
     "Choose an announcer voice, sword effect or SharedMedia sound, independently of countdown sounds.",
     function(key) Settings.Set("duelFightSoundPack",key) end,
     function() Settings.Reset("duelFightSoundPack") end,false,false,true)
-fightPack:EnableSoundFavorites("duelFightSoundPack")
 fightPack.BeforeOpen=function()
     local key=Settings.Get("duelFightSoundPack")
     fightPack:SetChoices(ns.CountdownAudio.GetFightChoices(key),key)
@@ -445,7 +443,6 @@ local function ResultAudio(kind,title,prefix,top,enabled)
         local key=Settings.Get(packKey)
         pack:SetChoices(ns.CountdownAudio.GetResultChoices(kind,key),key)
     end
-    pack:EnableSoundFavorites(packKey)
     pack.BeforeOpen=RefreshChoices
     MarkPosition(pack,resultCard,top-35)
     RegisterOption(packKey,packCaption,kind=="victory" and "Choose the victory sound" or "Choose the defeat sound","combatvisuals",pack)
@@ -805,7 +802,6 @@ do
             local toggle,key=Toggle("sound",prefix.."Sounds",enabledLabel,enabledHelp)
             local function On()return VisualOn() and Settings.Get(key)==true end
             local pack=Choice("sound",prefix.."SoundPack",packLabel,packHelp,source,false,true,On)
-            pack:EnableSoundFavorites(Key(prefix.."SoundPack"))
             Choice("sound",prefix.."AudioChannel",channelLabel,channelHelp,
                 function()return ChoiceLabels(Settings.GetCountdownChannels())end,false,false,On)
             cfg.audio[#cfg.audio+1]={row=pack,toggle=toggle,key=key,cue=cue,visualOn=VisualOn}
@@ -857,7 +853,6 @@ do
         local help="Choose the sound for this notification."
         local row=Widgets.ChoiceRow(hudNotificationsCard,label,help,
             function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false,false,true)
-        if kind~="warning" then row:EnableSoundFavorites(key) end
         local function RefreshChoices()
             local value=Settings.Get(key)
             row:SetChoices(ns.CountdownAudio.GetNotificationChoices(kind,value),value)

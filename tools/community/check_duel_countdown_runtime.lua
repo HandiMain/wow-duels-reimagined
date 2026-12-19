@@ -58,7 +58,7 @@ local ns={Settings={Get=function(k)
     CountdownKey=function(context,key)
         if context=="showdown" or context=="ranked" then return context..key:gsub("^duel","") end
         return key
-    end,GetSoundFavorites=function()return {},false end,
+    end,
     GetDefault=function(k)
         if k:find("CountdownSoundPack",1,true) then return "pack:Overwatch/Wrecking Ball" end
         if k:find("FightSoundPack",1,true) then return "fight:mortal_kombat" end

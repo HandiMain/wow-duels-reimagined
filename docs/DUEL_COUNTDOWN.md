@@ -72,3 +72,7 @@ Owner accepted the premium finish in-game and had previously accepted the animat
 ## Bundled defaults and metallic tick retirement — December 16
 
 Owner requested Victory 1, Defeat 4, Overwatch / Wrecking Ball (3/2/1), and Mortal Kombat as defaults. The old metallic tick asset and selection are retired. Existing valid per-character selections, favorites, shuffle, toggles, channels and result fades are preserved; retired tick selections resolve to the new category default and are rejected as favorites. Ranked and Showdown use the same defaults while retaining their separate preferences. Missing providers retain their saved choice and fall back to the bundled category default, or silence if that catalogue entry is unavailable. No audio re-encoding, new recordings, timers or ranking behavior. Supersedes historical metallic-tick and Defeat 2 defaults above. Live testing and distribution rights remain open.
+
+### Sound selection simplification
+
+Sound favourites and random playback have been retired. Each cue uses its explicitly selected sound (or the existing category default when unavailable); previews, channels, countdown sequence consistency and result fades are unchanged. Obsolete sound favourite lists are removed on load without touching other preferences.
