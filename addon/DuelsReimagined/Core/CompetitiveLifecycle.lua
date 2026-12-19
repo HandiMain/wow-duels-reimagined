@@ -15,6 +15,10 @@ local status="disabled"
 -- convert a completed loss, or change the mode of an accepted duel.
 local intent,lastRematchMode,lastRematchID,lastRequestedMode
 local lastRankPresentation
+local lastSettlement
+-- Reuse the existing bounded result timer. A received exact echo is an
+-- acknowledgment, not a second result or proof of a player's identity.
+local RESULT_TIMEOUT,RESULT_RETRY,RESULT_ATTEMPTS,RESULT_GRACE=12,2,3,.75
 -- Exact frozen agreement, not the character's preferred challenge mode.
 function P.GetRankedCountdownCycle()
     if match and match.phase=="accepted" and match.candidate then return match.cycle end
@@ -131,7 +135,8 @@ function P.GetSnapshot()
         integrityReview=P.CanCommunicate() and integrityReview and node and integrityReview.Snapshot(node.GetEvidenceRevision(),Now()) or nil,
         preferredMode=P.GetPreferredMode(),duelMode=P.GetDuelMode(),
         duelReason=intent and intent.reason,requestedMode=P.GetChallengeMode(),
-        lastRequestedMode=lastRequestedMode,lastCountdownMode=lastRematchMode=="ranked" and "Ranked candidate" or lastRematchMode=="unranked" and "Unranked" or nil}
+        lastRequestedMode=lastRequestedMode,lastCountdownMode=lastRematchMode=="ranked" and "Ranked candidate" or lastRematchMode=="unranked" and "Unranked" or nil,
+        lastSettlementSeconds=lastSettlement and lastSettlement.seconds,lastSettlementPath=lastSettlement and lastSettlement.path}
 end
 function P.GetDiagnosticResources()
     return {pending=(match and 1 or 0)+(catchup and 1 or 0)+(replyActive and 1 or 0),
@@ -406,7 +411,16 @@ local function ReceiveResult(body,sender)
     local t=tonumber(stamp);local now=EpochNow()
     if not t or not now or stamp~=tostring(t) or t<1 or math.abs(now-t)>60 then return end
     if x then
-        if x.collector and x.collector.Receive(body,x.peer.guid) then x.peerTime=t end
+        -- An exact echo from the frozen peer acknowledges receipt of our
+        -- full local statement, including session, cycle, outcome and clock.
+        -- Never feed an echo to the collector as an opponent observation.
+        if x.phase=="settling" and body==x.body then
+            x.ackAt=x.ackAt or Now()
+            return
+        end
+        if x.collector and x.collector.Receive(body,x.peer.guid) then
+            x.peerTime=t;x.peerBody=body
+        end
         return
     end
     -- Only the last directly settled session, within its bounded receive
@@ -416,7 +430,18 @@ local function ReceiveResult(body,sender)
         or not Available() or InCombat() or ns.DuelDetection.GetSnapshot().state~="idle" then return end
     local me=ns.Group.ReadPlayerIdentity("player")
     if not me or me.guid~=peer.settledLocal then return end
-    local alternative,reason=ns.ResultConfirmation.ReviewLatePeerStatement(peer.settledRecord,body,peer.guid)
+    local record=peer.settledRecord
+    local localBody=record.player1==me.guid and record.statement1 or record.statement2
+    if body==localBody then return end -- delayed acknowledgment, not a new claim
+    local alternative,reason=ns.ResultConfirmation.ReviewLatePeerStatement(record,body,peer.guid)
+    -- If an acknowledgment was lost, answer an exact retransmission only
+    -- inside the original settlement window, with the original send budget.
+    -- No new timer and never echo an acknowledgment back.
+    if reason=="duplicate" and peer.echoUntil and at<peer.echoUntil
+        and (peer.echoAttempts or 0)<RESULT_ATTEMPTS and at>=(peer.nextEcho or 0) then
+        peer.echoAttempts=(peer.echoAttempts or 0)+1;peer.nextEcho=at+RESULT_RETRY
+        Send("R1",body,peer)
+    end
     if not alternative then
         if reason=="incompatible_claim" and not peer.lateReviewNoted then
             peer.lateReviewNoted=true
@@ -529,7 +554,8 @@ local function FinalizeObservation(r)
             x.localTime=stamp;x.body=body
             local a,b=x.me,x.peer.guid;if b<a then a,b=b,a end
             x.matchID=ns.Client.Kind().."|"..a.."|"..b.."|"..candidate.session
-            x.phase="settling";x.deadline=now+12;x.nextResult=now;x.sends=0
+            x.phase="settling";x.settlementStarted=now;x.deadline=now+RESULT_TIMEOUT;x.nextResult=now;x.sends=0
+            x.nextEcho=now;x.echoAttempts=0
             known={guid=x.peer.guid,key=x.peer.key,route=x.peer.route,expires=now+600}
             x.recordNotice=notice;notice=nil
             status="pending";Arm()
@@ -540,7 +566,7 @@ local function FinalizeObservation(r)
     if notice then RecordCall("EmitRecordNotice",notice,false) end
     Refresh()
 end
-local function Settle(x)
+local function Settle(x,early)
     x.collector.Close()
     local evidence=x.collector.Snapshot()
     match=nil
@@ -556,6 +582,10 @@ local function Settle(x)
     end
     if CommitNode() then
         status="peer_evidence_saved"
+        local finished=Now()
+        if finished and x.settlementStarted and finished>=x.settlementStarted then
+            lastSettlement={seconds=finished-x.settlementStarted,path=early and "acknowledged" or "timeout"}
+        end
         if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_saved") end
         -- Keep only this direct pair in memory for the existing R1 freshness
         -- window. Any accepted alternative uses the same durable ledger.
@@ -563,10 +593,32 @@ local function Settle(x)
         if known and at and known.guid==x.peer.guid then
             known.settledRecord=evidence.record;known.settledLocal=x.me
             known.resultUntil=math.min(known.expires,at+60)
+            if early then
+                known.echoUntil=x.deadline;known.echoAttempts=x.echoAttempts;known.nextEcho=x.nextEcho
+            end
         end
         FlushRecord(x,true)
         StartSync()
     else if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_store_failed") end;status="unconfirmed";FlushRecord(x,false);Refresh() end
+end
+-- A successful API send alone is not delivery. Early completion needs
+-- complementary validated statements, the peer's exact acknowledgment of
+-- ours, and an accepted send of our acknowledgment of theirs. Keep a short
+-- grace for any conflicting claim already in flight; otherwise retain the
+-- full timeout and the existing post-settlement evidence review.
+local function TickSettlement(x,now)
+    if now>=x.deadline then Settle(x,false);return end
+    if now>=x.nextResult and x.sends<RESULT_ATTEMPTS then
+        Send("R1",x.body,x.peer);x.sends=x.sends+1;x.nextResult=now+RESULT_RETRY
+    end
+    if not x.peerTime or not x.peerBody or x.collector.Snapshot().state~="matched" then return end
+    if now>=(x.nextEcho or 0) and (x.echoAttempts or 0)<RESULT_ATTEMPTS and not (x.ackAt and x.echoSentAt) then
+        x.echoAttempts=(x.echoAttempts or 0)+1;x.nextEcho=now+RESULT_RETRY
+        if Send("R1",x.peerBody,x.peer) then x.echoSentAt=x.echoSentAt or now end
+    end
+    if x.ackAt and x.echoSentAt and now>=math.max(x.ackAt,x.echoSentAt)+RESULT_GRACE then
+        Settle(x,true)
+    end
 end
 Tick=function()
     local now=Now()
@@ -587,10 +639,7 @@ Tick=function()
         elseif x.phase=="unranked" then
             match=nil;status="unranked"
         elseif x.phase=="settling" then
-            if now>=x.deadline then Settle(x)
-            elseif now>=x.nextResult and x.sends<3 then
-                Send("R1",x.body,x.peer);x.sends=x.sends+1;x.nextResult=now+2
-            end
+            TickSettlement(x,now)
         end
     end
     -- No persistent polling during an accepted duel. It resumes only on

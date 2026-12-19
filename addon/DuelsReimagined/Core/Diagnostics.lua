@@ -483,6 +483,11 @@ Check("Ranked exchange","health",function()
         local requested=p.lastRequestedMode=="Ranked" and "Ranked" or p.lastRequestedMode=="Unranked" and "Unranked" or "Unknown"
         detail=detail.."\nLast challenge: "..requested.."; countdown: "..p.lastCountdownMode
     end
+    local seconds,path=Plain(p.lastSettlementSeconds),Plain(p.lastSettlementPath)
+    if type(seconds)=="number" and seconds>=0 and seconds<=999
+        and (path=="acknowledged" or path=="timeout") then
+        detail=detail..string.format("\nLast saved ranked confirmation: %.1f s (%s)",seconds,path)
+    end
     return ready and "PASS" or "SKIP",detail
 end)
 Check("Tournament availability","health",function()
@@ -1049,6 +1054,8 @@ local function SafeTechnicalDetail(id,value)
             local requested,mode=value:match("^Last challenge: (%a+); countdown: ([%a ]+)$")
             if (requested=="Ranked" or requested=="Unranked" or requested=="Unknown")
                 and (mode=="Ranked candidate" or mode=="Unranked") then return value end
+            local seconds,path=value:match("^Last saved ranked confirmation: (%d+%.%d) s %((%a+)%)$")
+            if seconds and tonumber(seconds)<=999 and (path=="acknowledged" or path=="timeout") then return value end
         end
         if key=="Competitive evidence integrity" and value:match("^%d+ matched; %d+ disputed; %d+ missing clock; %d+ clock disputes%. Local reconstruction and existing peer summary verified; origin and completeness unknown%. No cheating determination%.$") then return value end
         if value=="Ranked season has not opened." or value=="Ranked season has not opened. No peer evidence assessed." then return value end

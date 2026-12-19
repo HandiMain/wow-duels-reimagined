@@ -248,3 +248,133 @@ do
     assert(L.GetResultRating(18)==nil)
 end
 print("Committed rating readback: PASS (exact canonical match, both signs, pending, unrelated cycle, refused commit)")
+
+-- Two isolated lifecycle owners exchange genuine collector statements over a
+-- controlled packet queue. Only the transport and persistence boundary are
+-- mocked: the production settlement, collector and commit path run unchanged.
+do
+    local function Up(fn,want,value,set)
+        for i=1,255 do
+            local k,v=debug.getupvalue(fn,i)
+            if not k then break end
+            if k==want then
+                if set then debug.setupvalue(fn,i,value) end
+                return v
+            end
+        end
+        error("missing settlement fixture upvalue: "..want)
+    end
+    local ids={"Player-1-A","Player-2-B"}
+    local names={"Alpha-Realm","Beta-Realm"}
+    local stamp=1797500000
+    local oldClock=GetServerTime
+    GetServerTime=function()return stamp end
+    local function Fixture(drop,conflict)
+        local peers,queue={},{}
+        local start=now
+        for i=1,2 do
+            local other=3-i
+            local saved,observed=0,0
+            local node={}
+            local n={Client={Kind=function()return "retail" end},
+                Group={ReadPlayerIdentity=function()return {guid=ids[i]}end},
+                OpponentDiscovery={NormalizeSender=function(v)return v end},
+                DuelDetection={GetSnapshot=function()return {state="idle"}end},
+                Communication={IsAvailable=function()return true end,
+                    Send=function(tag,body,channel,target)
+                        assert(tag=="R1" and channel=="WHISPER" and target==names[other])
+                        queue[#queue+1]={from=i,to=other,body=body}
+                        return true
+                    end}}
+            n.CompetitiveStorage={CurrentPeerSchedule=function()return {season=1}end,
+                PeerEpoch=function()return stamp-100 end,
+                CommitPeerNode=function(candidate)assert(candidate==node);saved=saved+1;return true end}
+            assert(loadfile("addon/DuelsReimagined/Core/ResultConfirmation.lua"))("DuelsReimagined",n)
+            function node.Observe(record,t1,t2)
+                assert(n.ResultConfirmation.ValidatePeerRecord(record) and t1==stamp and t2==stamp)
+                observed=observed+1;return true,"merged"
+            end
+            function node.ReplaySeasonPeer()return {season=1,changes={}}end
+            assert(loadfile("addon/DuelsReimagined/Core/CompetitiveLifecycle.lua"))("DuelsReimagined",n)
+            local L=n.CompetitiveLifecycle
+            L.CanCommunicate=function()return true end
+            local session="fixture-a:fixture-b"
+            local body=assert(n.ResultConfirmation.MakePeerStatement({scope="PEER",client="retail",me=ids[i],peer=ids[other],cycle=i,
+                agreement={scope="PEER",state="candidate",candidate=true,rankEligible=false,session=session}},
+                {scope="LOCAL",client="retail",id=i,kind="standard",rankEligible=false,opponent={guid=ids[other]},
+                outcome=i==1 and "won" or "lost",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,
+                resultObserved=true,conflict=false,endType="knockout",observedAt=stamp}))
+            local collector=n.ResultConfirmation.NewPeer("retail",session,ids[i],ids[other]);assert(collector.Receive(body,ids[i]))
+            local x={phase="settling",cycle=i,me=ids[i],peer={guid=ids[other],key=names[other],route=names[other]},
+                collector=collector,localTime=stamp,body=body,settlementStarted=start,deadline=start+12,nextResult=start,
+                nextEcho=start,sends=0,echoAttempts=0,matchID="retail|"..ids[1].."|"..ids[2].."|"..session}
+            local receive=Up(L.Initialize,"ReceiveResult")
+            local commit=Up(receive,"CommitNode")
+            local tick=Up(Up(Up(L.Initialize,"FinalizeObservation"),"Arm"),"Tick")
+            local settle=Up(Up(tick,"TickSettlement"),"Settle")
+            Up(settle,"StartSync",function()end,true) -- unrelated ledger sync
+            Up(commit,"node",node,true)
+            Up(L.GetResultRating,"match",x,true)
+            Up(L.GetResultRating,"lastRematchID",i,true)
+            Up(L.GetResultRating,"lastRematchMode","ranked",true)
+            Up(receive,"known",{guid=ids[other],key=names[other],route=names[other],expires=start+600},true)
+            peers[i]={L=L,x=x,tick=tick,receive=receive,body=body,counts=function()return saved,observed end}
+        end
+        local function Pump()
+            local current=queue;queue={}
+            for _,m in ipairs(current)do
+                local echo=m.body==peers[m.to].body
+                if not drop or not drop(m,echo) then peers[m.to].receive(m.body,names[m.from]) end
+            end
+        end
+        local function Step(offset)
+            now=start+offset
+            for _,p in ipairs(peers)do p.tick()end
+            Pump()
+        end
+        if conflict=="spoof" then
+            peers[1].receive(peers[1].body,"Wrong-Realm")
+            assert(not peers[1].x.ackAt,"unrelated sender not an acknowledgment")
+        end
+        return peers,Step,start
+    end
+    local function Run(drop,limit,conflict)
+        local peers,step,start=Fixture(drop,conflict)
+        for i=1,limit*2 do step(i*.5)end
+        return peers,start
+    end
+    local p=Run(nil,3,"spoof")
+    for _,v in ipairs(p)do
+        local saved,observed=v.counts()
+        assert(saved==1 and observed==1 and v.L.GetSnapshot().lastSettlementPath=="acknowledged")
+        assert(v.L.GetSnapshot().lastSettlementSeconds<=3)
+    end
+    for _,v in ipairs(p)do v.tick();assert(v.counts()==1,"only one durable commit")end
+    -- Drop the first ordinary claim; bounded original retry recovers it.
+    local dropped=false
+    p=Run(function(m,echo)if not echo and m.from==1 and not dropped then dropped=true;return true end end,6)
+    for _,v in ipairs(p)do assert(v.counts()==1 and v.L.GetSnapshot().lastSettlementPath=="acknowledged")end
+    -- One lost acknowledgment: the first client can finish while its
+    -- peer retries; the settled peer answers an exact duplicate in budget.
+    dropped=false
+    p=Run(function(m,echo)if echo and m.from==2 and not dropped then dropped=true;return true end end,7)
+    for _,v in ipairs(p)do assert(v.counts()==1 and v.L.GetSnapshot().lastSettlementPath=="acknowledged")end
+    -- Lost echoes cannot cause a missing-match failure or invent delivery.
+    p=Run(function(_,echo)return echo end,6)
+    for _,v in ipairs(p)do assert(v.counts()==0 and v.L.GetResultRating(v.x.cycle)=="pending")end
+    p=Run(function(_,echo)return echo end,12)
+    for _,v in ipairs(p)do assert(v.counts()==1 and v.L.GetSnapshot().lastSettlementPath=="timeout")end
+    -- Acknowledgments without a complementary claim are never enough.
+    local fixture,step=Fixture(function(m,echo)return m.from==2 and not echo end)
+    fixture[1].receive(fixture[1].body,names[2])
+    for i=1,24 do step(i*.5)end
+    assert(fixture[1].counts()==0 and fixture[1].L.GetResultRating(1)=="unconfirmed")
+    -- A changed peer claim arriving during the grace period remains disputed.
+    fixture,step=Fixture()
+    step(.5)
+    fixture[1].receive((fixture[2].body:gsub("|lost|","|won|")),names[2])
+    for i=2,24 do step(i*.5)end
+    assert(fixture[1].counts()==0 and fixture[1].L.GetResultRating(1)=="unconfirmed")
+    GetServerTime=oldClock
+end
+print("Ranked acknowledged settlement: PASS (two lifecycle owners, matched statements, bounded retries, missing acknowledgment fallback, false echo, conflict and single commit)")

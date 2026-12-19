@@ -267,10 +267,14 @@ do
     Check(not D.IsShareReport((share:gsub("observers=10","observers=99"))),"observer count must be bounded")
     Check(not D.IsShareReport((share:gsub("peer=Unranked","peer=PrivateCharacter"))),"only known mode labels")
     local previous,comm=ns.CompetitiveLifecycle.GetSnapshot,ns.Communication
-    ns.CompetitiveLifecycle.GetSnapshot=function()return {localRecording=true,peerEnabled=true,lastRequestedMode="Ranked",lastCountdownMode="Unranked"}end
+    ns.CompetitiveLifecycle.GetSnapshot=function()return {localRecording=true,peerEnabled=true,lastRequestedMode="Ranked",lastCountdownMode="Unranked",
+        lastSettlementSeconds=1.5,lastSettlementPath="acknowledged"}end
     ns.Communication={GetAvailability=function()return true end}
     share=D.BuildShareReport(D.Run("health"))
     Check(share:find("Last challenge: Ranked; countdown: Unranked",1,true),"last ranked handshake evidence exported")
+    Check(share:find("Last saved ranked confirmation: 1.5 s (acknowledged)",1,true),"ranked confirmation timing exported")
+    Check(not D.IsShareReport((share:gsub("1.5 s %(acknowledged%)","1.5 s (PrivateCharacter)"))),"only known confirmation path labels")
+    Check(not D.IsShareReport((share:gsub("1.5 s %(acknowledged%)","9999.0 s (acknowledged)"))),"confirmation timing bounded")
     Check(D.IsShareReport(share) and not D.IsShareReport((share:gsub("countdown: Unranked","countdown: PrivateCharacter"))),"only safe recorded mode labels")
     ns.CompetitiveLifecycle.GetSnapshot=previous;ns.Communication=comm
     ns.OpponentDiscovery=discovery;ns.CompetitiveLifecycle.GetPreferredMode=nil
