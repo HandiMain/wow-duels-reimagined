@@ -175,3 +175,76 @@ assert(R.Preview("lost",true,true))
 assert(R.CancelPreview());Advance(now+6)
 assert(completed==1 and cancelled==1 and R.GetDiagnosticResources().timers==0 and forbiddenCalls==0)
 print("Result-only presentation: PASS (no world-camera APIs, delayed combat release, preserved meter/audio, preview completion/cancel, cleanup)")
+
+-- Peer settlement normally completes after the original result hold. Keep
+-- exactly the same banner, then show the committed signed delta once.
+local rankCycle,rankState,rankDeadline=10,"pending",now+12
+ns.CompetitiveLifecycle.GetResultRating=function(id)
+    if id==rankCycle then return rankState,rankState=="confirmed" and -91 or nil,909,rankDeadline end
+end
+ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" end
+start=now;cueCount=plays
+FinishDuel(10,"lost",false)
+assert(Seen("Previous result pending"))
+Advance(start+6)
+assert(DuelsReimaginedResult:IsShown() and R.GetWidgetResultHold(10))
+Advance(start+12);rankState="confirmed";R.Refresh()
+assert(Seen("-91 Rating") and plays==cueCount+1 and R.GetWidgetResultHold(10))
+Advance(start+14);assert(DuelsReimaginedResult:IsShown())
+Advance(start+16);assert(not DuelsReimaginedResult:IsShown() and not R.GetWidgetResultHold(10))
+rankCycle,rankState,rankDeadline=11,"pending",now+12
+start=now;FinishDuel(11,"won",false)
+Advance(start+6);assert(DuelsReimaginedResult:IsShown())
+Advance(start+12);rankState="unconfirmed";R.Refresh()
+assert(Seen("Rating not confirmed"));Advance(start+16);assert(not DuelsReimaginedResult:IsShown())
+rankCycle,rankState,rankDeadline=12,"pending",now+12
+start=now;FinishDuel(12,"won",false)
+Advance(start+14);assert(not DuelsReimaginedResult:IsShown(),"missing settlement callback is bounded")
+print("Ranked result: PASS (delayed signed delta, one sound, exact-cycle hold, failed confirmation, bounded watchdog)")
+
+-- Exercise the production lifecycle's commit-to-presentation boundary with
+-- isolated mock replay rows. This is not peer exchange or a rating formula.
+do
+    local committed=true
+    local row={id="exact-match",season=1,winner="Player-1-A",loser="Player-2-B",
+        gain=100,loss=91,winnerAfter=1100,loserAfter=909}
+    local replay={season=1,changes={row}}
+    local store={CommitPeerNode=function()return committed,"fixture" end,CurrentPeerSchedule=function()return {season=1}end}
+    local isolated={CompetitiveStorage=store}
+    assert(loadfile("addon/DuelsReimagined/Core/CompetitiveLifecycle.lua"))("DuelsReimagined",isolated)
+    local L=isolated.CompetitiveLifecycle
+    local function Up(fn,want,value,set)
+        for i=1,255 do
+            local k,v=debug.getupvalue(fn,i)
+            if not k then break end
+            if k==want then
+                if set then debug.setupvalue(fn,i,value) end
+                return v
+            end
+        end
+        error("missing fixture upvalue: "..want)
+    end
+    local commit=Up(Up(L.Initialize,"ReceiveResult"),"CommitNode")
+    local node={ReplaySeasonPeer=function()return replay end}
+    Up(L.GetResultRating,"lastRematchID",17,true)
+    Up(L.GetResultRating,"lastRematchMode","ranked",true)
+    local identity={cycle=17,matchID=row.id,me=row.winner,peer=row.loser}
+    Up(L.GetResultRating,"lastRankPresentation",identity,true)
+    Up(L.GetResultRating,"match",{cycle=17,phase="settling",deadline=12},true)
+    assert(L.GetResultRating(17)=="pending" and L.GetResultRating(16)==nil)
+    Up(L.GetResultRating,"match",nil,true)
+    Up(commit,"node",node,true)
+    assert(L.GetResultRating(17)=="unconfirmed")
+    assert(commit())
+    local state,delta,rating=L.GetResultRating(17)
+    assert(state=="confirmed" and delta==100 and rating==1100)
+    identity.me,identity.peer=row.loser,row.winner
+    assert(commit());state,delta,rating=L.GetResultRating(17)
+    assert(state=="confirmed" and delta==-91 and rating==909)
+    replay.changes={{id="other-match",season=1,winner=row.winner,loser=row.loser,gain=99,winnerAfter=1099}}
+    assert(commit() and L.GetResultRating(17)=="unconfirmed")
+    replay.changes={row};committed=false
+    assert(not commit() and L.GetResultRating(17)=="unconfirmed")
+    assert(L.GetResultRating(18)==nil)
+end
+print("Committed rating readback: PASS (exact canonical match, both signs, pending, unrelated cycle, refused commit)")

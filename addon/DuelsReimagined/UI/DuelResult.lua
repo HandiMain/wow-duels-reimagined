@@ -277,9 +277,13 @@ end
 local function RefreshRankLabel(data)
     if not data or not data.live or data.series or data.privateTournament or data.tournament then return end
     local L=ns.CompetitiveLifecycle
-    if not data.unranked and L and L.GetRematchMode and L.GetRematchMode(data.auditCycle)=="unranked" then
-        data.unranked=true;rank.label:SetText(Tr("Unranked duel"))
-    end
+    local state,delta
+    if L and L.GetResultRating then state,delta=L.GetResultRating(data.auditCycle)
+    elseif L and L.GetRematchMode and L.GetRematchMode(data.auditCycle)=="unranked" then state="unranked" end
+    local label=state=="confirmed" and Fmt("%+d Rating",delta)
+        or Tr(state=="unranked" and "Unranked duel" or state=="pending" and "Previous result pending" or "Rating not confirmed")
+    data.rankState=state
+    if data.rankText~=label then data.rankText=label;rank.label:SetText(label) end
 end
 local function Progress(v)
     local p=math.max(0,math.min(1,v))
@@ -337,6 +341,7 @@ end
 -- the confirmed ordinary live result may reveal during known lockdown.
 local function HoldResult(data,seconds)
     data.exiting=false
+    local started=Now();data.holdUntil=started and started+seconds or nil
     Arm(seconds,function()
         -- A missing callback must still resolve into a readable result.
         -- Never keep the banner or its notification reservation indefinitely.
@@ -346,6 +351,20 @@ local function HoldResult(data,seconds)
             HoldResult(data,5.3)
             return
         end
+        local L=ns.CompetitiveLifecycle
+        if data.live and not data.privateTournament and not data.series and L and L.GetResultRating and not data.rankWaited then
+            local state,_,_,untilTime=L.GetResultRating(data.auditCycle)
+            local now=Now()
+            if state=="pending" and now and Number(untilTime) and untilTime>=now then
+                -- Keep the exact result visible until the existing bounded
+                -- peer window closes; never extend its sound or replay it.
+                data.rankWaited=true;data.waitingRank=true
+                FadeResultSound(data)
+                HoldResult(data,math.min(13,untilTime-now+.75))
+                return
+            end
+        end
+        data.waitingRank=nil
         data.exiting=true
         CancelCombatRetry()
         FadeResultSound(data)
@@ -585,6 +604,7 @@ local function MeterResult(_,cycle,totals)
     if not data or not data.live or data.auditCycle~=cycle or data.privateTournament or data.series then return false,"matching result unavailable" end
     if data.meterFinished then return false,"meter presentation already resolved" end
     local wasCollecting=data.meterCollecting
+    data.waitingRank=nil;data.rankWaited=nil
     data.meterFinished=true;data.meterCollecting=false;data.meterTotals=totals
     if pending==data then return false,"queued for deferred banner" end
     if current~=data or not root or not root:IsShown() then return false,"result no longer visible" end
@@ -686,7 +706,16 @@ function R.ShowTournamentPreview(data)
 end
 function R.Refresh()
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear() end;return end
+    local prior=current and current.rankState
     RefreshRankLabel(current)
+    if current and not current.exiting and current.rankState~="pending"
+        and (current.waitingRank or prior=="pending") then
+        local now=Now()
+        local waiting=current.waitingRank;current.waitingRank=nil
+        if waiting or now and current.holdUntil and current.holdUntil<now+3.2 then
+            HoldResult(current,3.2)
+        end
+    end
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()

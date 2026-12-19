@@ -1041,7 +1041,7 @@ local function Paint()
     selectedTargetGuid=kind=="selected" and target.guid or nil
     ns.OpponentDiscovery.SetRenewalTarget(not Combat() and selectedTargetGuid and
         (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(selectedTargetGuid)==true) and selectedTargetGuid or nil)
-    local actions=(kind=="selected" or kind=="result") and ns.Showdown and ns.Showdown.GetRematchState(snap)
+    local actions=kind=="selected" and ns.Showdown and ns.Showdown.GetRematchState(snap)
     Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil)
     if kind=="selected" or engaged then
         ReadRanks()
@@ -1093,7 +1093,11 @@ local function Paint()
         local lifecycle=ns.CompetitiveLifecycle
         local mode=lifecycle and lifecycle.GetRematchMode and lifecycle.GetRematchMode(shownResult.cycle)
         local requested=lifecycle and lifecycle.GetLastRequestedMode and lifecycle.GetLastRequestedMode(shownResult.cycle)
-        note:SetText(H.PresentationText(mode=="unranked" and (requested=="Ranked" and "Ranked agreement failed - Unranked" or "Unranked duel") or shownResult.rating))
+        local ratingState,delta
+        if lifecycle and lifecycle.GetResultRating then ratingState,delta=lifecycle.GetResultRating(shownResult.cycle) end
+        note:SetText(ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
+            or H.PresentationText((mode=="unranked" or ratingState=="unranked") and (requested=="Ranked" and "Ranked agreement failed - Unranked" or "Unranked duel")
+                or ratingState=="pending" and "Previous result pending" or shownResult.rating))
     elseif seriesBusy then
         state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else

@@ -273,9 +273,14 @@ Accent(.17,.95,.58,.23)
 H.Fold(true);Select(nil);assert(root:GetHeight()==42 and not root:GetScript("OnUpdate"))
 Accent(0)
 now=117;H.Fold(false);assert(root:GetHeight()==232 and VisibleText("00:04") and VisibleText("rival"))
+local rematchQueries=0
+ns.Showdown={GetRematchState=function()rematchQueries=rematchQueries+1 end}
 now=120;Publish({state="idle",last={id=1,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=120}})
 assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed") and watchedOpponent==nil)
 Accent(.40,1,.79,.34)
+assert(rematchQueries==0,"rematch controls hidden while result timer frozen")
+ns.CompetitiveLifecycle.GetResultRating=function(cycle)if cycle==1 then return "confirmed",100,1100 end end
+H.Refresh();assert(VisibleText("+100 Rating") and rematchQueries==0)
 Select("newtarget");assert(root:GetHeight()==136 and VisibleText("Victory"))
 -- Simulate the real banner owner extending its reading hold for late totals.
 local oldResult=ns.DuelResult
@@ -287,6 +292,9 @@ now=130;root:GetScript("OnUpdate")(root,.3)
 assert(root:GetHeight()==136 and VisibleText("00:07"))
 held=false;now=131;root:GetScript("OnUpdate")(root,.3)
 assert(root:GetHeight()==248 and VisibleText("newtarget") and watchedOpponent==ID("target").guid)
+assert(rematchQueries>0,"rematch controls evaluated after result hold ends")
+ns.Showdown=nil
+ns.CompetitiveLifecycle.GetResultRating=nil
 ns.DuelResult=oldResult
 Accent(0)
 now=132;Publish({state="accepted",active={id=2,opponent=rival,acceptedAt=132,countdown=3},trace={{cycle=2,reason="countdown_observed",time=132}}})

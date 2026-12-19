@@ -14,6 +14,23 @@ local status="disabled"
 -- Preference is captured once per observed challenge; never retroactively
 -- convert a completed loss, or change the mode of an accepted duel.
 local intent,lastRematchMode,lastRematchID,lastRequestedMode
+local lastRankPresentation
+-- Exact frozen agreement, not the character's preferred challenge mode.
+function P.GetRankedCountdownCycle()
+    if match and match.phase=="accepted" and match.candidate then return match.cycle end
+end
+-- Presentation reads only the currently completed cycle. A candidate is not
+-- a rating, and a delayed settlement for another cycle cannot label this one.
+function P.GetResultRating(id)
+    if id==nil or id~=lastRematchID then return end
+    if lastRematchMode=="unranked" then return "unranked" end
+    local r=lastRankPresentation
+    if r and r.cycle==id and r.delta~=nil then return "confirmed",r.delta,r.rating end
+    if match and match.cycle==id and match.phase=="settling" then
+        return "pending",nil,nil,match.deadline
+    end
+    return "unconfirmed"
+end
 function P.GetRematchMode(id)
     if id==lastRematchID then return lastRematchMode end
 end
@@ -70,6 +87,12 @@ local function Note(reason)
     end
 end
 local function Refresh()
+    -- The existing competitive view refresh invalidates the HUD. The
+    -- independent result banner only needs an exact-cycle label refresh.
+    if lastRematchID and ns.DuelResult and ns.DuelResult.Refresh then
+        local ok=pcall(ns.DuelResult.Refresh)
+        if not ok then Note("Duel result refresh failed") end
+    end
     if ns.CompetitiveUI and ns.CompetitiveUI.Refresh then
         local ok=pcall(ns.CompetitiveUI.RequestRefresh or ns.CompetitiveUI.Refresh)
         if not ok then Note("Competitive view refresh failed") end
@@ -174,6 +197,27 @@ local function AbortExchange()
     ResetPeer();match=frozen
     if pending then status="unconfirmed";Refresh() end
 end
+local function RefreshCommittedRating()
+    local r=lastRankPresentation
+    if not r or r.cycle~=lastRematchID then return end
+    r.delta,r.rating=nil,nil
+    -- The same authoritative replay that builds Hall/history. Never derive
+    -- a delta by comparing current standings or applying another formula.
+    local schedule=Read(Store.CurrentPeerSchedule)
+    local replay=schedule and node and Read(node.ReplaySeasonPeer,schedule)
+    if not replay then return end
+    for _,row in ipairs(replay.changes or {}) do
+        if row.id==r.matchID and row.season==replay.season then
+            local delta,rating
+            if row.winner==r.me and row.loser==r.peer then delta,rating=row.gain,row.winnerAfter
+            elseif row.loser==r.me and row.winner==r.peer and type(row.loss)=="number" then delta,rating=-row.loss,row.loserAfter end
+            if type(delta)=="number" and delta==math.floor(delta) and type(rating)=="number" and rating==math.floor(rating) then
+                r.delta,r.rating=delta,rating
+            end
+            return
+        end
+    end
+end
 local function CommitNode()
     local ok,why=Store.CommitPeerNode(node)
     if not ok then
@@ -181,6 +225,7 @@ local function CommitNode()
         node=nil;integrityReview=nil;CancelSync()
         return false
     end
+    RefreshCommittedRating()
     Refresh()
     return true
 end
@@ -412,6 +457,7 @@ local function FinalizeObservation(r)
     lastSeen=r.id
     local choice=intent;intent=nil
     lastRematchMode,lastRematchID,lastRequestedMode=nil,nil,nil
+    lastRankPresentation=nil
     local showdown=r.duelMode=="showdown"
     -- A frozen tournament cycle never enters ordinary history or rank settlement.
     if r.duelMode=="tournament" then
@@ -505,6 +551,9 @@ local function Settle(x)
     if t1<Store.PeerEpoch() or t2<Store.PeerEpoch() then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_epoch_mismatch") end;status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local ok,why=node.Observe(evidence.record,t1,t2)
     if not ok then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_observation_refused") end;status="unconfirmed";Note("Peer observation refused: "..tostring(why));FlushRecord(x,false);Refresh();return end
+    if x.cycle==lastRematchID then
+        lastRankPresentation={cycle=x.cycle,matchID=x.matchID,me=x.me,peer=x.peer.guid}
+    end
     if CommitNode() then
         status="peer_evidence_saved"
         if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_saved") end

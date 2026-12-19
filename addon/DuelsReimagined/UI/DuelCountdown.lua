@@ -13,7 +13,7 @@ if ns.Style and ns.Style.BindFont then ns.Style.BindFont(previewLabel,12,false) 
 previewLabel:SetPoint("TOP",root,"BOTTOM",0,12)
 previewLabel:SetText("COUNTDOWN PREVIEW");if ns.Localization then ns.Localization.Bind(previewLabel,"COUNTDOWN PREVIEW") end;previewLabel:Hide()
 local animKey={}
-local timer,cycle,deadline,shown,preview,ready,unsubscribe
+local timer,cycle,deadline,shown,preview,ready,unsubscribe,rankedAwait
 local selectedStyle="impact"
 local activeContext="countdown"
 local fightUntil
@@ -423,7 +423,7 @@ local function Clear(completed)
         if preview then ns.CountdownAudio.Stop("countdownPreview")
         else ns.CountdownAudio.Stop("countdown");ns.CountdownAudio.Stop("fight") end
     end
-    cycle,deadline,shown,preview,fightUntil=nil,nil,nil,nil,nil
+    cycle,deadline,shown,preview,fightUntil,rankedAwait=nil,nil,nil,nil,nil,nil
     activeContext="countdown"
     rankedPreview,rankedEntrance,versusData=nil,nil,nil
     introData,previewScenario,previewAudio,studioCountdownPreview=nil,nil,nil,nil
@@ -499,7 +499,7 @@ local function SampleData(scenario,livePlayer)
         a.rating="1840";b.rating="1865"
         a.rank=RankSample(1840,scenario=="placement");b.rank=RankSample(1865,false)
     end
-    local data={a,b,title=SCENARIOS[scenario],short=scenario=="rematch"}
+    local data={a,b,title=SCENARIOS[scenario]}
     if scenario=="rivalry" then data.subtitle=Tr("THE RIVALRY CONTINUES");data.detail=Fmt("Sample history: %d - %d",7,5)
     elseif scenario=="rematch" then data.subtitle=Tr("THE REMATCH")
     elseif scenario=="showdown" then data.subtitle=Fmt("ROUND %d",1)
@@ -526,7 +526,9 @@ local function RankedData()
     local snap=Read(ns.DuelDetection.GetSnapshot)
     if not Live(snap,cycle) then return end
     local a=snap.active
-    if a.duelMode~=nil or a.kind=="death_duel" then return end
+    if a.duelMode~=nil or not a.player or not a.opponent then return end
+    if a.kind~="standard" and not (a.kind=="unclassified" and a.direction=="outgoing" and a.rankedWidget==true) then return end
+    if Read(ns.CompetitiveLifecycle.GetRankedCountdownCycle)~=cycle then return end
     local agreement=Read(ns.CompetitiveLifecycle.GetSnapshot)
     if not agreement or agreement.duelMode~="Ranked candidate" or
         agreement.duelReason~="candidate" or agreement.peerState~="accepted" then return end
@@ -545,11 +547,11 @@ local function PresentationData()
         local snap=Read(ns.DuelDetection.GetSnapshot)
         if not Live(snap,cycle) then return nil end
         local a=snap.active
-        if a.kind~="standard" or not a.player or not a.opponent then return nil end
+        if not a.player or not a.opponent then return nil end
         if activeContext=="ranked" then
             data=RankedData()
             if not data then return nil end
-        elseif activeContext=="showdown" and a.duelMode=="showdown" then
+        elseif activeContext=="showdown" and a.kind=="standard" and a.duelMode=="showdown" then
             data={Side(a.player,"You",false),Side(a.opponent,"Opponent",false),title="SHOWDOWN"}
         else return nil end
         if data[1].rank and data[1].rank.provisional then data.title="PLACEMENT MATCH" end
@@ -561,8 +563,9 @@ local function PresentationData()
                 if ok and known then
                     if row and type(row.total)=="number" and row.total>0 then
                         local now=Read(GetServerTime)
-                        data.short=type(now)=="number" and type(row.last)=="number" and now>=row.last and now-row.last<=120
-                        data.subtitle=Tr(data.short and "THE REMATCH" or row.total>=5 and "THE RIVALRY CONTINUES" or "FAMILIAR OPPONENT")
+                        local recent=type(now)=="number" and type(row.last)=="number" and now>=row.last and now-row.last<=120
+                        data.short=activeContext~="ranked" and recent
+                        data.subtitle=Tr(recent and "THE REMATCH" or row.total>=5 and "THE RIVALRY CONTINUES" or "FAMILIAR OPPONENT")
                         if type(row.wins)=="number" and type(row.losses)=="number" then data.detail=Fmt("Local history: %d - %d",row.wins,row.losses) end
                     elseif not row then data.subtitle=Tr("FIRST ENCOUNTER") end
                 end
@@ -1074,6 +1077,11 @@ end
 Tick=function()
     local now=Now()
     if not now or not deadline then Clear();return end
+    if rankedAwait then
+        rankedAwait=nil
+        if RankedData() then activeContext="ranked" end
+        selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "impact"
+    end
     if not preview and (not Settings.GetCountdown(activeContext,"duelCountdownVisual") or not Live(ns.DuelDetection.GetSnapshot(),cycle)) then Clear();return end
     if preview and Read(InCombatLockdown)==true then Clear();return end
     local remaining=deadline-now
@@ -1139,9 +1147,16 @@ local function Receive(s)
         if s.active.duelMode=="showdown" and type(s.active.showdownRound)=="number" then
             activeContext="showdown"
             if Settings.GetCountdown(activeContext,"duelCountdownVisual") then SetupShowdown(s.active.showdownRound) end
-        elseif RankedData() then activeContext="ranked" end
+        elseif RankedData() then activeContext="ranked"
+        elseif s.active.duelMode==nil and ns.CompetitiveLifecycle then
+            local agreement=Read(ns.CompetitiveLifecycle.GetSnapshot)
+            -- Detector listeners have no guaranteed order. Give the
+            -- competitive owner one dispatch turn to freeze this cycle.
+            rankedAwait=s.active.rankedWidget==true or agreement and agreement.requestedMode=="Ranked"
+        end
         selectedStyle=Settings.GetCountdown(activeContext,"duelCountdownStyle") or "impact"
     elseif not deadline or candidate<deadline then deadline=candidate end
+    if rankedAwait then Arm(.02);return end
     if shown~="FIGHT!" then Tick() end
 end
 -- Layout editing uses the real renderer and a private temporary position.

@@ -178,10 +178,11 @@ now=rankedStart+2.60;driver.scripts.OnUpdate(driver,.59);assert(vs.alpha>0 and v
 Advance(rankedStart+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
 Advance(rankedStart+4);assert(not root:IsShown())
 prefs.reduceMotion=true
-ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end}
+ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end,
+    GetRankedCountdownCycle=function()return snap.active and snap.active.id end}
 ns.DuelHUD={CachedConfrontationRating=function(guid)if guid=="Player-1-A" then return 1700 end end}
-local function RankedObserve(id,mode,round)
-    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind="standard",duelMode=mode,showdownRound=round,countdown=3,
+local function RankedObserve(id,mode,round,outgoing)
+    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind=outgoing and "unclassified" or "standard",direction=outgoing and "outgoing" or "incoming",rankedWidget=outgoing==true,duelMode=mode,showdownRound=round,countdown=3,
         player={guid="Player-1-A",metadata={name="Local Player",class="PRIEST"}},
         opponent={guid="Player-2-B",metadata={name="Actual Opponent",class="WARRIOR"}}},
         trace={{cycle=id,reason="countdown_observed",time=now}}}
@@ -203,6 +204,29 @@ RankedObserve(105,"showdown",1);assert(vs:IsShown() and Text("SHOWDOWN"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 RankedObserve(106,"unranked");assert(not vs:IsShown() and Text("3"))
 snap={scope="LOCAL",state="idle"};callback(snap)
+-- Outgoing widget classification and listener-order race, with a recent
+-- opponent. Both clients keep the full observed three-stage introduction.
+local rankedCycle=ns.CompetitiveLifecycle.GetRankedCountdownCycle
+ns.CompetitiveLifecycle.GetRankedCountdownCycle=function()return nil end
+ns.CompetitiveLifecycle.GetSnapshot=function()return {requestedMode="Ranked",peerState="ready"}end
+GetServerTime=function()return 1000 end
+ns.DuelHUD.CachedConfrontationHistory=function()return {total=2,last=990,wins=1,losses=1},true end
+local start=now
+RankedObserve(108,nil,nil,true)
+assert(not root:IsShown())
+ns.CompetitiveLifecycle.GetRankedCountdownCycle=rankedCycle
+ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end
+Advance(start+.03);assert(vs:IsShown() and Text("3") and Text("THE REMATCH"))
+Advance(start+1.01);assert(vs:IsShown() and Text("2"))
+Advance(start+2.01);assert(vs:IsShown() and Text("1"))
+Advance(start+3.01);assert(not vs:IsShown() and Text("FIGHT!"))
+snap={scope="LOCAL",state="idle"};callback(snap)
+ns.DuelHUD.CachedConfrontationHistory=nil
+-- Never turn a mismatched or unconfirmed outgoing widget cycle into Ranked.
+ns.CompetitiveLifecycle.GetRankedCountdownCycle=function()return 999 end
+RankedObserve(109,nil,nil,true);Advance(now+.03);assert(not vs:IsShown() and Text("3"))
+snap={scope="LOCAL",state="idle"};callback(snap)
+ns.CompetitiveLifecycle.GetRankedCountdownCycle=rankedCycle
 -- The normal switch does not disable a confirmed ranked countdown.
 prefs.duelCountdownVisual=false;prefs.rankedCountdownVisual=true
 ns.CompetitiveLifecycle.GetSnapshot=function()return {duelMode="Ranked candidate",duelReason="candidate",peerState="accepted"}end
@@ -265,8 +289,8 @@ for scenario,title in pairs({unranked="UNRANKED DUEL",ranked="RANKED DUEL",place
     if cinematic then assert(Text(title) and Text("SHOWDOWN PREVIEW - SIMULATED"))
     else assert(Text(scenario=="final" and "LOCAL TEST - TOURNAMENT FINAL"
         or scenario=="tournament" and "LOCAL TEST - TOURNAMENT" or "COUNTDOWN PREVIEW")) end
-    Advance(start+1.01);assert(vs:IsShown()==(cinematic and scenario~="rematch"))
-    Advance(start+2.01);assert(vs:IsShown()==(cinematic and scenario~="rematch") and Text("1"))
+    Advance(start+1.01);assert(vs:IsShown()==cinematic)
+    Advance(start+2.01);assert(vs:IsShown()==cinematic and Text("1"))
     Advance(start+3.01);assert(Text("FIGHT!"))
     Advance(start+4);assert(not root:IsShown() and V.GetDiagnosticResources().timers==0 and snap==before)
 end
