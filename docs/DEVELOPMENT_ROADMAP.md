@@ -1,5 +1,7 @@
 # Duels Reimagined — Decision Roadmap
 
+**Latest resume checkpoint — 2026-12-19:** [Ranked Progression Roadmap](RANKED_PROGRESSION_ROADMAP.md) is the owner-directed next development cycle. See [complete calibration research](RANKED_CALIBRATION_RESEARCH.md) and [Duel Level / Ranked design](DUEL_LEVEL_AND_RANKED_DESIGN.md). Character-specific XP/Level 3 Ranked unlock, Glicko-1 candidate, hidden placements, optional validated warmup evidence; future build delegated, **NOT STARTED**. Resume RP00 after owner returns; preserve current develop runtime and release gates. This overrides earlier resume pointers for next feature work only; historical queues remain unchanged.
+
 Established 2026-11-30. This is the durable, ordered backlog for the next development cycle on `develop`. It preserves all 34 candidates from the consolidated reference-addon brainstorm. **No candidate is approved to build merely by appearing here.**
 
 ## Resume here
