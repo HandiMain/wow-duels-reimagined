@@ -200,7 +200,7 @@ local function Build(api,detector,client)
             or a.combatEnded>a.recoveryUntil or a.combatStarted<a.started then
             return nil,"combat timing unavailable or outside recovery window"
         end
-        if type(duration)~="number" or duration<=0 or duration>math.max(a.elapsed,span)+1 then return nil,"duration outside observed combat window" end
+        if type(duration)~="number" or duration<=0 or duration>span+1 then return nil,"duration outside observed combat window" end
         local function Own(row)
             if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end
         end
@@ -299,11 +299,19 @@ local function Build(api,detector,client)
         a.attempts[#a.attempts+1]="Attempt "..(#a.attempts+1)..": "..line
         a.detail=#detail>0 and detail or nil
         a.stable=Same(a.candidate,candidate);a.candidate=candidate
+        a.stableCount=candidate and (a.stable and (a.stableCount or 1)+1 or 1) or 0
+        local early=false
         if a.automatic then
             a.candidateReason=rejection or (not candidate and "no eligible session" or nil)
             a.attempts[#a.attempts]=a.attempts[#a.attempts].."; display gate: "..(a.candidateReason or (a.stable and "stable" or "waiting for stable sample"))
+            -- Retain the full budget for delayed/changing native segments.
+            -- Only a three-read streak close to the observed combat span
+            -- can settle early. A stale/invalid sample resets the streak.
+            local span=a.combatStarted and a.combatEnded and Number(a.combatEnded-a.combatStarted,86400)
+            early=candidate~=nil and a.stableCount>=3 and span~=nil and math.abs(candidate.seconds-span)<=1
+            if early and #a.attempts<ATTEMPTS then a.attempts[#a.attempts]=a.attempts[#a.attempts].."; early stable completion" end
         end
-        if #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
+        if early or #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
         else Schedule(WAIT,Attempt) end
     end
     local function ReadyToRead(regen)

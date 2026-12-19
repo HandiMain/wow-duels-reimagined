@@ -38,8 +38,8 @@ local function Fixture(kind)
     function f.Accept(kind,direction,mode)
         Publish({scope="LOCAL",state="accepted",active={id=11,kind=kind or "standard",direction=direction or "incoming",duelMode=mode,player={guid="Player-1-Me",display="Hidden Me Name"},opponent={guid="Player-1-Peer",display="Hidden Peer Name"}}})
     end
-    function f.Combat(on)
-        combat=on;now=now+1;Event(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+    function f.Combat(on,advance)
+        combat=on;now=now+(advance or 1);Event(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
     end
     function f.End(kind,mode)
         Publish({scope="LOCAL",state="idle",last={id=11,kind=kind,duelMode=mode,finishObserved=true,outcomeObserved=true,outcome="won"}})
@@ -95,7 +95,7 @@ do
     assert(f.p.IsActive() and f.Reads()==1,"native outgoing challenge may be researched")
     f.Combat(true);f.End("unclassified");f.Combat(false)
     f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
-    for i=1,5 do f.Fire() end
+    for i=1,5 do if f.p.IsActive() then f.Fire() end end
     assert(f.p.GetReport():find("Detector: unclassified / outgoing",1,true) and f.ResourcesEmpty())
     for _,v in ipairs({{"unclassified","unknown"},{"death_duel","incoming"},{"standard","incoming","tournament"},{"standard","incoming","showdown"}})do
         local g=Fixture("forever");assert(g.p.Arm());g.Accept(unpack(v))
@@ -157,7 +157,7 @@ do
     assert(f.p.EnableAutomatic(function(_,cycle,totals)received={cycle=cycle,totals=totals};return true end))
     f.Accept();assert(f.p.IsCollecting(11) and not f.p.IsCollecting(12));f.Combat(true);f.Elapse(20);f.End();f.Combat(false)
     f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
-    for i=1,5 do f.Fire() end
+    for i=1,5 do if f.p.IsActive() then f.Fire() end end
     assert(received and received.cycle==11 and received.totals.damage==120 and received.totals.taken==90 and received.totals.healing==nil)
     assert(not f.p.IsCollecting(11))
     assert(f.p.GetAutomaticStatus()=="Meter values delivered" and f.p.GetReport():find("display gate: stable",1,true))
@@ -182,7 +182,7 @@ do
         assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
         f.Accept("unclassified","outgoing");f.Combat(true);f.Elapse(14);f.End("unclassified");f.Combat(false)
         f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=9}})
-        for i=1,5 do f.Fire() end
+        for i=1,5 do if f.p.IsActive() then f.Fire() end end
         assert(called and f.ResourcesEmpty(true),"automatic listener remains installed; per-capture resources must clear")
         return received
     end
@@ -212,7 +212,7 @@ do
         assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
         f.Accept("unclassified","outgoing");f.Combat(true);f.Elapse(15);f.End("unclassified");f.Combat(false)
         f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=10}})
-        for i=1,5 do f.Fire() end
+        for i=1,5 do if f.p.IsActive() then f.Fire() end end
         assert(called and f.ResourcesEmpty(true))
         return received
     end
@@ -254,7 +254,7 @@ do
         f.Accept();f.Combat(true);f.Elapse(9);f.End();f.Elapse(tail or 4)
         f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=duration}})
         f.Combat(false)
-        if f.p.IsActive() then for i=1,5 do f.Fire() end end
+        if f.p.IsActive() then for i=1,5 do if f.p.IsActive() then f.Fire() end end end
         assert(called and f.ResourcesEmpty(true))
         return received,f.p.GetReport()
     end
@@ -270,7 +270,7 @@ print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing 
 -- Reproduce the exact paired screenshots with unreadable/unavailable
 -- ownership, unnamed spell targets and both stable session totals.
 do
-    local function Pair(main,mode)
+    local function Pair(main,mode,samples,changing)
         local f=Fixture("retail");local received,called
         local outgoing,peer,taken,heal=main and 104819 or 37301,main and 77756 or 37301,main and 37301 or 77756,main and 11742 or 2271
         local peerRow={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=peer}
@@ -284,22 +284,46 @@ do
         local function Own(value)return {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=value}} end
         f.api.UnitTokenFromGUID=function()error("must not query ownership")end
         f.api.UnitIsOwnerOrControllerOfUnit=function()error("must not query ownership")end
+        local duration=main and 17 or 23
         f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
             local rows=kind==0 and Own(outgoing) or kind==10 and (main and {peerRow,petRow} or {peerRow})
                 or kind==7 and Own(taken) or kind==2 and Own(heal) or {}
-            return {combatSources=rows,durationSeconds=17}
+            return {combatSources=rows,durationSeconds=duration}
         end
         f.api.C_DamageMeter.GetCombatSessionSourceFromID=function()
             return {combatSpells={{spellID=17,totalAmount=taken,combatSpellDetails={amount=taken}}}}
         end
         assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
-        f.Accept();f.Combat(true);f.Elapse(16);f.End();f.Combat(false)
-        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=17}})
-        for i=1,5 do f.Fire() end
+        f.Accept();f.Elapse(main and 3.62 or 3.59);f.Combat(true);f.Elapse(17.01);f.End()
+        if not main then f.Elapse(5.53) end
+        local before=f.Reads()
+        f.Combat(false,main and 0 or 1);assert(f.Reads()==before,"no reads until the post-combat timer")
+        local count=0
+        for i=1,5 do
+            if not f.p.IsActive() then break end
+            if samples then duration=samples[i] end
+            if changing then peerRow.totalAmount=changing[i] end
+            f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=duration}})
+            f.Fire();count=i
+        end
         assert(called and f.ResourcesEmpty(true))
-        return received,f.p.GetReport()
+        return received,f.p.GetReport(),count
     end
-    local main=assert(Pair(true));local second=assert(Pair(false))
+    -- Real observed sequence: only final two reads were stable.
+    local main,mainReport,mainReads=Pair(true,nil,{18,19,20,17,17})
+    local second,secondReport,secondReads=Pair(false,nil,{24,25,26,23,23})
+    assert(main and second and mainReads==5 and secondReads==5)
+    assert(mainReport:find("Observed combat span: 17.01; post-duel combat tail: 0.00",1,true))
+    assert(secondReport:find("Observed combat span: 23.54; post-duel combat tail: 6.53",1,true))
+    local fast,report,reads=Pair(true)
+    assert(fast and fast.damage==77756 and reads==3 and report:find("early stable completion",1,true))
+    local revised,_,revisedReads=Pair(true,nil,nil,{77755,77756,77756,77756,77756})
+    assert(revised and revised.damage==77756 and revisedReads==4,"a changed amount resets the stable streak")
+    assert(not Pair(true,nil,{17,17,18,17,18}),"changing final duration must not display")
+    assert(not Pair(true,nil,{20,20,20,20,20}),"countdown must not widen the final combat window")
+    assert(not Pair(true,nil,nil,{77755,77756,77755,77756,77755}),"changing final amount must not display")
+    local shorter,_,shortReads=Pair(true,nil,{15,15,15,15,15})
+    assert(shorter and shortReads==5,"stable but duration not close to observed combat span uses full budget")
     assert(main.damage==77756 and main.taken==37301 and main.healing==11742)
     assert(second.damage==37301 and second.taken==77756 and second.healing==2271)
     assert(main.damage==second.taken and main.taken==second.damage)
