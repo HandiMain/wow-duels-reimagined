@@ -213,6 +213,7 @@ local entries={
     ["Daily & Weekly"]="Ежедневные и еженедельные",
     ["Daily tasks reset at midnight UTC. Weekly tasks reset at midnight UTC on Monday. Follow the in-game countdown for your time left."]="Ежедневные задачи сбрасываются в полночь UTC. Еженедельные — в понедельник в полночь UTC. Оставшееся время показывает игровой таймер.",
     ["Damage dealt"]="Нанесённый урон",
+    ["Damage to opponent"]="Урон противнику",
     ["Damage taken"]="Полученный урон",
     ["Date (UTC)"]="Дата (UTC)",
     ["Date unavailable"]="Дата недоступна",

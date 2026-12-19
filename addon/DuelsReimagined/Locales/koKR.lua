@@ -213,6 +213,7 @@ local entries={
     ["Daily & Weekly"]="일일 및 주간",
     ["Daily tasks reset at midnight UTC. Weekly tasks reset at midnight UTC on Monday. Follow the in-game countdown for your time left."]="일일 과제는 UTC 자정에 초기화됩니다. 주간 과제는 월요일 UTC 자정에 초기화됩니다. 게임 내 타이머로 남은 시간을 확인하세요.",
     ["Damage dealt"]="가한 피해",
+    ["Damage to opponent"]="상대에게 준 피해",
     ["Damage taken"]="받은 피해",
     ["Date (UTC)"]="날짜 (UTC)",
     ["Date unavailable"]="날짜 이용 불가",

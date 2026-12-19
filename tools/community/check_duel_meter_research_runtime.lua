@@ -190,7 +190,7 @@ do
     local peer={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=57586}
     local unknown={totalAmount=100}
     local got=assert(Estimate({peer,unknown},own))
-    assert(got.damage==58294 and got.taken==nil and got.healing==nil)
+    assert(got.damage==57586 and got.taken==nil and got.healing==nil)
     assert(not Estimate({peer,{isLocalPlayer=false,sourceGUID="Player-1-Third",totalAmount=100}},own))
     assert(not Estimate({unknown},own))
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me"}}))
@@ -222,13 +222,13 @@ do
     local other={isLocalPlayer=false,sourceGUID="Creature-0-0-0-0-1-0",totalAmount=19126}
     local mixed={peer,other}
     local got=assert(Mixed(true,mixed,own,taken))
-    assert(got.damage==92240 and got.taken==22301 and got.healing==nil)
-    assert(not Mixed(false,mixed,own,taken),"mixed rows require incoming corroboration")
+    assert(got.damage==73114 and got.taken==22301 and got.healing==nil)
+    got=assert(Mixed(false,mixed,own,taken));assert(got.damage==73114 and got.taken==22301,"exact recipient does not need a spell target name")
     got=assert(Mixed(true,{other},own,taken))
     assert(got.damage==nil and got.taken==22301,"no exact rival row means no outgoing estimate")
     got=assert(Mixed(true,mixed,{{isLocalPlayer=true,sourceGUID="Player-1-Me"}},taken))
     assert(got.damage==nil and got.taken==22301,"missing local total is not zero")
-    assert(not Mixed(true,mixed,own,{}),"no incoming source means no mixed-row exception")
+    got=assert(Mixed(true,mixed,own,{}));assert(got.damage==73114 and got.taken==nil,"missing incoming row is not zero")
     got=assert(Mixed(true,{peer,peer,other},own,taken))
     assert(got.damage==nil,"duplicate rival rows cannot establish outgoing association")
 end
@@ -267,54 +267,45 @@ do
     assert(not Defeat(30,true,false,16),"bounded recovery expiry")
 end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")
--- Pet recipients are not unrelated enemies when ownership is independently
--- proven; disappearances after countdown retain that cycle's evidence.
+-- Reproduce the exact paired screenshots with unreadable/unavailable
+-- ownership, unnamed spell targets and both stable session totals.
 do
-    local function Pet(mode)
+    local function Pair(main,mode)
         local f=Fixture("retail");local received,called
-        local petGuid="Pet-0-0-0-0-1-0"
-        local visible=mode~="late"
-        f.api.UnitTokenFromGUID=function(guid)
-            if guid=="Player-1-Peer" then return "target" end
-            if guid==petGuid and visible then return "nameplate1" end
-        end
-        f.api.UnitGUID=function(token)
-            if token=="target" then return mode=="wrong-peer" and "Player-1-Third" or "Player-1-Peer" end
-            if token=="nameplate1" and visible then return mode=="wrong-token" and "Pet-0-0-0-0-2-0" or petGuid end
-        end
-        f.api.UnitIsOwnerOrControllerOfUnit=function(owner,pet)
-            assert(owner=="target" and pet=="nameplate1")
-            if mode=="secret" then return f.secret end
-            if mode=="unrelated" then return false end
-            return true
-        end
-        if mode=="missing-api" then f.api.UnitIsOwnerOrControllerOfUnit=nil end
+        local outgoing,peer,taken,heal=main and 104819 or 37301,main and 77756 or 37301,main and 37301 or 77756,main and 11742 or 2271
+        local peerRow={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=peer}
+        local petRow={isLocalPlayer=false,sourceGUID="Pet-0-0-0-0-1-0",totalAmount=27063}
+        if mode=="unreadable-pet" then petRow.sourceGUID=f.secret end
+        if mode=="unreadable-rival" then peerRow.sourceGUID=f.secret end
+        if mode=="unreadable-amount" then peerRow.totalAmount=f.secret end
+        if mode=="excess" then peerRow.totalAmount=outgoing+1 end
+        if mode=="third-player" then petRow.sourceGUID="Player-1-Third" end
+        if mode=="missing-rival" then peerRow=petRow end
+        local function Own(value)return {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=value}} end
+        f.api.UnitTokenFromGUID=function()error("must not query ownership")end
+        f.api.UnitIsOwnerOrControllerOfUnit=function()error("must not query ownership")end
         f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
-            local rows=kind==0 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=103453}}
-                or kind==10 and {{isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=74759},
-                    {isLocalPlayer=false,sourceGUID=petGuid,totalAmount=28694}}
-                or kind==7 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=22116}} or {}
-            if mode=="third" and kind==10 then rows[#rows+1]={isLocalPlayer=false,sourceGUID="Creature-0-0-0-0-9-0",totalAmount=9} end
-            return {combatSources=rows,durationSeconds=10}
+            local rows=kind==0 and Own(outgoing) or kind==10 and (main and {peerRow,petRow} or {peerRow})
+                or kind==7 and Own(taken) or kind==2 and Own(heal) or {}
+            return {combatSources=rows,durationSeconds=17}
         end
         f.api.C_DamageMeter.GetCombatSessionSourceFromID=function()
-            return {combatSpells={{spellID=17,totalAmount=22116,combatSpellDetails={amount=22116}}}}
+            return {combatSpells={{spellID=17,totalAmount=taken,combatSpellDetails={amount=taken}}}}
         end
         assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
-        f.Accept();f.Combat(true);f.Elapse(15);f.End();f.Combat(false)
-        if mode=="vanished" then visible=false elseif mode=="late" then visible=true end
-        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=10}})
+        f.Accept();f.Combat(true);f.Elapse(16);f.End();f.Combat(false)
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=17}})
         for i=1,5 do f.Fire() end
         assert(called and f.ResourcesEmpty(true))
         return received,f.p.GetReport()
     end
-    for _,mode in ipairs({"visible","vanished","late"}) do
-        local got,report=Pet(mode)
-        assert(got and got.damage==103453 and got.taken==22116,mode)
-        assert(report:find("verified controlled units 1",1,true),mode)
+    local main=assert(Pair(true));local second=assert(Pair(false))
+    assert(main.damage==77756 and main.taken==37301 and main.healing==11742)
+    assert(second.damage==37301 and second.taken==77756 and second.healing==2271)
+    assert(main.damage==second.taken and main.taken==second.damage)
+    assert(Pair(true,"unreadable-pet").damage==77756)
+    for _,mode in ipairs({"third-player","unreadable-rival","unreadable-amount","missing-rival","excess"})do
+        assert(not Pair(true,mode),mode.." must not be attributed")
     end
-    for _,mode in ipairs({"unrelated","wrong-token","wrong-peer","secret","missing-api","third"})do
-        assert(not Pet(mode),mode.." must not bypass mixed-source gate")
-    end
-    print("Meter pet attribution: PASS (verified control, vanished pet, late visibility, unrelated, restricted and stale identities)")
+    print("Paired pet duel evidence: PASS (exact rival recipient, mirrored totals, unknown ownership, secret identities/amount, additional player and excess mismatch)")
 end

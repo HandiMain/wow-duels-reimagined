@@ -72,6 +72,7 @@ Advance(105);collecting=nil
 assert(deliver("complete",1,{damage=163560,taken=33455})==true)
 assert(R.GetMeterPresentationStatus()=="Banner shown: 163.6K / 33.5K / Not observed")
 assert(Seen("Estimated combat totals"),"native estimates must be labeled")
+assert(Seen("Damage to opponent"),"recipient-only metric must be labeled explicitly")
 assert(plays==1 and DuelsReimaginedResult:IsShown())
 Advance(109);assert(DuelsReimaginedResult:IsShown(),"full final reading interval")
 assert(#fades==0,"meter extension must not fade the sound on its original deadline")

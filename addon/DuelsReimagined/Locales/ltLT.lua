@@ -936,6 +936,7 @@ local entries={
     ["Damage per second"]="Žala per sekundę",
     ["Damage per second: %s • observed combat duration %.1fs"]="Žala per sekundę: %s • užfiksuota kovos trukmė %.1f sek.",
     ["Damage sources"]="Žalos šaltiniai",
+    ["Damage to opponent"]="Žala varžovui",
     ["Damage taken"]="Gauta žala",
     ["Date (UTC)"]="Data (UTC)",
     ["Date not recorded"]="Data neužfiksuota",

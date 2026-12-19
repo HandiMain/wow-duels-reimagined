@@ -86,7 +86,7 @@ local function BuildResultScene(root)
     Style.Plate(stripSkin,"shellCopper",{corner=13,layer="BORDER",sublevel=4})
     -- Transparent gold artwork: crossed swords, shield, healing pulse.
     local icons={{0,.5,0,.5},{.5,1,0,.5},{0,.5,.5,1}}
-    local labels={"Damage done","Damage taken","Healing done"}
+    local labels={"Damage to opponent","Damage taken","Healing done"}
     statValues={}
     for i=1,3 do
         local cell=CreateFrame("Frame",nil,strip)

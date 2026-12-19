@@ -213,6 +213,7 @@ local entries={
     ["Daily & Weekly"]="每日與每週",
     ["Daily tasks reset at midnight UTC. Weekly tasks reset at midnight UTC on Monday. Follow the in-game countdown for your time left."]="每日任務在 UTC 午夜重設。每週任務在週一 UTC 午夜重設。遊戲內倒數計時會顯示剩餘時間。",
     ["Damage dealt"]="造成傷害",
+    ["Damage to opponent"]="對對手造成的傷害",
     ["Damage taken"]="承受傷害",
     ["Date (UTC)"]="日期 (UTC)",
     ["Date unavailable"]="日期無法取得",

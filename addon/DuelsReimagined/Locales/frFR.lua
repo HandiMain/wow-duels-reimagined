@@ -213,6 +213,7 @@ local entries={
     ["Daily & Weekly"]="Quotidiens et hebdomadaires",
     ["Daily tasks reset at midnight UTC. Weekly tasks reset at midnight UTC on Monday. Follow the in-game countdown for your time left."]="Les tâches quotidiennes sont réinitialisées à minuit UTC. Les tâches hebdomadaires le sont le lundi à minuit UTC. Consultez le compte à rebours en jeu pour connaître le temps restant.",
     ["Damage dealt"]="Dégâts infligés",
+    ["Damage to opponent"]="Dégâts à l’adversaire",
     ["Damage taken"]="Dégâts subis",
     ["Date (UTC)"]="Date (UTC)",
     ["Date unavailable"]="Date indisponible",
