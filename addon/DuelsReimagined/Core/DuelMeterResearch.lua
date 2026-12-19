@@ -92,6 +92,38 @@ local function Build(api,detector,client)
     local function Identity(t)
         return Field(t,"guid","string"),Field(t,"display","string")
     end
+    -- A pet is associated only through readable live unit identities and
+    -- an affirmative ownership/controller API result. Cache evidence for
+    -- this duel only, since a pet may disappear before the meter settles.
+    local function VerifiedToken(guid)
+        if not guid then return nil end
+        local token=Read(api.UnitTokenFromGUID,"string",guid)
+        if token and Read(api.UnitGUID,"string",token)==guid then return token end
+    end
+    local function PeerControls(a,guid,token)
+        if not guid or guid==a.peerGuid or guid==a.meGuid then return false end
+        if a.peerControlled and a.peerControlled[guid] then return true end
+        if not ClearCombat() or not OpenWorld() then return false end
+        local peer=VerifiedToken(a.peerGuid)
+        token=token or VerifiedToken(guid)
+        if peer and token and Read(api.UnitGUID,"string",token)==guid
+            and Read(api.UnitIsOwnerOrControllerOfUnit,"boolean",peer,token)==true then
+            a.peerControlled=a.peerControlled or {}
+            a.peerControlled[guid]=true
+            return true
+        end
+        return false
+    end
+    local function RememberVisiblePets(a)
+        if not a.peerGuid or type(api.UnitIsOwnerOrControllerOfUnit)~="function"
+            or not VerifiedToken(a.peerGuid) then return end
+        -- One bounded pre-combat snapshot; no polling or pet-name guesses.
+        for i=1,40 do
+            local token="nameplate"..i
+            local guid=Read(api.UnitGUID,"string",token)
+            if guid then PeerControls(a,guid,token) end
+        end
+    end
     local function TargetCounts(detail,a,counts)
         if not Plain(detail,"table") then counts.missingDetails=counts.missingDetails+1;return end
         local function Count(t)
@@ -156,7 +188,7 @@ local function Build(api,detector,client)
         local sources=Field(data,"combatSources","table")
         local n=Length(sources,128)
         if n==nil then return name..": sources unavailable" end
-        local own,peer,ownCount,peerCount,other,unknown=nil,nil,0,0,0,0
+        local own,peer,ownCount,peerCount,other,unknown,peerPets=nil,nil,0,0,0,0,0
         for i=1,n do
             local source=Field(sources,i,"table")
             local mine=Field(source,"isLocalPlayer","boolean")
@@ -165,7 +197,9 @@ local function Build(api,detector,client)
                 ownCount=ownCount+1;own=source
             elseif mine==false and a.peerGuid and guid==a.peerGuid then
                 peerCount=peerCount+1;peer=source
-            elseif mine==false and guid and (not a.meGuid or guid~=a.meGuid) then other=other+1
+            elseif mine==false and guid and (not a.meGuid or guid~=a.meGuid) then
+                if name=="EnemyDamageTaken" and PeerControls(a,guid) then peerPets=peerPets+1
+                else other=other+1 end
             else unknown=unknown+1 end
         end
         local ownAmount=ownCount==1 and Number(Field(own,"totalAmount","number"),1e15) or nil
@@ -173,6 +207,7 @@ local function Build(api,detector,client)
         local seconds=Number(Field(data,"durationSeconds","number"),86400)
         local line=string.format("%s: sources %d; own %d (%s); peer GUID %d (%s); other %d; unknown %d; duration %s",
             name,n,ownCount,ShowNumber(ownAmount),peerCount,ShowNumber(peerAmount),other,unknown,ShowNumber(seconds))
+        if name=="EnemyDamageTaken" then line=line.."; verified controlled units "..peerPets end
         local counts
         if ownCount==1 then
             local details
@@ -207,6 +242,7 @@ local function Build(api,detector,client)
         -- Never assign unknown or other details to the rival.
         local incoming=Own(t)
         local incomingEvidence=incoming~=nil and t.peerNames>0
+        -- Verified rival-controlled recipients are not unrelated enemies.
         -- Extra enemy entries are not added to the local player source.
         -- Require independent incoming association as well as an exact
         -- rival GUID before allowing a mixed-enemy combat-session estimate.
@@ -332,6 +368,7 @@ local function Build(api,detector,client)
             a.direction=duel.direction=="outgoing" and "outgoing" or duel.direction=="incoming" and "incoming" or "unknown"
             a.meGuid,a.meName=Identity(duel.player)
             a.peerGuid,a.peerName=Identity(duel.opponent)
+            RememberVisiblePets(a)
             if not a.started then Finish("Clock unavailable");return end
             Schedule(180,function()Finish("Research duel timed out")end)
         elseif a.cycle and s.active and s.active.id~=a.cycle then Finish("Another duel started")

@@ -267,3 +267,54 @@ do
     assert(not Defeat(30,true,false,16),"bounded recovery expiry")
 end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")
+-- Pet recipients are not unrelated enemies when ownership is independently
+-- proven; disappearances after countdown retain that cycle's evidence.
+do
+    local function Pet(mode)
+        local f=Fixture("retail");local received,called
+        local petGuid="Pet-0-0-0-0-1-0"
+        local visible=mode~="late"
+        f.api.UnitTokenFromGUID=function(guid)
+            if guid=="Player-1-Peer" then return "target" end
+            if guid==petGuid and visible then return "nameplate1" end
+        end
+        f.api.UnitGUID=function(token)
+            if token=="target" then return mode=="wrong-peer" and "Player-1-Third" or "Player-1-Peer" end
+            if token=="nameplate1" and visible then return mode=="wrong-token" and "Pet-0-0-0-0-2-0" or petGuid end
+        end
+        f.api.UnitIsOwnerOrControllerOfUnit=function(owner,pet)
+            assert(owner=="target" and pet=="nameplate1")
+            if mode=="secret" then return f.secret end
+            if mode=="unrelated" then return false end
+            return true
+        end
+        if mode=="missing-api" then f.api.UnitIsOwnerOrControllerOfUnit=nil end
+        f.api.C_DamageMeter.GetCombatSessionFromID=function(_,kind)
+            local rows=kind==0 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=103453}}
+                or kind==10 and {{isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=74759},
+                    {isLocalPlayer=false,sourceGUID=petGuid,totalAmount=28694}}
+                or kind==7 and {{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=22116}} or {}
+            if mode=="third" and kind==10 then rows[#rows+1]={isLocalPlayer=false,sourceGUID="Creature-0-0-0-0-9-0",totalAmount=9} end
+            return {combatSources=rows,durationSeconds=10}
+        end
+        f.api.C_DamageMeter.GetCombatSessionSourceFromID=function()
+            return {combatSpells={{spellID=17,totalAmount=22116,combatSpellDetails={amount=22116}}}}
+        end
+        assert(f.p.EnableAutomatic(function(_,cycle,totals)assert(cycle==11);called=true;received=totals;return totals~=nil end))
+        f.Accept();f.Combat(true);f.Elapse(15);f.End();f.Combat(false)
+        if mode=="vanished" then visible=false elseif mode=="late" then visible=true end
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=10}})
+        for i=1,5 do f.Fire() end
+        assert(called and f.ResourcesEmpty(true))
+        return received,f.p.GetReport()
+    end
+    for _,mode in ipairs({"visible","vanished","late"}) do
+        local got,report=Pet(mode)
+        assert(got and got.damage==103453 and got.taken==22116,mode)
+        assert(report:find("verified controlled units 1",1,true),mode)
+    end
+    for _,mode in ipairs({"unrelated","wrong-token","wrong-peer","secret","missing-api","third"})do
+        assert(not Pet(mode),mode.." must not bypass mixed-source gate")
+    end
+    print("Meter pet attribution: PASS (verified control, vanished pet, late visibility, unrelated, restricted and stale identities)")
+end
