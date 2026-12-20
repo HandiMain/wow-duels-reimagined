@@ -396,8 +396,11 @@ for _,client in ipairs({"forever","retail"}) do
             local ok,why=s.RecordLocalObservation("run-1",r)
             assert(not ok and why=="duplicate")
             ok,why=s.RecordLocalObservation("run-1",LocalObservation(personal+1))
-            assert(not ok and why=="capacity")
-            assert(account==savedA and character==savedC and commits==1)
+            assert(ok and why=="xp_only" and commits==2)
+            assert(Equal(account,savedA))
+            assert(Equal(character.clients[client].localHistory,savedC.clients[client].localHistory))
+            assert(s.ReadDuelProgression().totalXP==(personal+1)*125)
+            savedA,savedC=account,character
             -- Reopen independently; overflow cannot alter session progress,
             -- accepted challenge credit or existing archive rows.
             s=OpenLocal()
@@ -407,7 +410,9 @@ for _,client in ipairs({"forever","retail"}) do
             assert(s.ReadSessionStats(epoch+personal).wins==1)
             assert(s.ReadLocalCapacity().history.state=="full")
             ok,why=s.RecordLocalObservation("run-1",LocalObservation(personal+1))
-            assert(not ok and why=="capacity" and account==savedA and character==savedC and commits==1)
+            assert(not ok and why=="duplicate" and account==savedA and character==savedC and commits==2)
+            local progress=assert(s.ReadDuelProgression())
+            assert(progress.historyFull and progress.completed==personal+1 and progress.totalXP==(personal+1)*125)
             assert(account.clients[client].challengeProgress.day.wins==1)
             print(client..": production local capacity transaction PASS (last slot, duplicate, overflow, challenge/session preservation and reopen)")
         end
