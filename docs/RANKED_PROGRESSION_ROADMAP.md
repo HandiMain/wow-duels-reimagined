@@ -2,7 +2,7 @@
 
 **Handover:** 2026-12-19, after two-account addon testing and detailed rating/progression research.
 **Resume priority:** Read this file, [Duel Level / Ranked design](DUEL_LEVEL_AND_RANKED_DESIGN.md), and [full calibration research](RANKED_CALIBRATION_RESEARCH.md) before touching code. Start Phase RP00. This supersedes older development-queue resume pointers for this owner-directed feature, not historical decisions or unrelated release gates.
-**Status:** RESEARCH COMPLETE / FUTURE BUILD AUTHORIZED; all implementation phases below NOT STARTED. Owner explicitly asked to save everything and delegated implementation decisions for a later chat after allowance reset; **this documentation-only session must not build the addon**. New session owner can say “Continue the Ranked Progression roadmap” to resume. Detailed major UI design still requires realistic in-game concept approval in accordance with project rules.
+**Status:** BUILD RESUMED 2026-12-20. See [RP00–RP01 checkpoint](RANKED_PROGRESSION_RP01.md) for exact baseline, numerical policy and offline tests. Owner explicitly asked to save everything and delegated implementation decisions for a later chat after allowance reset; **this documentation-only session must not build the addon**. New session owner can say “Continue the Ranked Progression roadmap” to resume. Detailed major UI design still requires realistic in-game concept approval in accordance with project rules.
 **Code baseline:** develop [b8d0c0a871a4bd52e128f25f8b68c9a8c42c4890](https://github.com/HandiMain/wow-duels-reimagined/commit/b8d0c0a871a4bd52e128f25f8b68c9a8c42c4890), reciprocal ranked acknowledgment fix, not a Glicko build. Documentation commit may sit above this same runtime. Recheck actual head and diff before coding. Never assume old chat evidence is current. No main, release, version/TOC bump, new branch, surprise PR, season activation, fabricated test results or player data reset without explicit authority.
 
 ## Owner intent in plain language
@@ -24,7 +24,7 @@ User test setup: main desktop + second laptop with GitHub Desktop pulls from dev
 - Use GitHub develop, matching commit/digest on both computers. Read actual source first, no external service for rating. No hidden real-account access or unauthorized transport bypass. Exact message identity/scope, request acceptance, retry and logout/combat cleanup. User chooses whether to pull after exact CI green.
 - Model reminder every answer as requested: Instant for short discussion/testing, High for dev/research, Extra High only if owner requests major audit. Session resource constraint: if approaching chat/usage limit, update this roadmap with precise resume point, evidence and commit IDs before stopping.
 
-## RP00 — Resume and freeze contracts [NOT STARTED]
+## RP00 — Resume and freeze contracts [BASELINE CONFIRMED]
 **Goal:** Confirm current head and existing verified behavior before modifying source.
 - Read docs/PROJECT_GUIDE.md, COMPETITIVE.md, MULTIPLAYER_VERIFICATION.md, RELEASE_VERIFICATION.md, CHALLENGES.md, DIAGNOSTICS.md, latest source. Identify changed files since b8d0c0a, current client profile manifest/epoch, CI preflight suite and live test setup. Do not rely on comments that describe earlier disabled engines.
 - Confirm last stable develop runtime and prior CI status; if CI pending/failing, correct only verified blockers before feature work. Baseline captures no-addon, Unranked both sides, Ranked offer/settlement, rematch timing, history/placement, result sounds and damage. Do not claim existing screenshots as exact new-build proof. For this documentation session, current branch head and relevant code reviewed; no baseline CI rerun.
@@ -33,7 +33,7 @@ User test setup: main desktop + second laptop with GitHub Desktop pulls from dev
 - Confirm baseline no data alterations; save rollback checkpoint; owner ready with two devices.
 **Exit:** current source changes inventory, exact baseline pass status or blocker, scoped design agreement and file map.
 
-## RP01 — Finalize numerical policy in isolated research/tests [NOT STARTED]
+## RP01 — Finalize numerical policy in isolated research/tests [XP POLICY FIXED / GLICKO CANDIDATE TESTED]
 **Goal:** Select Glicko policy and XP contract before integration. Read full simulation results, not just summary.
 - Reproduce author worked examples (G1 shifted -500: 964.10646 RD151.39890; G2 shifted -500 ≈964.05 RD151.52 sigma≈.06); compare exact current Elo fixed table & K baseline, adaptive Elo, G1 RD200/250/350, G2, batch/sequential. Prior research 18k paths, warmup 24k, supplementary 6k sparse peers, XP 50k stop paths. Recreate as deterministic offline test/analysis fixture if needed (original scratch scripts not committed as production).
 - Dynamic synthetic populations (not just independently frozen opponent priors): launch with new players; networks mixing stable and new; small 2–3 friend clusters, broad 10+ rivals; selective opponents, weak/elite, gear/spec change approximated by changing true skills, inactivity/return, repeated wins/losses, 5–0 and 0–5, 3–2 elite, wrong/missing result, uneven chronology/replay, season transition. Measure MAE/RMSE/log loss, RD calibration and rank distribution, large jumps, long-run stability. Do not tune against only all-wins scenarios or label as real WoW distributions. More realistic synthetic practice noise/selection, addon coverage, warmup evidence age/count/dedup, practice 0/.25/.5 weights. Seed no evidence fallback, cold cohort no anchors. Compare graded evidence cap vs hard >=3 qualifying rivals as optional seed (not entry gate).
@@ -124,8 +124,8 @@ Require all RP00–RP07 checkpoints, exact-build green CI and reproducible packa
 | Date | Milestone | Evidence/status | Next |
 |---|---|---|---|
 | 2026-12-19 | Research & design | Exact develop runtime b8d0c0a, Polestar 0.4.5 audited, sources cited in research, synthetic rating and warmup/XP simulations. Owner delegated future build, explicitly requested docs-only this turn. No runtime edits or in-game checks for new feature. | RP00 — start when owner returns after usage reset. |
-| TBD | RP00 | NOT STARTED | Confirm head/baseline. |
-| TBD | RP01 | NOT STARTED | Numerical policy. |
+| 2026-12-20 | RP00 | Baseline 59eb0b1 docs-only above b8d0c0a; parent CI 60/60, 467 tests. Current reference and source inventory in RP01 checkpoint. No new live evidence. | RP01/RP02 |
+| 2026-12-20 | RP01 | Isolated Python calibration/test fixture; Level v1 fixed; Glicko parameters proposed for versioned replay, 7 tests local PASS. Remaining protocol/replay policy and full CI pending. | RP02 |
 | TBD | RP02 | NOT STARTED | Character XP projection. |
 | TBD | RP03 | NOT STARTED | Eligibility + visual gate. |
 | TBD | RP04 | NOT STARTED | Typed practice evidence. |
