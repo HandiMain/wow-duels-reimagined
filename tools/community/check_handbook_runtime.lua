@@ -3,7 +3,9 @@ local root=(arg and arg[1]) or "addon/DuelsReimagined"
 local function Region(parent)
     local r={parent=parent,w=1,h=1,alpha=1,shown=true,events={},scripts={},hooks={},children={},enabled=true,level=1}
     if parent then parent.children[#parent.children+1]=r end
-    for _,k in ipairs({"SetPoint","ClearAllPoints","SetAllPoints","SetTexture","SetTexCoord","SetColorTexture","SetVertexColor","SetBlendMode","SetJustifyH","SetJustifyV","SetWordWrap","SetFrameStrata","SetToplevel","SetClampedToScreen","EnableMouse","RegisterForClicks","RegisterForDrag","Raise"}) do r[k]=function()end end
+    for _,k in ipairs({"SetAllPoints","SetTexture","SetTexCoord","SetColorTexture","SetVertexColor","SetBlendMode","SetJustifyH","SetJustifyV","SetWordWrap","SetFrameStrata","SetToplevel","SetClampedToScreen","EnableMouse","RegisterForClicks","RegisterForDrag","Raise"}) do r[k]=function()end end
+    function r:SetPoint(...)self.point={...}end
+    function r:ClearAllPoints()self.point=nil end
     function r:SetTexture(path)self.texture=path end
     function r:SetTexCoord(...)self.uv={...}end
     function r:SetSize(w,h)self.w,self.h=w,h;for _,fn in ipairs(self.hooks.OnSizeChanged or {}) do fn(self)end end
@@ -103,6 +105,21 @@ assert(not ns.Handbook.frame and tutorialState=="pending" and login.events.CINEM
 cinematic=false;login:Fire("OnEvent","CINEMATIC_STOP");Wake()
 local frame=assert(ns.Handbook.frame)
 assert(frame:IsShown() and tutorialState=="acknowledged" and not next(login.events))
+local function CheckBookCenter()
+    local art
+    for _,child in ipairs(frame.children) do
+        if child.texture and child.texture:find("Book.tga",1,true) and child.h==frame.h then art=child end
+    end
+    local point=frame.point
+    assert(point[1]=="CENTER" and point[2]==UIParent and point[3]=="CENTER")
+    local left=UIParent.w/2+(point[4]-frame.w/2)*frame.scale
+    local spine=left+(art.point[4]+art.w/2)*frame.scale
+    assert(math.abs(spine-UIParent.w/2)<.01,"book spine must center independently of bookmarks")
+    assert(left>=15.99 and left+frame.w*frame.scale<=UIParent.w-15.99,"bookmark frame must fit")
+end
+CheckBookCenter()
+UIParent:SetSize(1024,768);frame:Fire("OnEvent","DISPLAY_SIZE_CHANGED");CheckBookCenter()
+UIParent:SetSize(1920,1080);frame:Fire("OnEvent","UI_SCALE_CHANGED");CheckBookCenter()
 assert(not ns.Handbook.MaybeOpen())
 frame:Fire("OnEvent","CINEMATIC_START")
 assert(not frame:IsShown() and tutorialState=="acknowledged")
@@ -159,7 +176,7 @@ assert(not frame:IsShown() and not next(frame.events))
 -- Exercise the real event-driven Motion driver, not a synchronous tween stub.
 reduced=false
 assert(ns.Handbook.Open());assert(frame:GetAlpha()==0 and frame:IsShown())
-Tick(.12);assert(frame:GetAlpha()>0 and frame:GetAlpha()<1)
+Tick(.12);assert(frame:GetAlpha()>0 and frame:GetAlpha()<1);CheckBookCenter()
 Tick(.13);assert(frame:GetAlpha()==1);Idle()
 local nextButton=Control(assert(Text("Next  >")))
 nextButton:Fire("OnClick")

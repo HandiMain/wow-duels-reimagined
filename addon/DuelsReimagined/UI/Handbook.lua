@@ -12,6 +12,10 @@ local sketchArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Handbook\\H
 local tabArt="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Handbook\\HandbookTabs.png"
 local W,HEIGHT=1120,640
 local artX,artW=160,960
+-- Center the open pages. The bookmarks extend only to the left, so
+-- reserve the larger distance from the spine on both sides when fitting.
+local spine=artX+artW/2
+local fitWidth=2*math.max(spine,W-spine)
 local chapters
 
 local frame,page,back,nextButton,heading,rightHeading,intro,tip,number,note,sketch
@@ -109,7 +113,7 @@ local function Fit()
     StopDrag()
     local w,h=UIParent:GetWidth(),UIParent:GetHeight()
     if type(w)=="number" and type(h)=="number" and w>40 and h>40 then
-        fitScale=math.min(1,(w-32)/W,(h-32)/HEIGHT)
+        fitScale=math.min(1,(w-32)/fitWidth,(h-32)/HEIGHT)
         frame:SetScale(fitScale)
     end
 end
@@ -163,7 +167,6 @@ local function PaintLeaf(direction,p)
     local side=first and direction or -direction
     local reach=first and math.cos(half*math.pi/2) or math.sin(half*math.pi/2)
     local curl=math.sin(math.pi*p)
-    local spine=artX+480
     local top,height=127+4*curl,395-8*curl
     local u1,u2=side>0 and 520/1280 or 110/1280,side>0 and 870/1280 or 440/1280
     for i,band in ipairs(leafBands) do
@@ -279,7 +282,7 @@ local function Build()
     if frame then return end
     chapters=ns.HandbookChapters(ns.Client.IsRetail())
     local f=CreateFrame("Frame","DuelsReimaginedHandbook",UIParent);frame=f;H.frame=f
-    f:SetSize(W,HEIGHT);f:SetPoint("CENTER");f:SetFrameStrata("DIALOG");f:SetToplevel(true)
+    f:SetSize(W,HEIGHT);f:SetPoint("CENTER",UIParent,"CENTER",W/2-spine,0);f:SetFrameStrata("DIALOG");f:SetToplevel(true)
     f:SetClampedToScreen(true);f:SetMovable(true);f:EnableMouse(true);f:Hide()
     -- The fallback is confined to the paper and plaque footprint; missing
     -- optional preview art does not make the controls unreadable.
