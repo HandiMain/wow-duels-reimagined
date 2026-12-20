@@ -243,12 +243,13 @@ function R.Trinkets(now)
     end
     return out
 end
-function R.WeaponEnchant()
+function R.WeaponEnchant(offHand)
     local modern=C_Item and C_Item.GetWeaponEnchantInfo
     local slots=Enum and Enum.WeaponSlot
     local kinds=Enum and Enum.ItemEnchantType
-    if type(modern)=="function" and slots and kinds and slots.MainHand~=nil then
-        local list=Value(modern,slots.MainHand)
+    local slot=slots and slots[offHand and "OffHand" or "MainHand"]
+    if type(modern)=="function" and slot~=nil and kinds then
+        local list=Value(modern,slot)
         local count=Safety.Length(list,16)
         if count==nil then return nil end
         local has,latest,unknown=false,nil,false
@@ -264,6 +265,9 @@ function R.WeaponEnchant()
         end
         return has,not unknown and latest or nil
     end
-    local ok,has,ms=Read(GetWeaponEnchantInfo)
+    local ok,has,ms
+    if offHand then
+        ok,has,ms=Read(function() return select(5,GetWeaponEnchantInfo()) end)
+    else ok,has,ms=Read(GetWeaponEnchantInfo) end
     if ok and type(has)=="boolean" then return has,Num(ms) and ms>0 and ms/1000 or nil end
 end

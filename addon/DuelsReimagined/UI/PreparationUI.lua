@@ -43,6 +43,7 @@ end
 local function HideButton(b)
     if not b or not CanModify() then return end
     b:SetAttribute("type1",nil);b:SetAttribute("spell",nil);b:SetAttribute("unit",nil);b:Hide()
+    b:SetAttribute("item",nil);b:SetAttribute("target-slot",nil)
     b.prepSpell=nil;b.prepUnit=nil
 end
 function U.Disarm()
@@ -92,20 +93,31 @@ function U.Align(settled)
         local expandable=allow and v and v.choices and not v.resolved and row:IsShown()
         if row.toggle then row.toggle:SetShown(expandable and true or false) end
         if expandable then
-            row.detail:SetText(Tr("Choose a spell"))
+            if v.parts then
+                local parts={}
+                for _,part in ipairs(v.parts) do
+                    parts[#parts+1]=Tr(part.label)..(part.count and " × "..part.count or "")
+                end
+                row.detail:SetText(#parts>0 and table.concat(parts,"   •   ") or Tr("Choose a poison"))
+            else row.detail:SetText(Tr("Choose a spell")) end
         elseif v and v.choices then
             row.detail:SetText(Display(v,"detail","Prepare manually"))
         end
-        local valid=allow and v and v.spell and not v.resolved and row:IsShown()
+        local valid=allow and v and (v.spell or v.item) and not v.resolved and row:IsShown()
         if valid then
             b=b or CreateButton(i)
             if b and Position(b,row) then
-                b:SetAttribute("type1","spell")
+                -- A recycled hitbox can switch between a spell and a carried
+                -- poison. Clear the other action and weapon target every time.
+                b:SetAttribute("type1",v.item and "item" or "spell")
+                b:SetAttribute("item",v.item and "item:"..v.item or nil)
+                b:SetAttribute("target-slot",v.slot)
                 b:SetAttribute("spell",v.spell)
                 b:SetAttribute("unit",v.unit)
                 b.prepSpell=v.spell;b.prepUnit=v.unit
                 b:Show()
-                row.detail:SetText(Tr("Click to cast"))
+                local action=v.item and Tr(v.detail) or Tr("Click to cast")
+                row.detail:SetText(v.category and Tr(v.category).."   •   "..action or action)
             else
                 HideButton(b)
                 row.detail:SetText(Display(v,"detail","Prepare manually"))
@@ -199,6 +211,10 @@ local function PaintRow(f,v,i,previous)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",panel,"TOPLEFT",v.choice and 16 or 4,-(45+(i-1)*35))
     f.title:SetWidth(v.choice and 225 or 237)
     f.detail:SetWidth(v.choice and 225 or 237)
+    if Style.ConstrainText then
+        Style.ConstrainText(f.title,v.choice and 225 or 237,16,9)
+        Style.ConstrainText(f.detail,v.choice and 225 or 237,13,8)
+    end
     f.mark:ClearAllPoints();f.mark:SetPoint("TOPLEFT",f,"TOPLEFT",v.choice and 262 or 274,-3)
     f.icon:SetTexture(v.icon or 134400)
     if f.cooldown then
@@ -212,7 +228,7 @@ local function PaintRow(f,v,i,previous)
     f.title:SetTextColor(unpack(v.resolved and green or Style.color.pale))
     f.mark:SetText(v.choices and (openKey==v.key and "-" or "+") or "!")
     if v.resolved then f.mark:Hide();f.check:Show()
-    elseif v.choice and v.spell then f.mark:Hide();f.check:Hide()
+    elseif v.choice and (v.spell or v.item) then f.mark:Hide();f.check:Hide()
     else f.mark:Show();f.check:Hide() end
     f.detail:SetText(Display(v,v.resolved and "title" or "detail"))
     f.back:SetColorTexture(.055,v.resolved and .14 or .057,v.resolved and .065 or .055,.96)

@@ -391,3 +391,101 @@ combat=true;U.Stop()
 assert(not U.GetDiagnosticResources().expandedChoice and U.GetDiagnosticResources().armed==0)
 combat=false
 print("Preparation choices mock: PASS (learned ranks, expansion, secure hitboxes, availability, observed resolution, settings and combat cleanup)")
+
+-- One expandable reminder, with separate observed slots per category or hand.
+do
+    U.Stop()
+    client,class,spec="retail","ROGUE",260
+    known={[315584]=true,[8679]=true,[3408]=true,[5761]=true}
+    names[315584]="Instant Poison";names[8679]="Wound Poison"
+    names[3408]="Crippling Poison";names[5761]="Numbing Poison"
+    names[2823]="Deadly Poison";names[381664]="Amplifying Poison"
+    auraList={}
+    local function Warning()
+        local list=P.Evaluate()
+        assert(not ByKey(list,"prepLethalPoison") and not ByKey(list,"prepUtilityPoison"))
+        return ByKey(list,"prepPoisons")
+    end
+    local function Aura(id)return {spellId=id,name=names[id],expirationTime=clock+3600} end
+    local function Event(e)driver.scripts.OnEvent(driver,e,"player");Advance(clock+.1) end
+    local function OpenPicker()
+        ns.DuelHUD.PreparationChanged()
+        local _,row=GlowFor("prepPoisons")
+        assert(row and row.toggle:IsShown() and U.GetDiagnosticResources().armed==0)
+        row.toggle.scripts.OnClick()
+    end
+    local warning=assert(Warning())
+    assert(warning.missing==2 and #warning.choices==4)
+    OpenPicker()
+    assert(U.GetDiagnosticResources().armed==4)
+    auraList={Aura(315584)};Event("UNIT_AURA")
+    warning=assert(Warning())
+    assert(warning.missing==1 and #warning.choices==2 and U.GetDiagnosticResources().armed==2)
+    assert(not ByKey(warning.choices,"prepLethalPoison:8679"))
+    prefs.prepUtilityPoison=false;assert(not Warning());prefs.prepUtilityPoison=true
+    auraList[2]=Aura(3408);Event("UNIT_AURA")
+    assert(not Warning() and U.GetDiagnosticResources().armed==0 and not U.GetDiagnosticResources().expandedChoice)
+    U.Stop()
+    spec=259;known[315584]=nil;known[2823]=true;known[381664]=true
+    auraList={Aura(2823),Aura(3408)}
+    assert(not Warning(),"spec alone must not grant extra slots")
+    known[315584]=true
+    C_Spell.GetOverrideSpell=function(id)return id==315584 and 2823 or id end
+    known[381801]=true
+    warning=assert(Warning())
+    assert(warning.missing==2 and #warning.choices==3)
+    assert(not ByKey(warning.choices,"prepLethalPoison:2823"))
+    auraList={};assert(Warning().missing==4)
+    known[5761]=nil;assert(Warning().missing==3)
+    known[5761]=true;OpenPicker()
+    assert(not ByKey(Warning().choices,"prepLethalPoison:315584"))
+    C_Spell.GetOverrideSpell=nil
+    known[381801]=nil;Event("PLAYER_TALENT_UPDATE")
+    assert(ByKey(P.GetRows(),"prepPoisons").missing==2)
+    restricted=true;Event("UNIT_AURA")
+    assert(not Warning() and U.GetDiagnosticResources().armed==0)
+    restricted=false;U.Stop()
+    client,spec="forever",nil
+    known={[8681]=true};names[8681]="Instant Poison"
+    local main,off=false,false
+    GetWeaponEnchantInfo=function()return main,900000,1,1,off,900000,1,2 end
+    local gear={[16]=801,[17]=802}
+    GetInventoryItemID=function(_,slot)return gear[slot] end
+    local bags={[6947]=2,[6949]=1,[3775]=1}
+    C_Item={GetItemInfoInstant=function(id)return id,"","",id==803 and "INVTYPE_HOLDABLE" or "INVTYPE_WEAPON",1 end,
+        GetItemCount=function(id,bank)assert(not bank);return bags[id] or 0 end,
+        GetItemInfo=function(id)return "Bag poison "..id end,GetItemIconByID=function()return 123 end,
+        IsUsableItem=function()return true end}
+    warning=assert(Warning())
+    assert(warning.missing==2 and #warning.choices==4 and warning.choices[1].item==6949)
+    OpenPicker()
+    local function CheckActions(expected)
+        local count=0
+        for _,button in ipairs(frames) do
+            if button.stateDriver and button:IsShown() then
+                local a=button.attrs
+                assert(a.type1=="item" and not a.spell and not a.unit)
+                assert(a.item=="item:6949" or a.item=="item:3775")
+                assert(a["target-slot"]==17 or (not main and a["target-slot"]==16))
+                count=count+1
+            end
+        end
+        assert(count==expected)
+    end
+    CheckActions(4)
+    main=true;Event("UNIT_INVENTORY_CHANGED");CheckActions(2)
+    bags[6949]=nil;bags[6947]=nil;Event("BAG_UPDATE_DELAYED");CheckActions(1)
+    bags[3775]=nil;Event("BAG_UPDATE_DELAYED");CheckActions(0)
+    assert(Warning().detail=="No usable poison in bags" and not Warning().choices)
+    bags[6949]=1;driver.scripts.OnEvent(driver,"GET_ITEM_INFO_RECEIVED",6949);Advance(clock+.1)
+    assert(ByKey(P.GetRows(),"prepPoisons").choices[1].item==6949)
+    off=true;assert(not Warning())
+    off=false;gear[17]=803;assert(not Warning())
+    gear[17]=nil;assert(not Warning())
+    gear[17]=802;off=secret;assert(not Warning())
+    U.Stop()
+    for _,button in ipairs(frames)do
+        if button.stateDriver then assert(not button.attrs.item and not button.attrs["target-slot"]) end
+    end
+end
+print("Rogue preparation: PASS (Retail talent slots, filtering, grouped clicks, Forever inventory and weapon slots)")

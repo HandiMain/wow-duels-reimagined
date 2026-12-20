@@ -154,6 +154,28 @@ function P.ChecksForClass()
     end
     return out
 end
+-- Only carried consumables can coat a weapon. A recipe is not a coating.
+local function CarriedPoisons()
+    local items={}
+    local count=C_Item and C_Item.GetItemCount or GetItemCount
+    local info=C_Item and C_Item.GetItemInfo or GetItemInfo
+    local usable=C_Item and C_Item.IsUsableItem or IsUsableItem
+    for _,family in ipairs(R.poisonItems) do
+        for i=#family,1,-1 do
+            local id=family[i]
+            local n=Num(Value(count,id,false))
+            if n and n>0 and (not usable or Value(usable,id)==true) then
+                local name=Value(info,id)
+                if type(name)=="string" then
+                    local icon=Value(C_Item and C_Item.GetItemIconByID or GetItemIcon,id)
+                    items[#items+1]={id=id,name=name,icon=icon}
+                    break
+                end
+            end
+        end
+    end
+    return items
+end
 function P.Evaluate()
     local rows,states,unknownReasons={},{},{}
     local now=Num(Value(GetTime))
@@ -176,28 +198,26 @@ function P.Evaluate()
             rows[#rows+1]={key=key,title=title,detail=detail,icon=icon,spell=id,unit=unit,deadline=deadline,presentation=presentation}
         end
     end
-    -- A choice group still owns exactly one warning. Each alternative
-    -- independently uses the normal readiness/availability check.
+    local function SpellChoice(key,spell,category)
+        local allowed,why,at=true,nil,nil
+        if D and now then allowed,why,at=D.Action(spell.id,now);Schedule(at) end
+        return {key=key..":"..spell.id,title=spell.name,icon=spell.icon,
+            spell=allowed and spell.id or nil,unit="player",choice=true,category=category,
+            detail=allowed and "Click to cast" or why or "Prepare manually",
+            deadline=at,presentation={titleNative=true}}
+    end
     local function AddChoice(r,title,detail,icon,presentation)
         local spells=ChoiceSpells(r.ids)
         if #spells==1 then
             Add(r.key,false,title,detail,icon,spells[1].id,"player",nil,nil,presentation)
-        elseif #spells>1 then
-            Add(r.key,false,title,detail,icon,nil,nil,nil,nil,presentation)
-            local row=rows[#rows]
-            if not row or row.key~=r.key then return end
-            row.choices={}
-            for _,spell in ipairs(spells) do
-                local allowed,why,at=true,nil,nil
-                if D and now then allowed,why,at=D.Action(spell.id,now);Schedule(at) end
-                row.choices[#row.choices+1]={
-                    key=r.key..":"..spell.id,title=spell.name,icon=spell.icon,
-                    spell=allowed and spell.id or nil,unit="player",choice=true,
-                    detail=allowed and "Click to cast" or why or "Prepare manually",
-                    deadline=at,presentation={titleNative=true}}
-            end
         else
             Add(r.key,false,title,detail,icon,nil,nil,nil,nil,presentation)
+            local row=rows[#rows]
+            if #spells==0 or not row or row.key~=r.key then return end
+            row.choices={}
+            for _,spell in ipairs(spells) do
+                row.choices[#row.choices+1]=SpellChoice(r.key,spell)
+            end
         end
     end
     if S.Get("prepHealth")==true then
@@ -214,60 +234,161 @@ function P.Evaluate()
     end
     local class,spec=Class(),Spec()
     local ids,names,expires,aurasRead,auraReason
-    for _,r in ipairs(R.ForClient(ns.Client.Kind())) do
-        if r.class==class and (not r.spec or spec==r.spec) and (not r.specs or r.specs[spec]) and S.Get(r.key)==true then
-            local id,name,icon=Learned(r.ids)
-            if id then
-                if r.kind=="aura" or r.kind=="choiceAura" then
-                    if not aurasRead then ids,names,expires,auraReason=Auras();aurasRead=true end
-                    local has,expiration=HasAura(ids,names,r.auras or r.ids,expires)
-                    local expiring=has==true and now and expiration and expiration>now and expiration-now<=60
-                    if expiration and now and expiration>now then
-                        Schedule(expiration-now>60 and expiration-60 or expiration)
+    local poisons
+    local function Group()
+        if not poisons then poisons={missing=0,choices={},refresh={},parts={}} end
+        return poisons
+    end
+    local function RetailPoisons(rule)
+        -- A spec can replace a base poison. Only count the current form.
+        local current={}
+        for _,id in ipairs(rule.ids) do
+            local override=Num(Value(C_Spell and C_Spell.GetOverrideSpell,id))
+            current[#current+1]=override and override>0 and override or id
+        end
+        local learned=ChoiceSpells(current)
+        if #learned==0 then return end
+        if not aurasRead then ids,names,expires,auraReason=Auras();aurasRead=true end
+        if not ids then
+            Add(rule.key,nil,nil,nil,nil,nil,nil,nil,nil,nil,auraReason or "aura_unreadable")
+            return
+        end
+        local group=Group()
+        local active,available,expiring=0,{},false
+        for _,spell in ipairs(learned) do
+            local has,at=HasAura(ids,names,{spell.id},expires)
+            if has then
+                active=active+1
+                if now and at and at>now then
+                    Schedule(at-now>60 and at-60 or at)
+                    if at-now<=60 then
+                        expiring=true
+                        group.refresh[#group.refresh+1]=SpellChoice(rule.key,spell,rule.label)
                     end
-                    if expiring then
-                        Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration,{titleKey="%s expiring",titleArg=name})
-                    else
-                        local title=r.label or name.." missing"
-                        local detail=r.detail or (r.kind=="choiceAura" and "Apply your preferred poison" or "Prepare your character")
-                        local presentation=not r.label and {titleKey="%s missing",titleArg=name} or nil
-                        -- Poison application is still advisory pending client verification.
-                        if has==false and r.kind=="choiceAura" and r.key~="prepLethalPoison" and r.key~="prepUtilityPoison" then
-                            AddChoice(r,title,detail,icon,presentation)
-                        else
-                            Add(r.key,has,title,detail,icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,presentation,auraReason or "aura_unreadable")
-                        end
-                    end
-                elseif r.kind=="weapon" then
-                    local equipped=Value(GetInventoryItemID,"player",16)
-                    if type(equipped)=="number" then
-                        local has,left
-                        if D then has,left=D.WeaponEnchant()else local ok,v=Read(GetWeaponEnchantInfo);if ok then has=v end end
-                        if has==true and now and left and left>0 then
-                            Schedule(now+(left>60 and left-60 or left))
-                            if left<=60 then Add(r.key,false,"Weapon enhancement expiring","Refresh before dueling",icon,nil,nil,false,now+left)
-                            else Add(r.key,true)end
-                        elseif type(has)=="boolean" then Add(r.key,has,"Main-hand enhancement missing","Apply your preferred poison or imbue",icon)end
-                    elseif equipped==nil and type(GetInventoryItemID)=="function" then
-                        -- Absence is asserted only from a successful readable slot query.
-                        local ok,item=Read(GetInventoryItemID,"player",16)
-                        if ok and item==nil then Add(r.key,false,"Main-hand weapon missing","Equip your weapon",icon)end
-                    end
-                elseif r.kind=="pet" then
-                    local exists=Value(UnitExists,"pet")
-                    local dead=exists==true and Value(UnitIsDeadOrGhost,"pet")
-                    if exists==false then Add(r.key,false,"Pet not active","Summon your preferred pet",icon)
-                    elseif exists==true and dead==true then
-                        local revive=r.revive and Known(r.revive) and r.revive or nil
-                        Add(r.key,false,"Pet needs reviving","Revive your pet",revive and select(2,Spell(revive)) or icon,revive,nil)
-                    elseif exists==true and dead==false then
-                        Add(r.key,true)
-                        local hp=Percent(UnitHealth,UnitHealthMax,"pet")
-                        Add("prepPetHealth",hp and hp>=90,"Low pet health",hp and hp.."% health",icon,nil,nil,true,nil,{detailKey="%d%% health",detailArg=hp})
+                end
+            else available[#available+1]=spell end
+        end
+        local slots=Known(R.extraPoisonTalent) and 2 or 1
+        local missing=math.max(0,math.min(slots,#learned)-active)
+        states[rule.key]=(missing>0 or expiring) and "warning" or "ready"
+        if missing==0 then return end
+        group.missing=group.missing+missing
+        group.parts[#group.parts+1]={label=rule.label,count=missing}
+        for _,spell in ipairs(available) do
+            group.choices[#group.choices+1]=SpellChoice(rule.key,spell,rule.label)
+        end
+    end
+    local function ForeverPoisons(rule)
+        local hands,refresh={},{}
+        local info=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+        local unknown=false
+        for slot=16,17 do
+            local ok,item=Read(GetInventoryItemID,"player",slot)
+            if not ok then unknown=true
+            elseif item then
+                local readable,_,_,_,loc=Read(info,item)
+                if not readable or not loc then unknown=true
+                elseif loc=="INVTYPE_WEAPON" or loc=="INVTYPE_WEAPONMAINHAND" or loc=="INVTYPE_WEAPONOFFHAND" then
+                    local has,left=D.WeaponEnchant(slot==17)
+                    if has==false then hands[#hands+1]=slot
+                    elseif has==nil then unknown=true
+                    elseif now and left and left>0 then
+                        Schedule(now+(left>60 and left-60 or left))
+                        if left<=60 then refresh[#refresh+1]=slot end
                     end
                 end
             end
         end
+        if #hands==0 and #refresh==0 then
+            if unknown then Add(rule.key,nil) else Group();Add(rule.key,true) end
+            return
+        end
+        local items=CarriedPoisons()
+        if #items==0 and not Learned(rule.ids) then return end
+        local group=Group()
+        group.missing=#hands
+        group.items=true
+        local choices=#hands>0 and group.choices or group.refresh
+        for _,slot in ipairs(#hands>0 and hands or refresh) do
+            local label=slot==16 and "Main hand" or "Off hand"
+            group.parts[#group.parts+1]={label=label}
+            for _,item in ipairs(items) do
+                choices[#choices+1]={key=rule.key..":"..slot..":"..item.id,choice=true,
+                    item=item.id,slot=slot,title=item.name,icon=item.icon,detail=label,
+                    presentation={titleNative=true}}
+            end
+        end
+        states[rule.key]="warning"
+    end
+    for _,r in ipairs(R.ForClient(ns.Client.Kind())) do
+        if r.class==class and (not r.spec or spec==r.spec) and (not r.specs or r.specs[spec]) and S.Get(r.key)==true then
+            if r.kind=="poison" then RetailPoisons(r)
+            elseif r.kind=="poisonItem" then ForeverPoisons(r)
+            else
+                local id,name,icon=Learned(r.ids)
+                if id then
+                    if r.kind=="aura" or r.kind=="choiceAura" then
+                        if not aurasRead then ids,names,expires,auraReason=Auras();aurasRead=true end
+                        local has,expiration=HasAura(ids,names,r.auras or r.ids,expires)
+                        local expiring=has==true and now and expiration and expiration>now and expiration-now<=60
+                        if expiration and now and expiration>now then
+                            Schedule(expiration-now>60 and expiration-60 or expiration)
+                        end
+                        if expiring then
+                            Add(r.key,false,name.." expiring","Refresh before dueling",icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,false,expiration,{titleKey="%s expiring",titleArg=name})
+                        else
+                            local title=r.label or name.." missing"
+                            local detail=r.detail or "Prepare your character"
+                            local presentation=not r.label and {titleKey="%s missing",titleArg=name} or nil
+                            if has==false and r.kind=="choiceAura" then
+                                AddChoice(r,title,detail,icon,presentation)
+                            else
+                                Add(r.key,has,title,detail,icon,r.kind=="aura" and id or nil,r.kind=="aura" and "player" or nil,nil,nil,presentation,auraReason or "aura_unreadable")
+                            end
+                        end
+                    elseif r.kind=="weapon" then
+                        local equipped=Value(GetInventoryItemID,"player",16)
+                        if type(equipped)=="number" then
+                            local has,left
+                            if D then has,left=D.WeaponEnchant()else local ok,v=Read(GetWeaponEnchantInfo);if ok then has=v end end
+                            if has==true and now and left and left>0 then
+                                Schedule(now+(left>60 and left-60 or left))
+                                if left<=60 then Add(r.key,false,"Weapon enhancement expiring","Refresh before dueling",icon,nil,nil,false,now+left)
+                                else Add(r.key,true)end
+                            elseif type(has)=="boolean" then Add(r.key,has,"Main-hand enhancement missing","Apply your preferred poison or imbue",icon)end
+                        elseif equipped==nil and type(GetInventoryItemID)=="function" then
+                            -- Absence is asserted only from a successful readable slot query.
+                            local ok,item=Read(GetInventoryItemID,"player",16)
+                            if ok and item==nil then Add(r.key,false,"Main-hand weapon missing","Equip your weapon",icon)end
+                        end
+                    elseif r.kind=="pet" then
+                        local exists=Value(UnitExists,"pet")
+                        local dead=exists==true and Value(UnitIsDeadOrGhost,"pet")
+                        if exists==false then Add(r.key,false,"Pet not active","Summon your preferred pet",icon)
+                        elseif exists==true and dead==true then
+                            local revive=r.revive and Known(r.revive) and r.revive or nil
+                            Add(r.key,false,"Pet needs reviving","Revive your pet",revive and select(2,Spell(revive)) or icon,revive,nil)
+                        elseif exists==true and dead==false then
+                            Add(r.key,true)
+                            local hp=Percent(UnitHealth,UnitHealthMax,"pet")
+                            Add("prepPetHealth",hp and hp>=90,"Low pet health",hp and hp.."% health",icon,nil,nil,true,nil,{detailKey="%d%% health",detailArg=hp})
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if poisons then
+        local choices=poisons.missing>0 and poisons.choices or poisons.refresh
+        local needed=poisons.missing>0 or #choices>0 or poisons.items
+        local title=poisons.missing>0 and "Missing poisons: %d" or "Poison expiring"
+        if needed then
+            local row={key="prepPoisons",title=title,detail="Choose a poison",parts=poisons.parts,
+                icon=choices[1] and choices[1].icon or 132273,missing=poisons.missing}
+            if poisons.missing>0 then row.presentation={titleKey=title,titleArg=poisons.missing} end
+            if #choices>0 then row.choices=choices else row.detail="No usable poison in bags" end
+            rows[#rows+1]=row
+        else states.prepPoisons="ready" end
     end
     if D and now then
         local client=ns.Client.Kind()
@@ -316,7 +437,8 @@ end
 local function Signature(list)
     local s={}
     for _,r in ipairs(list) do
-        s[#s+1]=r.key..":"..tostring(r.detail)..":"..tostring(r.spell)..":"..tostring(r.deadline)
+        for _,part in ipairs(r.parts or {}) do s[#s+1]=part.label..tostring(part.count) end
+        s[#s+1]=r.key..":"..tostring(r.missing)..":"..tostring(r.detail)..":"..tostring(r.spell)..":"..tostring(r.deadline)
         for _,c in ipairs(r.choices or {}) do
             s[#s+1]=c.key..":"..tostring(c.detail)..":"..tostring(c.spell)..":"..tostring(c.deadline)
         end
@@ -418,6 +540,9 @@ function P.SetContext(want)
     if not active then
         active=true
         for _,e in ipairs(eventList) do pcall(events.RegisterEvent,events,e) end
+        if ns.Client.Kind()=="forever" and Class()=="ROGUE" then
+            pcall(events.RegisterEvent,events,"GET_ITEM_INFO_RECEIVED")
+        end
         Scan(false)
     end
 end
@@ -447,6 +572,15 @@ function P.Refresh()
 end
 events:SetScript("OnEvent",function(_,event,unit)
     if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_ENTERING_WORLD" or not Safe() then P.Stop();Notify();return end
+    if event=="GET_ITEM_INFO_RECEIVED" then
+        local item=Num(Safety.Plain(unit))
+        local relevant=false
+        for _,family in ipairs(R.poisonItems) do
+            for _,id in ipairs(family) do if id==item then relevant=true;break end end
+            if relevant then break end
+        end
+        if not relevant then return end
+    end
     if event:sub(1,5)=="UNIT_" and unit~="player" and unit~="pet" then return end
     if event=="SPELLS_CHANGED" or event=="PLAYER_SPECIALIZATION_CHANGED" or event=="PLAYER_TALENT_UPDATE"
         or event=="CHARACTER_POINTS_CHANGED" or event=="COOLDOWN_VIEWER_DATA_LOADED" or event=="COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then identityCache=nil end

@@ -378,8 +378,11 @@ local function Mode(practice)
     if preview or ns.CompetitivePreview.IsActive() or Combat() or not snap or snap.state~="idle" then return end
     local target=Identity("target")
     if not target or target.guid~=selectedTargetGuid then return end
-    -- Selecting a preference is local; peer eligibility gates only the launch.
-    if not practice and not modeRank.usable then return end
+    if not practice then
+        if not modeRank.usable then return end
+        local _,reason=ns.CompetitiveLifecycle.RankedAvailability(target.guid)
+        if reason=="Opponent needs Duel Level 3" or reason=="Opponent progression unavailable" then H.Refresh();return end
+    end
     Settings.Set("practiceDuels",practice)
 end
 modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
@@ -930,7 +933,7 @@ function familiar.Layout(base,data)
     Place(p,0,base-14,WIDTH,90);p:Show()
     return base+90
 end
-local function Layout(kind,actions,familiarData)
+local function Layout(kind,actions,familiarData,peerLocked)
     local selected=kind=="selected"
     local pending=kind=="pending" or kind=="incoming"
     local active=kind=="active"
@@ -955,7 +958,7 @@ local function Layout(kind,actions,familiarData)
     modeRank:SetShown(browse);modePractice:SetShown(browse);modeDivider:SetShown(browse)
     prestigeArt.modeTrack:SetShown(browse)
     Place(modeDivider,14,74+offset,308,1)
-    modeRank.lock:SetShown(level~=nil and not level.meetsUnlockLevel)
+    modeRank.lock:SetShown(peerLocked==true or level~=nil and not level.meetsUnlockLevel)
     modeRank.label:ClearAllPoints()
     modeRank.label:SetPoint("LEFT",modeRank,"LEFT",modeRank.lock:IsShown() and 30 or 4,0)
     modeRank.label:SetPoint("RIGHT",modeRank,"RIGHT",-4,0)
@@ -1099,7 +1102,9 @@ local function Paint()
     ns.OpponentDiscovery.SetRenewalTarget(not Combat() and selectedTargetGuid and
         (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(selectedTargetGuid)==true) and selectedTargetGuid or nil)
     local actions=kind=="selected" and ns.Showdown and ns.Showdown.GetRematchState(snap)
-    Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil)
+    local canRank,why=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
+    local peerLocked=kind=="selected" and (why=="Opponent needs Duel Level 3" or why=="Opponent progression unavailable")
+    Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil,peerLocked)
     if kind=="selected" or engaged then
         ReadRanks()
         PaintSide(me,self,"player",true)
@@ -1107,7 +1112,6 @@ local function Paint()
     end
     local intent=Settings.Get("practiceDuels")==true
     local idle=snap.state=="idle"
-    local canRank,why=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
     local unlocked=H.level and H.level.meetsUnlockLevel==true
     if not unlocked then
         canRank=false
@@ -1116,12 +1120,11 @@ local function Paint()
     rankHelp=why;modeRank.rankAvailable=canRank==true
     local liveMode=ns.CompetitiveLifecycle.GetDuelMode()
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
-    -- Idle gold follows this character's preference only; an active duel
-    -- shows its observed mode. Eligibility controls the explicit action label.
-    local selectedRank=idle and unlocked and not intent or not idle and liveMode=="Ranked candidate"
+    -- A locked target temporarily shows Unranked without changing the saved preference.
+    local selectedRank=idle and unlocked and not peerLocked and not intent or not idle and liveMode=="Ranked candidate"
     modeRank.selected=selectedRank==true;modePractice.selected=not selectedRank
     local canChoose=kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive()
-    Enable(modeRank,canChoose and unlocked);Enable(modePractice,canChoose)
+    Enable(modeRank,canChoose and unlocked and not peerLocked);Enable(modePractice,canChoose)
     challenge.ranked=effectiveRank==true
     challenge.label:SetText(H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked"))
     lastRange,lastRangeReason=nil,nil

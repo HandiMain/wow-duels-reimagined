@@ -419,6 +419,14 @@ do
 end
 assert(practiceButton and rankButton.usable and rankButton.selected and not practiceButton.selected,
     "unconfirmed peer must not override local ranked preference")
+rankReason="Opponent needs Duel Level 3"
+Reply("compatible","matching_reply",peer,"L|1000|"..string.rep("a",64))
+assert(not rankButton.usable and rankButton.lock:IsVisible() and not rankButton.selected)
+assert(practiceButton.usable and practiceButton.selected and VisibleText("Challenge Unranked"))
+assert(VisibleText("Opponent needs Duel Level 3") and not prefs.practiceDuels)
+practiceButton.scripts.OnClick();H.Refresh();rankButton.scripts.OnClick()
+assert(prefs.practiceDuels==true,"Unranked stays clickable with a locked opponent")
+prefs.practiceDuels=false
 rankReason="Opponent prefers Unranked";rankSelectable=true;rankAvailable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
 assert(Recognition("Addon detected - Opponent prefers Unranked",amber))
