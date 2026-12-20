@@ -136,9 +136,9 @@ end
 -- Optional display-only current-season snapshot. Never enters ranked evidence.
 -- Older peers understand s1-e2 and r1. The u1 capability explicitly
 -- distinguishes no earned rank from an unavailable rating.
+local function Int(v,min,max)return type(v)=="number" and v>=min and v<=max and v==math.floor(v) end
 local function RatingReport(value)
     if type(value)~="table" then return nil end
-    local function Int(v,min,max)return type(v)=="number" and v>=min and v<=max and v==math.floor(v) end
     local season,rating,peak,placed=value.season,value.rating,value.peak,value.placed
     if not Int(season,1,64) or not Int(rating,1,1000000000) or not Int(peak,rating,1000000000)
         or not Int(placed,0,1) then return nil end
@@ -269,7 +269,7 @@ local function Build(api)
         if not Active(now) then return false,"Player address unavailable or communication restricted." end
         if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
         seq=seq+1
-        local nonce="s1-e2-r1-u1-"..api.prefix.."-"..seq
+        local nonce="s1-e2-r1-u1-d1-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -303,6 +303,14 @@ local function Build(api)
         for field in (body.."|"):gmatch("([^|]*)|") do fields[#fields+1]=field end
         local mode,nonce,client,from,to=unpack(fields)
         if not Token(nonce,40) or client~=api.kind or not Guid(from) or not Guid(to) then return end
+        -- A display field is negotiated independently of rating and stats.
+        local duelLevel
+        if mode=="A" and #fields>=13 and fields[#fields]:sub(1,1)=="D" then
+            local digits=fields[#fields]:match("^D([1-9]%d*)$")
+            if not digits or #digits>8 or nonce:sub(1,15)~="s1-e2-r1-u1-d1-" then return end
+            duelLevel=tonumber(digits)
+            fields[#fields]=nil
+        end
         if mode=="R" and #fields==5 then
             -- A public request receives only public appearance and negotiated aggregates. The event's
             -- sender is the reply destination; the claimed requester GUID is
@@ -320,16 +328,22 @@ local function Build(api)
             local encoded=Encode(data,api.kind)
             if not encoded then return end
             local response=table.concat({"A",nonce,api.kind,me.guid,from,encoded},"|")
+            local suffix=""
+            if nonce:sub(1,15)=="s1-e2-r1-u1-d1-" and Int(data.duelLevel,1,99999999) then
+                suffix="|D"..data.duelLevel
+                if #response+#suffix>237 then suffix="" end
+            end
+            local budget=237-#suffix
             local baseResponse=response
             if nonce:sub(1,3)=="s1-" and type(data.stats)=="table" then
                 local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
                 if stats then
                     local extra=response.."|"..stats.wins..","..stats.losses..","..stats.unknown
-                    if #extra<=237 then
+                    if #extra<=budget then
                         response=extra
                         if nonce:sub(1,6)=="s1-e2-" then
                             local detail=EncodeDetails(data.details)
-                            if detail and #response+#detail+1<=237 then response=response.."|"..detail end
+                            if detail and #response+#detail+1<=budget then response=response.."|"..detail end
                         end
                     end
                 end
@@ -342,14 +356,15 @@ local function Build(api)
                     local counts=stats and table.concat({stats.wins,stats.losses,stats.unknown},",") or "-"
                     local detail=stats and EncodeDetails(data.details) or "-"
                     local extended=table.concat({baseResponse,counts,detail,rating},"|")
-                    if #extended<=237 then response=extended
+                    if #extended<=budget then response=extended
                     else
                         -- Optional detailed statistics must not crowd out rank.
                         extended=table.concat({baseResponse,counts,"-",rating},"|")
-                        if #extended<=237 then response=extended end
+                        if #extended<=budget then response=extended end
                     end
                 end
             end
+            response=response..suffix
             if #response<=237 then pcall(api.send,response,sender) end
         elseif mode=="A" and (#fields==12 or #fields==13 and nonce:sub(1,3)=="s1-" or #fields==14 and nonce:sub(1,6)=="s1-e2-" or #fields==15 and nonce:sub(1,9)=="s1-e2-r1-") and Active(now) and pending and pending.nonce==nonce
             and from==session.peer.guid and to==session.me.guid and key==session.peer.key then
@@ -369,7 +384,7 @@ local function Build(api)
             end
             if rating and rating.placed==0 then rating=nil;unranked=true end
             pending=nil
-            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,rating=rating,unranked=unranked,expires=now+TTL}
+            received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,duelLevel=duelLevel,stats=stats,rating=rating,unranked=unranked,expires=now+TTL}
             -- Only a validated reply populates this single session-local
             -- entry. No SavedVariables, refresh-on-read, or competitive evidence writes.
             local archived=Copy(received);archived.expires=nil
@@ -418,13 +433,14 @@ local function ReadProfile(compact)
         local personal=data.personal
         local stats=not data.storageReason and type(personal)=="table" and Counts(personal.wins,personal.losses,personal.unknown) or nil
         local report,unranked=ReadRankStatus(data)
+        local duelLevel=data.duelLevel and data.duelLevel.level
         if compact then
-            return {scope="LOCAL",guid=data.me,rating=report,unranked=unranked,stats=stats,
+            return {scope="LOCAL",guid=data.me,duelLevel=duelLevel,rating=report,unranked=unranked,stats=stats,
                 appearance={pins=pins},showcase=showcase}
         end
         local titles=ns.DuelistTitles.Model(awards)
         local collections=ns.DuelistCollections.Model(awards,titles)
-        return {rating=report,unranked=unranked,title=titles.equipped,background=collections.equipped.background,
+        return {duelLevel=duelLevel,rating=report,unranked=unranked,title=titles.equipped,background=collections.equipped.background,
             border=collections.equipped.border,effect=collections.equipped.effect,pins=pins,stats=stats,
             details=stats and not data.recordingDisabled and ReadDetails(data) or nil}
     end)
@@ -476,7 +492,7 @@ local live=Build({evidence=function(code) if ns.Diagnostics and ns.Diagnostics.O
     kind=ns.Client.Kind(),now=function()return Call(GetTime)end,
     home=function()return Call(GetNormalizedRealmName)end,identity=ns.Group.ReadPlayerIdentity,
     normalize=ns.OpponentDiscovery.NormalizeSender,available=Available,read=ReadProfile,
-    prefix=tostring(math.floor(Call(GetServerTime) or 0)).."-"..tostring(math.floor((Call(GetTime) or 0)*1000)),
+    prefix=string.format("%x-%x",math.floor(Call(GetServerTime) or 0),math.floor((Call(GetTime) or 0)*1000)%4294967296),
     send=function(body,target)return ns.Communication.Send(TAG,body,"WHISPER",target)end})
 local listeners={}
 function P.Subscribe(fn)

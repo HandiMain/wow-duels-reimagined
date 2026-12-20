@@ -121,7 +121,7 @@ local ns={
     Notifications={Reanchor=function()anchors=anchors+1 end,Refresh=noop,OnTournamentProgress=noop,ClearTournamentPreview=noop}
 }
 assert(loadfile("addon/DuelsReimagined/UI/InfoPanel.lua"))("DuelsReimagined",ns)
-local levelView={level=3,levelXP=700,nextLevelXP=1500,meetsUnlockLevel=true}
+local levelView={level=3,levelXP=700,nextLevelXP=1750,meetsUnlockLevel=true}
 ns.CompetitiveLifecycle.ReadDuelProgression=function()return levelView end
 assert(loadfile("addon/DuelsReimagined/UI/DuelHUD.lua"))("DuelsReimagined",ns)
 local H=ns.DuelHUD;local root=H.GetNotificationAnchor()
@@ -396,6 +396,15 @@ do
     assert(VisibleText("Duel Level 2") and VisibleText("350 / 1,500 XP"))
     assert(VisibleText("Ranked unlocks at Duel Level 3") and rankButton.lock:IsVisible())
     assert(not rankButton.usable and practiceButton.selected and VisibleText("Challenge Unranked"))
+    discovery.duelLevel=42;discoveryListener()
+    assert(VisibleText("Lv. 42"))
+    prefs.duelHUDLevels=false;H.Refresh()
+    assert(not VisibleText("Lv. 42") and not VisibleText("Duel Level 2") and not VisibleText("350 / 1,500 XP"))
+    assert(VisibleText("Ranked unlocks at Duel Level 3") and rankButton.lock:IsVisible())
+    prefs.duelHUDLevels=true;H.Refresh()
+    assert(VisibleText("Lv. 42") and VisibleText("Duel Level 2"))
+    Reply("unknown","no_reply",peer)
+    assert(not VisibleText("Lv. 42"))
     local old=prefs.practiceDuels
     rankButton.scripts.OnClick()
     assert(prefs.practiceDuels==old)

@@ -1693,7 +1693,11 @@ function profile.Render()
     Place(profileView.profileIdentity,profileView.profileHero,left+identityInset,identityY,math.max(1,identityWidth-identityInset),20)
     Set(profileView.profileIdentity,v and ((race and race.." " or "")..((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[v.class]) or (type(v.class)=="string" and v.class:sub(1,1)..v.class:sub(2):lower()) or "Unknown class")..(spec and ("  •  "..spec) or "").."  •  "..(v.faction or "Unknown faction")) or "Identity unavailable")
     Place(profileView.profileRealm,profileView.profileHero,overview and left or equipped and left+120 or left,overview and (equipped and 79 or 63) or equipped and 82 or 65,math.max(1,identityWidth-(not overview and equipped and 120 or 0)),18)
-    Set(profileView.profileRealm,v and v.realm or "—")
+    local realm=v and v.realm
+    if shared and shared.duelLevel then
+        realm=F("Duel Level %d",shared.duelLevel)..(realm and "  •  "..realm or "")
+    end
+    Set(profileView.profileRealm,realm or "—")
     if S.ConstrainText then
         S.ConstrainText(profileView.profileIdentity,identityWidth-identityInset,20,9)
         S.ConstrainText(profileTabs.titleText,identityWidth,20,9)

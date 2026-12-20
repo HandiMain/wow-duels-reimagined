@@ -477,7 +477,7 @@ local progressionText={
     ready="Character history ready.",
     met="Duel Level requirement met.",
     early="Duel Level requirement pending.",
-    full="Character history full. New results cannot be recorded."
+    full="Character history full. Duel XP continues without new history entries."
 }
 local function ProgressionDetail()
     local store,H=ns.CompetitiveStorage,ns.PersonalHistory
@@ -496,7 +496,7 @@ local function ProgressionDetail()
     local used,n,limit=view.historyUsed,view.completed,H.GetCapacity()
     local expected=H.ProjectDuelLevel(view.totalXP)
     if not expected or type(used)~="number" or used<0 or used>limit or used~=math.floor(used)
-        or type(n)~="number" or n<0 or n>used or n~=math.floor(n)
+        or type(n)~="number" or n<0 or (n>used and used<limit) or n~=math.floor(n)
         or view.historyLimit~=limit or view.historyFull~=(used==limit)
         -- V1 totals must be possible for this many qualifying outcomes.
         or view.totalXP<n*100 or view.totalXP>n*125 or view.totalXP%25~=0 then
@@ -509,7 +509,7 @@ local function ProgressionDetail()
     local summary=view.historyFull and progressionText.full or progressionText.ready
     local threshold=view.meetsUnlockLevel and progressionText.met or progressionText.early
     return view.historyFull and "WARN" or "PASS",summary..
-        "\n"..threshold.."\nQualifying duels: "..n.."/"..used.."\nTotal XP: "..view.totalXP
+        "\n"..threshold.."\nQualifying duels: "..n..(view.historyFull and "" or "/"..used).."\nTotal XP: "..view.totalXP
 end
 Check("Duel progression","health",ProgressionDetail)
 Check("Ranked exchange","health",function()

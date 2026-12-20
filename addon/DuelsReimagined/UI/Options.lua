@@ -292,6 +292,8 @@ hudCard.hudLockRow=AddToggle(hudCard,"widget","duelHUDLocked","Lock position",
     "Prevent moving the duel companion by its header.",-119,false)
 hudCard.growthRow=AddToggle(hudCard,"widget","duelHUDGrowUp","Grow upward",
     "Expand above the bottom edge instead of below the top edge.",-149,false)
+hudCard.levelRow=AddToggle(hudCard,"widget","duelHUDLevels","Show Duel Levels",
+    "Show your XP bar and your opponent's Duel Level in the widget.",-178,false)
 hudCard.familiarRow=AddToggle(hudCard,"widget","duelHUDFamiliar","Familiar opponents",
     "Show your local head-to-head history when targeting a previously dueled player.",-178,false)
 hudCard.hudStatsRow=AddToggle(hudCard,"widget","duelHUDSessionStats","Show session statistics",
@@ -735,7 +737,7 @@ do
             A(resetAccess,function()return HasWidget() or HasMinimap()end),
             Sub(typographyCard,"Interface Sounds"),E(notificationsCard.interfaceAudio.toggle),E(notificationsCard.interfaceAudio.channel)}},
         {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudCard.hudEnabledRow),E(hudCard.hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
-            E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),
+            E(hudCard.levelRow),E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),
             Sub(hudCard,"Automatic Visibility"),E(hudCard.instanceRow),E(hudCard.hideCombatRow),E(hudCard.autoExpandRow),E(hudCard.hideSpectatorRow,function()return ns.Client.IsRetail()end),
             Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)}},
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),

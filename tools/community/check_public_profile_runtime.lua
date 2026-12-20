@@ -45,7 +45,7 @@ for _,client in ipairs({"retail","forever"}) do
         })
     end
     local A=New(a,function()return targetA end,"a",{background="faction",border="bronze",effect="none",pins={}})
-    local B=New(b,function()return targetB end,"b",{title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"},stats={wins=12,losses=8,unknown=1},details={signedStreak=-2,bestStreak=4,worstStreak=3,averageDuration=72,fastest=18,longest=120,dailyWins=6,dailyDuels=9,rival=4,days=3}})
+    local B=New(b,function()return targetB end,"b",{duelLevel=137,title="first",background="bronze",border="bronze",effect="none",pins={"first","seasoned","challenger"},stats={wins=12,losses=8,unknown=1},details={signedStreak=-2,bestStreak=4,worstStreak=3,averageDuration=72,fastest=18,longest=120,dailyWins=6,dailyDuels=9,rival=4,days=3}})
     local function Take()return assert(table.remove(inbox,1))end
     assert(A.CanRequest(b.guid) and not A.CanRequest(c.guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.CanCommunicate() and B.CanCommunicate(),"public sharing needs no manual session or opt-in")
@@ -77,11 +77,17 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body:gsub("|bronze|bronze|","|unknown|bronze|"),reply.sender)
     assert(A.Snapshot().state=="checking","unknown cosmetic rejected")
     A.Receive(reply.body:gsub("|12,8,1|","|8192,1,1|"),reply.sender);assert(A.Snapshot().state=="checking","aggregate bounds")
+    assert(#reply.body<=237 and reply.body:match("|D137$"))
+    for _,bad in ipairs({"D0","D-1","D100000000","D1.2","D1|D2"}) do
+        A.Receive(reply.body:gsub("D137$",bad),reply.sender)
+        assert(A.Snapshot().state=="checking")
+    end
     A.Receive(reply.body.."|extra",reply.sender);assert(A.Snapshot().state=="checking")
-    A.Receive(reply.body:gsub("|%-2,4,3,72,18,120,6,9,4,3$","|9000,4,3,72,18,120,6,9,4,3"),reply.sender)
+    A.Receive(reply.body:gsub("|%-2,4,3,72,18,120,6,9,4,3|D137$","|9000,4,3,72,18,120,6,9,4,3|D137"),reply.sender)
     assert(A.Snapshot().state=="checking","extended aggregate bounds")
     A.Receive(reply.body,reply.sender)
     local s=A.Snapshot()
+    assert(s.profile.duelLevel==137 and s.profile.totalXP==nil)
     assert(s.state=="received" and s.profile.scope=="PUBLIC_PROFILE" and s.profile.source=="PEER_REPORTED")
     assert(not B.Snapshot().enabled,"responding does not start a viewing session")
     assert(s.profile.appearance.title=="first" and #s.profile.appearance.pins==3)
@@ -122,7 +128,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(A.RequestFor(b.guid));q=Take()
     targetB=c;B.Receive(q.body,q.sender);reply=Take()
     A.Receive(reply.body:gsub("|12,8,1|.*$",""),reply.sender)
-    assert(A.Snapshot().profile and not A.Snapshot().profile.stats,"legacy appearance-only reply remains valid")
+    assert(A.Snapshot().profile and not A.Snapshot().profile.stats and not A.Snapshot().profile.duelLevel,"legacy appearance-only reply remains valid")
     assert(A.HasCached(b.guid));A.Stop();assert(not A.HasCached(b.guid) and A.ResourceCounts().cached==0)
     print("Public profile cache mock: PASS "..client)
     print("Public profile protocol mock: PASS "..client)
@@ -217,7 +223,7 @@ for _,client in ipairs({"retail","forever"}) do
             CompetitivePreview={IsActive=function()return simulated[index]end,
                 Local=function()
                     reads[index]=reads[index]+1
-                    return {scope="LOCAL",client=client,recordingDisabled=false,peerReason="disabled",personal={wins=2,losses=0,unknown=0},
+                    return {scope="LOCAL",client=client,duelLevel={level=index+2,totalXP=12345},recordingDisabled=false,peerReason="disabled",personal={wins=2,losses=0,unknown=0},
                         matches={{id="one",kind="standard",outcome="won",time=1790000000},
                                  {id="two",kind="standard",outcome="won",time=1790000001}}}
                 end},
@@ -239,7 +245,7 @@ for _,client in ipairs({"retail","forever"}) do
     local A,B=peers[1].PublicProfile,peers[2].PublicProfile
     active=1
     local own=assert(A.LocalSummary())
-    assert(own.scope=="LOCAL" and own.stats.wins==2 and own.stats.losses==0)
+    assert(own.duelLevel==3 and own.scope=="LOCAL" and own.stats.wins==2 and own.stats.losses==0)
     assert(own.showcase.scope=="LOCAL" and #own.appearance.pins==3)
     assert(own.unranked==true and not own.rating and #inbox==0 and not A.Snapshot().enabled,"self summary identifies known unranked without contacting a peer")
     reads[1]=0
@@ -262,6 +268,7 @@ for _,client in ipairs({"retail","forever"}) do
     local received=assert(A.Snapshot().profile)
     assert(received.appearance.title=="first" and received.appearance.background=="alliance")
     assert(received.appearance.effect=="frostfall" and #received.appearance.pins==3)
+    assert(received.duelLevel==4 and not received.totalXP and not answer.body:find("12345",1,true))
     assert(received.unranked==true and received.rating==nil and received.history==nil and received.stats.wins==2 and received.stats.winRate==1)
     assert(changes[1]==before+1)
     Message(1,answer.body,answer.sender);assert(changes[1]==before+1,"duplicate reply must not repaint")

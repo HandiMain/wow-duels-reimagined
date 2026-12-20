@@ -140,7 +140,7 @@ for key,expected in pairs(fixedCases) do
 end
 Check(Settings.GetDefault("duelHUDSessionStats")==true,"session statistics default enabled")
 -- Player defaults, not forced rewrites of existing user preferences.
-for _,key in ipairs({"duelHUDEnabled","duelHUDSessionStats","duelHUDFamiliar","showdownCountdown",
+for _,key in ipairs({"duelHUDEnabled","duelHUDSessionStats","duelHUDFamiliar","duelHUDLevels","showdownCountdown",
     "boundaryEnabled","prepEnabled","duelCountdownVisual","duelResultVisual","playerTooltipEnabled",
     "notificationEnabled","spectatorBroadcastEnabled","spectatorIntroEnabled","profileShowModel",
     "showFeatureHints","showGameMenuButton","showInCompartment"})do

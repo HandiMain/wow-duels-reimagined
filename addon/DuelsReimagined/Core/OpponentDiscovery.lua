@@ -110,9 +110,9 @@ local function Build(api)
             pcall(ns.Diagnostics.ObserveHistory,key)
         end
     end
-    local function Change(status,why,who,rev,untilTime,offer,rankDisplay)
+    local function Change(status,why,who,rev,untilTime,offer,rankDisplay,duelLevel)
         state={state=status,reason=why,revision=state.revision+1,scope=api.scope,
-            rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer,rankDisplay=rankDisplay}
+            rankEligible=false,opponent=who,protocol=rev,expiresAt=untilTime,rankOffer=offer,rankDisplay=rankDisplay,duelLevel=duelLevel}
         for fn in pairs(listeners) do pcall(fn) end
         if ArmRenewal then ArmRenewal() end
         if untilTime and status~="checking" then
@@ -207,7 +207,7 @@ local function Build(api)
             return false,why
         end
         seq=seq+1
-        local nonce=(api.rankStatus and "r1-" or "")..api.noncePrefix.."-"..seq
+        local nonce=(api.levelStatus and "r1-d1-" or api.rankStatus and "r1-" or "")..api.noncePrefix.."-"..seq
         local msg=table.concat({"H",nonce,api.kind,PROTOCOL,me.guid,peer.guid},"|")
         lastProbe=now -- refused attempts also throttle
         if not renewal then confirmed=nil end
@@ -296,13 +296,16 @@ local function Build(api)
         if api.timer then replyTimer=api.timer(delay,Wake) end
         if not replyTimer then api.after(delay,Wake) end
     end
-    local function ReplyBody(q,offer,rank)
+    local function ReplyBody(q,offer,rank,level)
         local reply=q.reply
         if offer and #reply+#offer+1<=237 then
             reply=reply.."|"..offer
             if q.rankCapable and rank and #reply+#rank+2<=237 then reply=reply.."|S"..rank else rank=nil end
         else offer,rank=nil,nil end
-        return reply,offer,rank
+        if q.levelCapable and level and #reply+2+#tostring(level)<=237 then
+            reply=reply.."|D"..level
+        else level=nil end
+        return reply,offer,rank,level
     end
     PumpReplies=function()
         local now=Clock()
@@ -318,7 +321,7 @@ local function Build(api)
             end
             return
         end
-        local offer,rank,readOffer
+        local offer,rank,level,readOffer
         while replyTokens>=1 do
             local best
             for _,q in pairs(requesters) do
@@ -328,20 +331,22 @@ local function Build(api)
             if not best then break end
             if not readOffer then
                 readOffer=true;offer=Offer()
+                local n=Call(api.levelStatus)
+                if type(n)=="number" and n>=1 and n<=99999999 and n==math.floor(n) then level=n end
                 if offer and api.rankStatus then
                     local ok,v=pcall(api.rankStatus)
                     if ok and RankFields(v) then rank=v end
                 end
             end
-            local body,advertised,advertisedRank=ReplyBody(best,offer,rank)
+            local body,advertised,advertisedRank,shown=ReplyBody(best,offer,rank,level)
             best.dirty=false
-            if not best.sent or best.advertised~=advertised or best.advertisedRank~=advertisedRank then
+            if not best.sent or best.advertised~=advertised or best.advertisedRank~=advertisedRank or best.shown~=shown then
                 replyTokens=replyTokens-1
                 local ok,_,detail=api.send(body,best.route)
                 if ok then
                     if not best.sent then best.expires=now+TTL end
                     best.sent=true;best.lastSent=now
-                    best.advertised,best.advertisedRank=advertised,advertisedRank
+                    best.advertised,best.advertisedRank,best.shown=advertised,advertisedRank,shown
                 elseif detail=="AddonMessageThrottle" or detail=="Throttle" then
                     -- Respect the native transport refusal. Initial replies
                     -- never outlive their request window; updates never extend TTL.
@@ -377,7 +382,12 @@ local function Build(api)
         if not body or not sender then return end
         -- Only negotiated A replies may append the bounded numeric display
         -- field. Strip it before the unchanged compatibility parser.
-        local rankDisplay
+        local rankDisplay,duelLevel
+        local prefix,digits=body:match("^(A|r1%-d1%-[^%c]+)|D([1-9]%d*)$")
+        if prefix then
+            if #digits>8 then return end
+            body,duelLevel=prefix,tonumber(digits)
+        end
         local bare,rank=body:match("^(A|r1%-[^%c]+)|S([^|]+)$")
         if bare then
             if not RankFields(rank) then return end
@@ -413,7 +423,7 @@ local function Build(api)
             if not old and count>=MAX_REQUESTERS then return end
             local q={reply=table.concat({"A",nonce,api.kind,PROTOCOL,me.guid,from},"|"),
                 route=sender,nonce=nonce,deadline=now+WAIT,lastSent=old and old.lastSent,
-                rankCapable=nonce:match("^r1%-")~=nil,sent=false}
+                levelCapable=nonce:match("^r1%-d1%-")~=nil,rankCapable=nonce:match("^r1%-")~=nil,sent=false}
             requesters[key]=q;MarkReply(q,now);PumpReplies()
             return
         end
@@ -425,8 +435,8 @@ local function Build(api)
             q=confirmed
             if not q or now>=q.expires or q.nonce~=nonce or q.peer.guid~=from or
                 q.me~=to or q.peer.key~=key or client~=api.kind or rev~=PROTOCOL then return end
-            if state.rankOffer~=offer or state.rankDisplay~=rankDisplay then
-                Change("compatible","preference_updated",q.peer,rev,q.expires,offer,rankDisplay)
+            if state.rankOffer~=offer or state.rankDisplay~=rankDisplay or state.duelLevel~=duelLevel then
+                Change("compatible","preference_updated",q.peer,rev,q.expires,offer,rankDisplay,duelLevel)
             end
             return
         end
@@ -438,7 +448,7 @@ local function Build(api)
         CancelRenewal()
         q.expires=now+TTL;confirmed=compatible and q or nil
         Change(compatible and "compatible" or "incompatible",
-            compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil,compatible and rankDisplay or nil)
+            compatible and "matching_reply" or "protocol_or_client_mismatch",q.peer,rev,q.expires,compatible and offer or nil,compatible and rankDisplay or nil,compatible and duelLevel or nil)
     end
     return D
 end
@@ -465,6 +475,11 @@ local live=Build({
         return lifecycle and lifecycle.GetRankOffer and lifecycle.GetRankOffer()
     end,
     rankStatus=LocalRankWire,
+    levelStatus=function()
+        local owner=ns.CompetitiveLifecycle
+        local progress=owner and owner.ReadDuelProgression and owner.ReadDuelProgression()
+        return progress and progress.level
+    end,
     send=function(body,target) return ns.Communication.Send("D1",body,"WHISPER",target) end,
     after=function(delay,fn) if C_Timer and C_Timer.After then C_Timer.After(delay,fn) end end,
     timer=function(delay,fn) if C_Timer and C_Timer.NewTimer then return C_Timer.NewTimer(delay,fn) end end,

@@ -241,12 +241,12 @@ local function Paint(v,mode)
         or waiting and "Requesting profile..." or requestedGuid==v.guid and "Profile unavailable" or "Duelist Profile"
     local action=own and "Open My Profile" or p and "View Duelist Profile" or waiting and "Waiting" or "Request profile"
     local key=table.concat({mode,v.guid,v.name or "",L(state),L(action),tostring(canRequest),
-        tostring(unranked),tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
+        tostring(p and p.duelLevel),tostring(unranked),tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
         tostring(report and report.peak),tostring(stats and stats.wins),tostring(stats and stats.losses),
         tostring(stats and stats.winRate),table.concat(pins,",")},"|")
     if key==lastKey then return end
     lastKey=key
-    Set(panel.title,L("Duelist Profile"));Set(panel.name,v.name or v.fullName)
+    Set(panel.title,L("Duelist Profile"));Set(panel.name,(v.name or v.fullName)..(p and p.duelLevel and "  •  "..F("Duel Level %d",p.duelLevel) or ""))
     Set(panel.source,L(state))
     local rank=ns.PublicProfile.DisplayRank(p)
     panel.rank.Paint(rank,report and report.rating,report and report.season,own and "LOCAL" or "PUBLIC_PROFILE")

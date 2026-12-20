@@ -6,14 +6,16 @@ ns.PersonalHistory=P
 local LIMIT,PAGE=8192,128
 function P.GetPageSize() return PAGE end
 function P.GetCapacity() return LIMIT end
--- Lifetime Duel Level v1. The source remains exact character-local history;
--- no persisted XP counter or peer settlement can award additional XP.
+-- Preserve the Level 3 eligibility policy. After 2,000 XP, n completed
+-- levels cost 125*n*(n+13). Invert once, even for long-lived characters.
 function P.ProjectDuelLevel(xp)
-    if type(xp)~="number" or xp<0 or xp>LIMIT*125 or xp~=math.floor(xp) then return nil,"invalid_xp" end
+    if type(xp)~="number" or xp<0 or xp>9007199254740991 or xp~=math.floor(xp) then return nil,"invalid_xp" end
     local level,base,span=1,0,500
     if xp>=2000 then
-        local steps=math.floor((xp-2000)/1500)
-        level,base,span=3+steps,2000+steps*1500,1500
+        local n=math.floor((math.sqrt(169+4*((xp-2000)/125))-13)/2)
+        local function threshold(i)return 2000+125*i*(i+13) end
+        if threshold(n)>xp then n=n-1 elseif threshold(n+1)<=xp then n=n+1 end
+        level,base,span=3+n,threshold(n),1750+250*n
     elseif xp>=500 then level,base,span=2,500,1500 end
     return {policy=1,level=level,totalXP=xp,levelXP=xp-base,nextLevelXP=span,
         meetsUnlockLevel=level>=3}
@@ -187,7 +189,7 @@ local function Build(client,me,ledger,cap,scope)
     -- Backfill only from retained, fully validated ordinary native results.
     -- Observe already normalizes invalid/unknown/retreat outcomes. Showdown
     -- series never enter this history; an ordinary recorded round may count.
-    function D.ReadDuelProgression()
+    function D.ReadDuelProgression(extra)
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local xp,completed=0,0
         for _,r in ipairs(rows) do
@@ -196,7 +198,13 @@ local function Build(client,me,ledger,cap,scope)
                 completed=completed+1
             end
         end
+        -- Extra counts belong only to results AFTER the exact archive filled.
+        if extra then
+            xp=xp+125*extra.wins+100*extra.losses
+            completed=completed+extra.wins+extra.losses
+        end
         local view=P.ProjectDuelLevel(xp)
+        if not view then return nil end
         view.scope="LOCAL";view.state="ready";view.completed=completed
         view.historyUsed=#rows;view.historyLimit=cap;view.historyFull=#rows>=cap
         return view

@@ -385,6 +385,7 @@ end
 modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
 modePractice=Action("Unranked",168,40,130,30,function() Mode(true) end)
 H.levelBar=S.DuelLevelBar(content)
+H.lockHint=Label("",11,C.gold,14,74,308,18)
 modeRank.lock=S.DuelLock(modeRank)
 modeRank.lock:SetPoint("LEFT",modeRank,"LEFT",15,0)
 local state=Label("Select a player to duel",13,C.pale,10,77,WIDTH-20,18)
@@ -408,6 +409,20 @@ local function Side(x,enemy)
     end
     Artwork(enemy and "enemyRing" or "playerRing",ix-4,122,44,44,"OVERLAY")
     side.name=Label("",13,C.pale,tx,127,100,20,align)
+    if enemy then
+        side.level=Label("",11,C.gold,tx,127,36,20,"LEFT")
+        function side.ShowLevel(level)
+            local w=level and math.min(59,25+5*#tostring(level)) or 0
+            side.level:SetShown(level~=nil)
+            if level then
+                Place(side.level,tx,127,w,20)
+                side.level:SetText(H.PresentationFormat("Lv. %d",level))
+                S.ConstrainText(side.level,w,20,8)
+            end
+            Place(side.name,tx+w,127,100-w,20)
+            S.ConstrainText(side.name,100-w,20,8)
+        end
+    end
     side.rating=Label("",11,C.pale,tx,148,100,15,align)
     side.badge=ns.CompetitiveUI.CreateRankEmblem(participants,19,false)
     Place(side.badge,enemy and x+123 or x+2,163,19,19)
@@ -659,6 +674,10 @@ local function PaintSide(side,id,unit,own)
     side.id=id and id.guid;side.profile=false
     local v=id and (id.metadata or id)
     side.name:SetText(id and (v.name or id.display or id.fullName) or H.PresentationText(own and "You" or "No target"))
+    if side.ShowLevel then
+        local d=side.id and Settings.Get("duelHUDLevels")~=false and ns.OpponentDiscovery.GetSnapshot()
+        side.ShowLevel(d and d.state=="compatible" and d.opponent and d.opponent.guid==side.id and d.duelLevel or nil)
+    end
     local icon=v and v.class and "Interface\\Icons\\ClassIcon_"..v.class or "Interface\\Icons\\INV_Misc_QuestionMark"
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
     local held=side.rankProjection
@@ -682,6 +701,7 @@ local function PreviewSide(side,name,class,rank,value,health)
     side.id,side.profile=nil,false
     side.click:SetEnabled(false)
     side.name:SetText(name)
+    if side.ShowLevel then side.ShowLevel(nil) end
     local icon="Interface\\Icons\\ClassIcon_"..class
     if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
     side.badge:Show();side.badge.Paint(rank)
@@ -921,8 +941,17 @@ local function Layout(kind,actions,familiarData)
     local offset=browse and (level and level.meetsUnlockLevel and 40 or 56) or 24
     local top=browse and 74 or 37
     local barW=browse and 260 or 304
-    Place(H.levelBar,(WIDTH-barW)/2,top,barW,offset-4)
-    H.levelBar.Paint(level,barW,offset-4,not browse)
+    local showLevels=Settings.Get("duelHUDLevels")~=false
+    H.levelBar:SetShown(showLevels)
+    H.lockHint:Hide()
+    if showLevels then
+        Place(H.levelBar,(WIDTH-barW)/2,top,barW,offset-4)
+        H.levelBar.Paint(level,barW,offset-4,not browse)
+    elseif browse and (not level or not level.meetsUnlockLevel) then
+        offset=20
+        H.lockHint:SetText(H.PresentationText(level and "Ranked unlocks at Duel Level 3" or "Duel Level unavailable"))
+        H.lockHint:Show()
+    else offset=0 end
     modeRank:SetShown(browse);modePractice:SetShown(browse);modeDivider:SetShown(browse)
     prestigeArt.modeTrack:SetShown(browse)
     Place(modeDivider,14,74+offset,308,1)

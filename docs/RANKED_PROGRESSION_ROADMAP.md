@@ -2,8 +2,17 @@
 
 **Handover:** 2026-12-19, after two-account addon testing and detailed rating/progression research.
 **Resume priority:** Read this file, [Duel Level / Ranked design](DUEL_LEVEL_AND_RANKED_DESIGN.md), and [full calibration research](RANKED_CALIBRATION_RESEARCH.md) before touching code. Resume at RP03 in-game verification. All three designs and both Hall states were approved and implemented. This supersedes older development-queue resume pointers for this owner-directed feature, not historical decisions or unrelated release gates.
-**Status** — RP03 AUTOMATED PASS. Solo and multiplayer tests are pending. See the [earlier calibration checkpoint](RANKED_PROGRESSION_RP01.md) for the numerical policy and the RP03 evidence below for the current build.
-**Current test build** — [43c4a64](https://github.com/HandiMain/wow-duels-reimagined/commit/43c4a64a209b7feb9af62c9c7adb0090fbecbe49) on develop. The last pre-RP03 rollback point is 6a5f60992d4eed6f0f8674b1fdd66ea7d729f721. Recheck the branch before editing. Leave main, release, version, TOC, seasons and player saves unchanged.
+**Status** — RP03 lifetime level and visibility revision implemented on develop, pending WoW verification. Rollback checkpoint before this revision is fef0b5a840877700868769cf815705f378aa309f. Both clients need the same competitive fingerprint for Ranked.
+
+### Lifetime levels and visibility revision
+
+This decision supersedes the earlier flat cost after Level 3. Level 2 costs 500 XP, Level 3 costs another 1,500 XP, and each next step costs 250 XP more. There is no gameplay level cap. Level 3 remains the Ranked threshold. Existing XP stays intact and higher levels are recalculated. Normal local wins and losses award 125 and 100 XP respectively even without a peer addon. No season carry or rating changes.
+
+The character and client own the validated history. At 8,192 records, exact history stays intact and full. Additional ordinary qualifying results advance only XP using validated overflow counts and a run/cycle replay cursor. No additional history, session statistics or Ranked storage capacity is implied. Earlier builds cannot read a character root containing overflow. Preserve the character save before any downgrade at that point.
+
+Options → Duel Widget → Show Duel Levels defaults on. Hiding levels collapses the bar, retains the Ranked requirement and affects only this widget. D1 discovery and V2 profile replies negotiate a display-only integer under the existing packet limit. Missing or incompatible replies leave the level blank. Current target identity and received profile identity remain separate. No XP totals or additional history are exchanged. The Hall and My Profile use the same local bar. Polestar 0.4.5 character XP, quick settings and Group Finder replies informed the design. No reference code or assets were copied.
+
+Local checks passed for curve boundaries, archive overflow, reload, duplicate defense, character isolation, level-only updates, older replies, widget visibility, Inspect geometry and all 11 catalogs. Live checks pending on Retail and Forever. Compare two characters with different levels, switch targets, inspect both ways, hide and restore widget levels, then complete a native duel against a non-user and reload. Confirm a fresh character remains independent and Ranked still requires both players to qualify.
 
 ## Owner intent in plain language
 

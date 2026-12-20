@@ -274,7 +274,7 @@ local function Capacity()
     if c.history.state=="full" or c.ledger.state=="full" then return false,"Competitive storage full" end
     return true
 end
--- Discovery carries only the character's eligibility, never XP or history.
+-- The competitive offer carries only eligibility. Display levels never authorize Ranked.
 -- The competitive fingerprint versions the R/U (eligible), L and X states.
 function P.ReadDuelProgression()
     local v=Store.ReadDuelProgression and Store.ReadDuelProgression()
@@ -576,7 +576,7 @@ local function FinalizeObservation(r)
     local ok,why
     local prior=id and Read(P.ReadDuelProgression)
     if id then ok,why=Store.RecordLocalObservation(id,r,body and candidate or nil) end
-    if ok then
+    if ok and why~="xp_only" then
         AuditHistory(r.id,"completed")
         if ns.PlayerDuelTooltip then ns.PlayerDuelTooltip.InvalidateHistory()end
     end
@@ -584,13 +584,22 @@ local function FinalizeObservation(r)
         Note("Local observation refused: "..tostring(why or "run_unavailable"))
         if not earlier then status="local_record_failed";match=nil end;return
     end
-    if prior and not prior.meetsUnlockLevel then
+    -- Reuse the combat-safe, throttled discovery update only at a possible
+    -- level boundary. Ranked still unlocks exactly once at the original gate.
+    if prior and (not prior.meetsUnlockLevel or prior.levelXP and prior.nextLevelXP
+        and prior.levelXP+125>=prior.nextLevelXP) then
         local updated=Read(P.ReadDuelProgression)
-        if updated and updated.meetsUnlockLevel then
-            RecordCall("RankedUnlocked")
+        local unlocked=updated and not prior.meetsUnlockLevel and updated.meetsUnlockLevel
+        if unlocked then RecordCall("RankedUnlocked") end
+        if updated and (unlocked or updated.level~=prior.level) then
             publishUnlock=true
             P.PublishUnlock()
         end
+    end
+    if why=="xp_only" then
+        if not earlier then match=nil;status="xp_only" end
+        Refresh()
+        return
     end
     local notice
     if baseline then

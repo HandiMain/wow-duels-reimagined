@@ -136,13 +136,14 @@ for _,client in ipairs({"forever","retail"}) do
 
     local H=ns.PersonalHistory
     for _,v in ipairs({{0,1,0,500},{499,1,499,500},{500,2,0,1500},
-        {1999,2,1499,1500},{2000,3,0,1500},{2001,3,1,1500},{3499,3,1499,1500},{3500,4,0,1500}}) do
+        {1999,2,1499,1500},{2000,3,0,1750},{2001,3,1,1750},{3749,3,1749,1750},{3750,4,0,2000},
+        {5750,5,0,2250},{19500,10,0,3500},{1335750,100,0,26000}}) do
         local p=assert(H.ProjectDuelLevel(v[1]))
         assert(p.level==v[2] and p.levelXP==v[3] and p.nextLevelXP==v[4]
             and p.meetsUnlockLevel==(v[1]>=2000))
     end
     assert(not H.ProjectDuelLevel(-1) and not H.ProjectDuelLevel(0/0)
-        and not H.ProjectDuelLevel(8192*125+1) and not H.ProjectDuelLevel(1.5))
+        and not H.ProjectDuelLevel(math.huge) and not H.ProjectDuelLevel(1.5))
     local history=assert(H.OpenLocal(client,me,nil,22))
     for i=1,20 do
         local result=Result(i,nil,"lost")
@@ -179,6 +180,31 @@ for _,client in ipairs({"forever","retail"}) do
     local reopened=assert(H.OpenLocal(client,me,full.SavePaged()))
     assert(reopened.ReadDuelProgression().totalXP==maxed.totalXP)
 
+    for _,i in ipairs({1,7,97,99997,1000000}) do
+        local xp=2000+125*i*(i+13)
+        assert(H.ProjectDuelLevel(xp-1).level==i+2)
+        assert(H.ProjectDuelLevel(xp).level==i+3 and H.ProjectDuelLevel(xp).levelXP==0)
+    end
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+    S,L,cb,ns=Open(true,false,me)
+    local run=S.BeginLocalRun()
+    local part=DuelsReimaginedCharacterDB.clients[client]
+    part.localHistory=full.SavePaged()
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP)
+    local ok,why=S.RecordLocalObservation(run,Result(8193))
+    assert(ok and why=="xp_only")
+    assert(not S.RecordLocalObservation(run,Result(8193)))
+    assert(not S.RecordLocalObservation(run,Result(8192)))
+    assert(not S.RecordLocalObservation(run,flee))
+    assert(S.RecordLocalObservation(run,Result(8194,nil,"lost")))
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+225)
+    S,L,cb,ns=Open(false,true,me)
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+225)
+    assert(S.RecordLocalObservation(S.BeginLocalRun(),Result(1)))
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+350)
+    assert(#S.ReadLocalHistory().history==8192)
+    DuelsReimaginedCharacterDB.clients[client].levelOverflow.wins=-1
+    assert(not S.ReadDuelProgression())
     -- Real LOCAL observation path, no peer identity, no transport, no live data.
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
     S,L,cb,ns=Open(true,false,me)
@@ -200,7 +226,7 @@ for _,client in ipairs({"forever","retail"}) do
     assert(progress.level==3 and progress.levelXP==125 and notices==1)
     assert(not L.CanCommunicate() and not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
 end
-print("Duel Level v1: PASS (real LOCAL storage adapter in isolated fixtures, both client profiles)")
+print("Lifetime Duel Level: PASS (real LOCAL storage adapter in isolated fixtures, both client profiles)")
 print("Local recording: PASS (both mocked clients, native unranked, duplicates, tournament/death exclusion, unknown outcome, challenge progress, peer gate, reload and character isolation)")
 
 -- Exercise the exact configured verification calendar in an isolated offline

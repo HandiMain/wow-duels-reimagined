@@ -223,7 +223,7 @@ local function Root(raw,kind,owner,scope,validator)
             if field~="probe" and not (not legacy and kind=="character" and field=="runCounter")
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
-                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
+                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="levelOverflow" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
                 and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil,"unexpected_client_field" end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
@@ -275,6 +275,21 @@ local function Root(raw,kind,owner,scope,validator)
                 local n=tonumber(run:match("^run%-(%d+)$"))
                 if not Count(n) or n==0 or n>part.runCounter or run~="run-"..n then return nil,"invalid_run_reference" end
             end
+        end
+        if scope=="LOCAL" and not legacy and kind=="character" and v.levelOverflow~=nil then
+            local x=v.levelOverflow
+            local function Whole(n)return type(n)=="number" and n>=0 and n<=90071992547409 and n==math.floor(n) end
+            if LocalHistoryCount(part.localHistory)~=ns.PersonalHistory.GetCapacity()
+                or type(x)~="table" or not Whole(x.wins) or not Whole(x.losses)
+                or not Count(x.run) or x.run<1 or x.run>part.runCounter
+                or not Count(x.cycle) or x.cycle<1 or x.wins+x.losses<1
+                or x.wins+x.losses>(x.run-1)*MAX+x.cycle
+                or not ns.PersonalHistory.ProjectDuelLevel(x.wins*125+x.losses*100+ns.PersonalHistory.GetCapacity()*125)
+                then return nil,"invalid_level_overflow" end
+            for key in pairs(x) do
+                if key~="wins" and key~="losses" and key~="run" and key~="cycle" then return nil,"invalid_level_overflow" end
+            end
+            part.levelOverflow={wins=x.wins,losses=x.losses,run=x.run,cycle=x.cycle}
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.showdownHistory~=nil then
             part.showdownHistory=ShowdownArchive(v.showdownHistory,owner,part.runCounter)
@@ -538,7 +553,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not h then return nil,"invalid_history" end
         return h.Snapshot()
     end
-    -- Dormant progression read model. Reuse the validated character owner
+    -- Reuse the validated character owner
     -- and exact-root memo; no extra write, SavedVariables, event or rank gate.
     function D.ReadDuelProgression()
         if scope~="LOCAL" then return nil,"wrong_scope" end
@@ -549,7 +564,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
             local cp=c.clients[k] or {}
             local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
             if not h then return nil,"invalid_history" end
-            view=h.ReadDuelProgression()
+            view=h.ReadDuelProgression(cp.levelOverflow)
             if memo and memo.character==c then memo.progression=view end
         end
         local copy={};for key,value in pairs(view) do copy[key]=value end
@@ -653,6 +668,24 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
         if not h then return false,"invalid_history" end
         local ok,reason=h.Observe(run,r,agreement)
+        if not ok and reason=="capacity" and not agreement then
+            -- Preserve all exact evidence. Reuse the normal result validator
+            -- and store only qualifying overflow counts plus a replay cursor.
+            -- Run counters advance on reload and cycle IDs increase per run.
+            local x=cp.levelOverflow or {wins=0,losses=0}
+            if x.run==cp.runCounter and r.id<=x.cycle then return false,"duplicate" end
+            local one=ns.PersonalHistory.OpenLocal(k,c.owner,nil,1)
+            if not one.Observe(run,r) then return false,reason end
+            local outcome=one.ReadLocalRow(1).outcome
+            if outcome=="won" then x.wins=x.wins+1
+            elseif outcome=="lost" then x.losses=x.losses+1
+            else return false,reason end
+            x.run,x.cycle=cp.runCounter,r.id
+            cp.levelOverflow=x
+            local clean=Root(c,"character",c.owner,scope,ValidateArchive)
+            if not clean then return false,"invalid_history" end
+            write(a,clean);return true,"xp_only"
+        end
         if not ok then return false,reason end
         cp.localHistory=h.SavePaged()
         local clean=Root(c,"character",c.owner,scope,ValidateArchive)
