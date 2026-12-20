@@ -468,6 +468,50 @@ Check("Duel recording","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
     return p.localRecording and "PASS" or "WARN",p.localRecording and "Local recording enabled." or "Local duel history is not enabled in this build."
 end)
+-- The character owner validates identity and history. Never open a second
+-- history here or treat a level threshold as permission to play Ranked.
+local progressionText={
+    waiting="Waiting for character identity.",
+    unavailable="Character history unavailable.",
+    invalid="Character progression is inconsistent.",
+    ready="Character history ready.",
+    met="Duel Level requirement met.",
+    early="Duel Level requirement pending.",
+    full="Character history full. New results cannot be recorded."
+}
+local function ProgressionDetail()
+    local store,H=ns.CompetitiveStorage,ns.PersonalHistory
+    if not store or type(store.ReadDuelProgression)~="function" or not H
+        or type(H.ProjectDuelLevel)~="function" or type(H.GetCapacity)~="function" then
+        return "FAIL",progressionText.unavailable
+    end
+    local view,why=store.ReadDuelProgression()
+    if view==nil then
+        if why=="identity_unavailable" then return "SKIP",progressionText.waiting end
+        return "FAIL",progressionText.unavailable
+    end
+    if type(view)~="table" or view.scope~="LOCAL" or view.state~="ready" or view.policy~=1 then
+        return "FAIL",progressionText.invalid
+    end
+    local used,n,limit=view.historyUsed,view.completed,H.GetCapacity()
+    local expected=H.ProjectDuelLevel(view.totalXP)
+    if not expected or type(used)~="number" or used<0 or used>limit or used~=math.floor(used)
+        or type(n)~="number" or n<0 or n>used or n~=math.floor(n)
+        or view.historyLimit~=limit or view.historyFull~=(used==limit)
+        -- V1 totals must be possible for this many qualifying outcomes.
+        or view.totalXP<n*100 or view.totalXP>n*125 or view.totalXP%25~=0 then
+        return "FAIL",progressionText.invalid
+    end
+    for key,value in pairs(expected) do
+        if view[key]~=value then return "FAIL",progressionText.invalid end
+    end
+    -- Counts remain on separate local-only lines outside the report allowlist.
+    local summary=view.historyFull and progressionText.full or progressionText.ready
+    local threshold=view.meetsUnlockLevel and progressionText.met or progressionText.early
+    return view.historyFull and "WARN" or "PASS",summary..
+        "\n"..threshold.."\nQualifying duels: "..n.."/"..used.."\nTotal XP: "..view.totalXP
+end
+Check("Duel progression","health",ProgressionDetail)
 Check("Ranked exchange","health",function()
     local p=ns.CompetitiveLifecycle.GetSnapshot()
     if not p.peerEnabled then
@@ -904,6 +948,8 @@ local detailExact={
     ["Duel result presentation"]={"Read-only local result presentation; no rating or history writes. Live appearance not verified."},
     ["Media playback evidence"]={"Playback observations unavailable."},
     ["Duel recording"]={"Local recording enabled.","Local duel history is not enabled in this build."},
+    ["Duel progression"]={progressionText.waiting,progressionText.unavailable,progressionText.invalid,
+        progressionText.ready,progressionText.met,progressionText.early,progressionText.full},
     ["Ranked exchange"]={"Ranked exchange configuration is not ready.","Current messaging availability not confirmed.","Ranked transport configured and available; peer delivery not verified.","Ranked configuration ready; addon communication currently unavailable."},
     ["Tournament availability"]={"Group tournament feature enabled; peer delivery not tested.","Tournament transport unavailable in this build."},
     ["Feature availability"]={"Feature status provider unavailable."},

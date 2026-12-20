@@ -15,6 +15,7 @@ local healthFeature={
     ["Health / Detector capability and state"]="detection",
     ["Health / Competitive storage"]="storage",
     ["Health / Duel recording"]="history",
+    ["Health / Duel progression"]="history",
     ["Health / Ranked exchange"]="ranked",
     ["Health / Tournament availability"]="tournament",
     ["Health / War Games client gate and setup"]="wargames",

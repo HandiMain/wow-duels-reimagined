@@ -626,6 +626,91 @@ do
 end
 print("Storage capacity health: PASS (existing provider, near/full, unavailable and share privacy)")
 
+-- A scan reads the same character projection as gameplay. Only fixed health
+-- messages should survive a copy, even if a provider returns private text.
+do
+    local oldStore,oldHistory,oldKind=ns.CompetitiveStorage,ns.PersonalHistory,ns.Client.Kind
+    assert(loadfile("addon/DuelsReimagined/Core/PersonalHistory.lua"))("DuelsReimagined",ns)
+    local H=ns.PersonalHistory
+    local view,reason,reads
+    ns.CompetitiveStorage={ReadDuelProgression=function()
+        reads=reads+1
+        return view,reason
+    end}
+    local function Scan(expected,phrase)
+        reads=0
+        local scan=D.Run()
+        local found
+        for _,row in ipairs(scan.rows)do
+            if row.id=="Health / Duel progression" then
+                Check(not found,"duplicate progression check")
+                found=row
+            end
+        end
+        Check(found and reads==1 and found.status==expected,"progression scan "..expected)
+        local share=D.BuildShareReport(scan)
+        Check(D.IsShareReport(share) and share:find("Technical | Health / Duel progression | "..phrase,1,true),"safe progression status")
+        for _,token in ipairs({"PrivateCharacter","Player-1-ABC","rating=2718","Qualifying duels:","Total XP:"})do
+            Check(not share:find(token,1,true),"private progression detail escaped")
+        end
+        return found.detail,share
+    end
+    for _,client in ipairs({"retail","forever"})do
+        ns.Client.Kind=function()return client end
+        local history=assert(H.OpenLocal(client,"Player-1-ABC"))
+        view=history.ReadDuelProgression()
+        local detail=Scan("PASS","Duel Level requirement pending.")
+        Check(detail:find("Qualifying duels: 0/0",1,true) and detail:find("Total XP: 0",1,true),"known zero")
+        view=H.ProjectDuelLevel(2000)
+        view.state="ready";view.scope="LOCAL";view.completed=16;view.historyUsed=18
+        view.historyLimit=H.GetCapacity();view.historyFull=false;view.owner="PrivateCharacter"
+        detail=Scan("PASS","Duel Level requirement met.")
+        Check(detail:find("Qualifying duels: 16/18",1,true) and detail:find("Total XP: 2000",1,true),"local progress counts")
+        view.completed=15
+        Scan("FAIL","Character progression is inconsistent.")
+        view.completed=16
+        view.historyUsed=view.historyLimit;view.historyFull=true
+        local _,share=Scan("WARN","Character history full.")
+        Check(not D.IsShareReport((share:gsub("Character history full%.","Total XP: 2000"))),"forged XP rejected")
+        for k,bad in pairs({scope="PEER",state="missing",policy=2,historyUsed=-1,completed=1.5,
+            historyLimit=99,historyFull=false,level=1,levelXP=-1,totalXP=0/0,meetsUnlockLevel=false})do
+            local saved=view[k];view[k]=bad
+            Scan("FAIL","Character progression is inconsistent.")
+            view[k]=saved
+        end
+        view=nil;reason="identity_unavailable"
+        Scan("SKIP","Waiting for character identity.")
+        reason="invalid_or_unsupported_storage"
+        Scan("FAIL","Character history unavailable.")
+        reason="PrivateCharacter Player-1-ABC rating=2718"
+        Scan("FAIL","Character history unavailable.")
+        -- Exercise the real read boundary as well as hostile projections.
+        local isolated={PersonalHistory=H}
+        assert(loadfile("addon/DuelsReimagined/Core/CompetitiveStorage.lua"))("DuelsReimagined",isolated)
+        local current,writes="Player-1-ABC",0
+        local character={version=2,scope="LOCAL",kind="character",owner=current,clients={}}
+        local adapter=isolated.CompetitiveStorage.NewPrivateTournamentFixture(
+            function()return nil,character end,function()writes=writes+1 end,
+            function()return client end,function()return current end)
+        adapter.MarkLoaded()
+        local previous=ns.CompetitiveStorage.ReadDuelProgression
+        ns.CompetitiveStorage.ReadDuelProgression=function()
+            reads=reads+1
+            return adapter.ReadDuelProgression()
+        end
+        Scan("PASS","Character history ready.")
+        current="Player-2-DEF"
+        Scan("FAIL","Character history unavailable.")
+        current=nil
+        Scan("SKIP","Waiting for character identity.")
+        Check(writes==0,"diagnostic must never prepare or repair storage")
+        ns.CompetitiveStorage.ReadDuelProgression=previous
+    end
+    ns.CompetitiveStorage,ns.PersonalHistory,ns.Client.Kind=oldStore,oldHistory,oldKind
+    D.ClearIncidents()
+end
+print("Duel progression health: PASS (both profiles, local counts, requirement, capacity, unavailable, malformed and private data)")
+
 
 -- V6 uses the same scanner and share validator. Keep previous fixtures
 -- exercising historical V5 compatibility; attach the real evidence owner here.
