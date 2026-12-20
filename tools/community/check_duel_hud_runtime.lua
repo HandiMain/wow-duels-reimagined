@@ -272,6 +272,20 @@ Publish({state="accepted",active={id=1,opponent=rival,acceptedAt=110,countdown=3
 assert(root:GetHeight()==256 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done") and watchedOpponent==nil)
 Accent(.27,1,.75,.39)
 now=115;root:GetScript("OnUpdate")(root,.3);assert(VisibleText("00:02"))
+do
+    local original,calls=ForfeitDuel,0
+    ForfeitDuel=function()calls=calls+1 end
+    H.Refresh()
+    for _,f in ipairs(frames) do
+        if f.text=="Forfeit" and f:IsVisible() then
+            assert(f.parent.usable)
+            f.parent.scripts.OnClick()
+        end
+    end
+    assert(calls==1 and VisibleText("rival") and not VisibleText("Defeat"),"wait for the native result")
+    ForfeitDuel=original
+    H.Refresh()
+end
 Accent(.17,.95,.58,.23)
 H.Fold(true);Select(nil);assert(root:GetHeight()==42 and not root:GetScript("OnUpdate"))
 Accent(0)

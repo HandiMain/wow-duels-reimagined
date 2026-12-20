@@ -6,6 +6,13 @@ ns.PersonalHistory=P
 local LIMIT,PAGE=8192,128
 function P.GetPageSize() return PAGE end
 function P.GetCapacity() return LIMIT end
+-- Only normalized, local outcomes qualify. Legacy awards stay earned.
+local awards={won=125,lost=50,they_fled=25}
+local legacyAwards={won=125,lost=100}
+function P.OverflowXP(x)
+    return awards.won*x.wins+legacyAwards.lost*x.losses
+        +awards.lost*(x.defeats or 0)+awards.they_fled*(x.retreatWins or 0)
+end
 -- Preserve the Level 3 eligibility policy. After 2,000 XP, n completed
 -- levels cost 125*n*(n+13). Invert once, even for long-lived characters.
 function P.ProjectDuelLevel(xp)
@@ -187,21 +194,21 @@ local function Build(client,me,ledger,cap,scope)
     end
     function D.GetCount() return #sources end
     -- Backfill only from retained, fully validated ordinary native results.
-    -- Observe already normalizes invalid/unknown/retreat outcomes. Showdown
-    -- series never enter this history; an ordinary recorded round may count.
-    function D.ReadDuelProgression(extra)
+    -- The prefix was recorded before reduced knockout losses and retreat wins.
+    -- A missing or conflicting result is normalized to unknown by Observe.
+    function D.ReadDuelProgression(extra,legacyCount)
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local xp,completed=0,0
-        for _,r in ipairs(rows) do
-            if r.outcome=="won" or r.outcome=="lost" then
-                xp=xp+(r.outcome=="won" and 125 or 100)
+        for i,r in ipairs(rows) do
+            local amount=(i<=(legacyCount or 0) and legacyAwards or awards)[r.outcome]
+            if amount then
+                xp=xp+amount
                 completed=completed+1
             end
         end
-        -- Extra counts belong only to results AFTER the exact archive filled.
         if extra then
-            xp=xp+125*extra.wins+100*extra.losses
-            completed=completed+extra.wins+extra.losses
+            xp=xp+P.OverflowXP(extra)
+            completed=completed+extra.wins+extra.losses+(extra.defeats or 0)+(extra.retreatWins or 0)
         end
         local view=P.ProjectDuelLevel(xp)
         if not view then return nil end

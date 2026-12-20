@@ -1,6 +1,8 @@
 local _,ns=...
 -- Lithuanian authored presentation. Canonical source keys remain unchanged.
 local entries={
+    ["1 win"]="1 pergalė",
+    ["1 loss"]="1 pralaimėjimas",
     ["Updates and release history."]="Atnaujinimai ir versijų istorija.",
     ["FEATURE HIGHLIGHTS"]="SVARBIAUSIOS FUNKCIJOS",
     ["Ready to duel?"]="Pasiruošę dvikovai?",

@@ -29,7 +29,12 @@ end
 local function Name(row) return row and row.identity and (row.identity.fullName or row.identity.name) or L("Unknown opponent") end
 local function Rate(row) return string.format("%.1f%%",row.rate*100) end
 local function WL(row) return "|cff7deb4d"..row.wins.."|r / |cffff4733"..row.losses.."|r" end
-local function Streak(n) return n==0 and "—" or F(n>0 and "%d wins" or "%d losses",math.abs(n)) end
+local function Streak(n,win)
+    if n==0 and win==nil then return "—" end
+    if win==nil then win=n>0 end
+    if math.abs(n)==1 then return L(win and "1 win" or "1 loss") end
+    return F(win and "%d wins" or "%d losses",math.abs(n))
+end
 local function Enable(b,on) if on then b:Enable() else b:Disable() end;b:SetAlpha(on and 1 or .45) end
 local function Identity(t,row,data)
     if not ns.PlayerShowcase.PaintPortrait(t,row.id,data.scope,row.identity) then Icon(t,7) end
@@ -54,7 +59,7 @@ local function Hit(parent,fn,wheel)
     return b
 end
 -- Group stateless formatting helpers so Paint captures one shared upvalue.
-local paintHelpers={Name=Name,Rate=Rate,WL=WL,Streak=Streak,DateText=DateText}
+local paintHelpers={Name=Name,Rate=Rate,WL=WL,Streak=Streak,DateText=DateText,Glyph=S.RecordsCommandGlyph}
 function U.Create(parent,changed,openProfile,wheel,design)
     local f=CreateFrame("Frame",nil,parent)
     local function Surface(p,kind,accent)if design then return design.Surface(p,kind,accent) end;return Panel(p) end
@@ -64,25 +69,24 @@ function U.Create(parent,changed,openProfile,wheel,design)
     local mark=(header or f):CreateTexture(nil,"ARTWORK");Icon(mark,1)
     local subtitle=Text(header or f,11,C.muted,"RIGHT");subtitle:SetText(L("Highlights require 5 recorded encounters"))
     local selected,sort,page,historyPage=nil,"Most duels",1,1
-    local model,data,requested
+    local model,requested
     local pageSize,historySize=6,5
+    local function Toggle(item)
+        if not item then return end
+        if selected==item.id then selected=nil else requested=item.id end
+        historyPage=1
+        changed()
+    end
     local cards={}
     for i,def in ipairs({{"greatest","Greatest Rival",1},{"nemesis","Nemesis",7},{"dominant","Dominant Rivalry",6}}) do
         local p=Surface(f,"card",({1,2,1})[i]);p.icon=p:CreateTexture(nil,"ARTWORK");Icon(p.icon,def[3])
         p.title=Text(p,13,C.pale);p.title:SetText(L(def[2]));p.name=Text(p,design and 18 or 16,C.text);p.detail=Text(p,12,C.muted)
         p.key=def[1]
-        p.hit=Hit(p,function()
-            if p.item then
-                selected=p.item.id;historyPage=1
-                local sorted=ns.Rivalries.Sorted(model,sort)
-                for j,row in ipairs(sorted) do if row.id==selected then page=math.ceil(j/pageSize);break end end
-                changed()
-            end
-        end,wheel)
+        p.hit=Hit(p,function()Toggle(p.item)end,wheel)
         cards[i]=p
     end
     local sortButton=Action(f,"Most duels",function()
-        sort=sort=="Most duels" and "Win rate" or sort=="Win rate" and "Name" or "Most duels";page=1;changed()
+        sort=sort=="Most duels" and "Win rate" or sort=="Win rate" and "Name" or "Most duels";page=1;selected=nil;changed()
     end)
     local hint=Text(f,12,C.muted)
     local columns=design and Surface(f,"row")
@@ -101,20 +105,27 @@ function U.Create(parent,changed,openProfile,wheel,design)
             r.selectedFill:SetPoint("TOPLEFT",r,"TOPLEFT",4,-4);r.selectedFill:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",-4,4);r.selectedFill:Hide()
         end
         r.selectedMark=r:CreateTexture(nil,"OVERLAY");r.selectedMark:SetColorTexture(1,.69,.25,1)
-        r.hit=Hit(r,function()if r.item then selected=r.item.id;historyPage=1;changed()end end,wheel)
+        r.arrow=r:CreateTexture(nil,"OVERLAY")
+        r.arrow:SetPoint("RIGHT",r,"RIGHT",-9,0);ns.Chrome.Sharp(r.arrow)
+        r.hit=Hit(r,function()Toggle(r.item)end,wheel)
         rows[i]=r
     end
-    local previous=Action(f,"Previous",function()page=math.max(1,page-1);changed()end)
-    local nextPage=Action(f,"Next",function()page=page+1;changed()end)
+    local previous=Action(f,"Previous",function()page=math.max(1,page-1);selected=nil;changed()end)
+    local nextPage=Action(f,"Next",function()page=page+1;selected=nil;changed()end)
     local pageText=Text(f,12,C.muted,"CENTER")
     local detail=Surface(f,"major")
     local detailTitle=Text(detail,18,C.pale)
     local detailInfo=Text(detail,12,C.text)
     detail.narrativeText=Text(detail,12,C.text);detail.narrativeText:SetWordWrap(true)
     local detailIcon=detail:CreateTexture(nil,"ARTWORK")
-    local profileButton=Action(detail,"View Profile",function()
-        if selected and model and model.byId[selected] and openProfile then openProfile(selected) end
+    local profileButton
+    profileButton=Action(detail,"View Profile",function()
+        if profileButton.CanInspect() then openProfile(selected) end
     end)
+    function profileButton.CanInspect()
+        return profileButton.localRival and selected and model.byId[selected] and openProfile
+            and ns.CompetitiveUI.CanOpenPlayerCard(selected)
+    end
     local profileHint=Text(detail,11,C.muted,"RIGHT")
     local streaks={}
     for i,label in ipairs({"Current streak","Longest win streak","Longest loss streak"}) do
@@ -131,14 +142,16 @@ function U.Create(parent,changed,openProfile,wheel,design)
     local ht=Text(detail,12,C.muted,"CENTER")
     local function WheelForward(b) b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",wheel) end
     for _,b in ipairs({sortButton,previous,nextPage,profileButton,hp,hn}) do WheelForward(b) end
-    function f.Reset()selected=nil;requested=nil;sort="Most duels";page=1;historyPage=1 end
+    function f.Collapse()selected=nil;requested=nil;historyPage=1 end
+    function f.Reset()f.Collapse();sort="Most duels";page=1 end
     function f.Select(id)requested=id;historyPage=1 end
     function f.Paint(d,filter,w)
         local L,F=ns.RivalriesUI.PresentationText,ns.RivalriesUI.PresentationFormat
         local Name,Rate,WL,Streak,DateText=paintHelpers.Name,paintHelpers.Rate,paintHelpers.WL,paintHelpers.Streak,paintHelpers.DateText
-        data=d;model=ns.Rivalries.Evaluate(d,filter)
+        model=ns.Rivalries.Evaluate(d,filter)
         local sorted=ns.Rivalries.Sorted(model,sort)
         if requested then
+            selected=nil
             if model.byId[requested] then
                 selected=requested;historyPage=1
                 for i,row in ipairs(sorted) do if row.id==selected then page=math.ceil(i/pageSize);break end end
@@ -146,7 +159,17 @@ function U.Create(parent,changed,openProfile,wheel,design)
             requested=nil
         end
         local pages=math.max(1,math.ceil(#sorted/pageSize));page=math.max(1,math.min(page,pages))
-        if not selected or not model.byId[selected] then selected=sorted[1] and sorted[1].id;historyPage=1 end
+        local item=selected and model.byId[selected]
+        local detailY,story,extra,dh,hpCount,visible
+        if item then
+            local count=#item.recent
+            hpCount=math.max(1,math.ceil(count/historySize))
+            historyPage=math.max(1,math.min(historyPage,hpCount))
+            visible=math.min(historySize,count-(historyPage-1)*historySize)
+            story=ns.Narrative and ns.Narrative.Rival(item,d)
+            extra=story and 65 or 0
+            dh=155+extra+visible*48+(hpCount>1 and 31 or 0)
+        end
         if header then Place(header,f,0,0,w,32) end
         Place(mark,f,design and 8 or 0,1,29,29);Place(title,f,design and 44 or 36,0,170,32);Place(subtitle,f,design and 218 or 210,0,w-(design and 226 or 210),32);Fit(subtitle,w-(design and 226 or 210),32)
         local cardW=math.floor((w-16)/3)
@@ -178,13 +201,15 @@ function U.Create(parent,changed,openProfile,wheel,design)
                 Place(r.total,r,w*.35,0,w*.11,42);r.total:SetText(item.total)
                 Place(r.wl,r,w*.46,0,w*.14,42);r.wl:SetText(WL(item))
                 Place(r.rate,r,w*.60,0,w*.13,42);r.rate:SetText(Rate(item))
-                local cell=math.min(24,(w*.27-12)/5-2)
+                local cell=math.min(24,(w*.27-32)/5-2)
                 for j,c in ipairs(r.last) do
                     local match=item.recent[j];c:SetShown(match~=nil)
                     Place(c,r,w*.73+4+(j-1)*(cell+2),9,cell,24);Place(c.label,c,0,0,cell,24)
                     c.label:SetText(match and L(match.outcome=="won" and "W" or "L") or "")
                     c.label:SetTextColor(unpack(match and match.outcome=="won" and GREEN or RED))
                 end
+                paintHelpers.Glyph(r.arrow,item.id==selected and "FoldUp" or "FoldDown",12)
+                if item.id==selected then detailY=y;y=y+dh+4 end
                 Place(r.selectedMark,r,0,4,3,34);r.selectedMark:SetShown(item.id==selected)
                 if r.selectedFill then r.selectedFill:SetShown(item.id==selected) end
             end
@@ -196,26 +221,22 @@ function U.Create(parent,changed,openProfile,wheel,design)
             Place(previous,f,0,y,90,25);Place(nextPage,f,w-90,y,90,25);Place(pageText,f,92,y,w-184,25)
             pageText:SetText(page.." / "..pages);Enable(previous,page>1);Enable(nextPage,page<pages);y=y+31
         end
-        local item=selected and model.byId[selected]
+        -- Never keep a stale selection when the page or source changes.
+        if not detailY then selected=nil;item=nil end
         detail:SetShown(item~=nil)
         if not item then return y+4 end
         local dw=w-18
-        local count=#item.recent;local hpCount=math.max(1,math.ceil(count/historySize))
-        historyPage=math.max(1,math.min(historyPage,hpCount))
-        local visible=math.min(historySize,count-(historyPage-1)*historySize)
-        local story=ns.Narrative and ns.Narrative.Rival(item,d)
-        local extra=story and 65 or 0
-        local dh=155+extra+visible*48+(hpCount>1 and 31 or 0)
-        Place(detail,f,0,y,w,dh)
+        Place(detail,f,0,detailY,w,dh)
         Place(detailIcon,detail,9,8,40,40);Identity(detailIcon,item,d)
         Place(detailTitle,detail,56,5,w-190,25);Fit(detailTitle,w-190,25);detailTitle:SetText(F("Head-to-Head: %s",Name(item)))
         Place(detailInfo,detail,56,30,w-190,22);Fit(detailInfo,w-190,22);detailInfo:SetText(F("%d duels   %s   %s",item.total,WL(item),Rate(item)))
         Place(profileButton,detail,w-126,8,116,24)
-        local available=d.current and d.current>0 and d.view and d.view.ProfileSummary and d.view.ProfileSummary(item.id,d.current)~=nil
+        profileButton.localRival=d.scope=="LOCAL"
+        local available=profileButton.CanInspect()
         Enable(profileButton,not not available)
         Place(profileHint,detail,w-148,33,138,20);Fit(profileHint,138,20);profileHint:SetText(available and "" or L("Profile unavailable"))
         local sw=math.floor((dw-12)/3)
-        local values={Streak(item.streak),F("%d wins",item.bestWin),F("%d losses",item.bestLoss)}
+        local values={Streak(item.streak),Streak(item.bestWin,true),Streak(item.bestLoss,false)}
         for i,p in ipairs(streaks) do
             Place(p,detail,9+(i-1)*(sw+6),61,sw,51);Place(p.title,p,4,3,sw-8,20);Fit(p.title,sw-8,20)
             Place(p.value,p,4,24,sw-8,23);Fit(p.value,sw-8,23);p.value:SetText(values[i])
@@ -241,7 +262,7 @@ function U.Create(parent,changed,openProfile,wheel,design)
             Place(hp,detail,9,yy,90,25);Place(hn,detail,w-99,yy,90,25);Place(ht,detail,104,yy,w-208,25)
             ht:SetText(historyPage.." / "..hpCount);Enable(hp,historyPage>1);Enable(hn,historyPage<hpCount)
         end
-        return y+dh+4
+        return y+4
     end
     return f
 end

@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored zhTW presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 勝",
+    ["1 loss"]="1 敗",
     ["Updates and release history."]="更新與版本歷史。",
     ["FEATURE HIGHLIGHTS"]="功能亮點",
     ["Ready to duel?"]="準備好決鬥了嗎？",

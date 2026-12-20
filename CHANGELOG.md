@@ -19,6 +19,8 @@ Player-facing changes only. This is the permanent release ledger, not proof of l
 - Central Options, Studio previews, keybindings, radial action wheel, optional controller support, Handbook and diagnostics.
 
 ### Improved
+- Rivalries starts collapsed. Click a rival to see Head-to-Head directly below their row, click again to close, or choose another rival. Direct links still open the selected matchup.
+- New duel XP awards on Retail and Forever are 125 for a knockout win, 50 for a knockout loss, 25 when the opponent flees, and 0 for fleeing. Unresolved duels give no XP. Existing XP stays earned. Both players need matching competitive builds for Ranked. Back up character saves before downgrading. In-game verification pending.
 - Approved Hall rank-specific artwork, shared chrome, Options/Studio, personal overview and statistics presentation; opponent profile and companion styling.
 - Character-local preferences where appropriate; account-wide language and release reminder settings.
 - Localized interface and Handbook, including Lithuanian. Translation coverage and layout still require release verification.
@@ -30,6 +32,7 @@ Player-facing changes only. This is the permanent release ledger, not proof of l
 - Redesigned Patch Notes launch preview with the shared Options version rail, illustrated feature grid, optional change rows, and Handbook/Options shortcuts. Version-owned artwork catalogue and archive rule; all seven approved launch artwork assets installed, live testing pending.
 
 ### Fixed
+- View Profile in Rivalries now uses the same Inspect options as the Duel Widget, including opponents without a seasonal rating. Streaks use the singular for one win or loss. Retail and Forever play tests pending.
 - Profile discovery hints now recognize the dedicated My Profile navigation button; Statistics returns to the top when re-entered normally, while explicit rival shortcuts still jump to the selected rival. Automated and live validation remain pending.
 - Refined Patch Notes launch presentation: gold rims, title wrapping, feathered artwork edges, shared feature and shortcut icons, and decorative dividers. Custom launch images now included in the repository; final visual approval pending.
 - Companion no longer relocates when the main addon window opens; neutral/default crest and numbered empty showcase slots.

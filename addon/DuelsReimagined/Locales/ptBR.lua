@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored ptBR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 vitória",
+    ["1 loss"]="1 derrota",
     ["Updates and release history."]="Atualizações e histórico de versões.",
     ["FEATURE HIGHLIGHTS"]="RECURSOS EM DESTAQUE",
     ["Ready to duel?"]="Pronto para duelar?",

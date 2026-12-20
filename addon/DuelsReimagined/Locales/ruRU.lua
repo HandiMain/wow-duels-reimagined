@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored ruRU presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 победа",
+    ["1 loss"]="1 поражение",
     ["Updates and release history."]="Обновления и история версий.",
     ["FEATURE HIGHLIGHTS"]="ГЛАВНЫЕ ВОЗМОЖНОСТИ",
     ["Ready to duel?"]="Готовы к дуэли?",

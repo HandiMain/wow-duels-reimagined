@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored esES presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 victoria",
+    ["1 loss"]="1 derrota",
     ["Updates and release history."]="Actualizaciones e historial de versiones.",
     ["FEATURE HIGHLIGHTS"]="FUNCIONES DESTACADAS",
     ["Ready to duel?"]="¿Listo para un duelo?",

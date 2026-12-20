@@ -113,7 +113,7 @@ for _,client in ipairs({"forever","retail"}) do
     assert(ns.ClassMatchups.Evaluate(model,"All Duels").byClass.MAGE.losses==1,"defender class metadata projected")
     assert(h.history[1].id~=h.history[3].id)
     assert(S.ReadSessionStats(now).total==3)
-    assert(S.ReadDuelProgression().totalXP==225 and S.ReadDuelProgression().completed==2)
+    assert(S.ReadDuelProgression().totalXP==175 and S.ReadDuelProgression().completed==2)
     -- Separate character root, same account progression; returning restores history.
     local saved=DuelsReimaginedCharacterDB
     DuelsReimaginedCharacterDB=nil
@@ -125,13 +125,13 @@ for _,client in ipairs({"forever","retail"}) do
     S,L,cb=Open(true,false,me)
     assert(S.ReadLocalHistory().overall.total==3 and S.ReadSessionStats(now).total==0)
     assert(not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
-    assert(S.ReadDuelProgression().totalXP==225)
+    assert(S.ReadDuelProgression().totalXP==175)
     local account,character=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
     local part=character.clients[client]
     local old=part.runCounter;part.runCounter=0
     assert(not S.ReadDuelProgression(),"invalid in-place root must invalidate cached XP")
     part.runCounter=old
-    assert(S.ReadDuelProgression().totalXP==225 and account==DuelsReimaginedCompetitiveDB
+    assert(S.ReadDuelProgression().totalXP==175 and account==DuelsReimaginedCompetitiveDB
         and character==DuelsReimaginedCharacterDB,"read and recovery never write")
 
     local H=ns.PersonalHistory
@@ -150,18 +150,34 @@ for _,client in ipairs({"forever","retail"}) do
         result.opponent=nil -- no addon identity is required for native completion XP
         assert(history.Observe("run-1",result))
     end
-    assert(history.ReadDuelProgression().totalXP==2000 and history.ReadDuelProgression().meetsUnlockLevel)
+    assert(history.ReadDuelProgression().totalXP==1000 and not history.ReadDuelProgression().meetsUnlockLevel)
     local flee=Result(21,nil,"fled");flee.endType="retreat"
     assert(history.Observe("run-1",flee))
     local conflict=Result(22);conflict.conflict=true
     assert(history.Observe("run-1",conflict))
     assert(not history.Observe("run-1",Result(23)) and not history.Observe("run-1",Result(1,nil,"lost")))
-    assert(history.ReadDuelProgression().totalXP==2000 and history.ReadDuelProgression().historyFull)
+    assert(history.ReadDuelProgression().totalXP==1000 and history.ReadDuelProgression().historyFull)
     for _,stored in ipairs({history.Save(),history.SaveCompact(),history.SavePaged()}) do
         local reopened=assert(H.OpenLocal(client,me,stored,22))
-        assert(reopened.ReadDuelProgression().totalXP==2000 and reopened.ReadDuelProgression().historyFull)
+        assert(reopened.ReadDuelProgression().totalXP==1000 and reopened.ReadDuelProgression().historyFull)
         assert(not H.OpenLocal(client,"Player-3-ALT",stored,22))
     end
+    -- Upgrade an old character without revaluing pre-update losses or retreats.
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+    S,L,cb,ns=Open(true,false,me)
+    local oldRun=S.BeginLocalRun()
+    local oldPart=DuelsReimaginedCharacterDB.clients[client]
+    oldPart.localHistory=history.SavePaged()
+    assert(S.ReadDuelProgression().totalXP==2000 and oldPart.legacyLevelCount==nil)
+    assert(S.RecordLocalObservation(oldRun,Result(23,nil,"lost")))
+    assert(S.ReadDuelProgression().totalXP==2050)
+    local updatedPart=DuelsReimaginedCharacterDB.clients[client]
+    assert(updatedPart.legacyLevelCount==22)
+    updatedPart.legacyLevelCount=24
+    assert(not S.ReadDuelProgression())
+    updatedPart.legacyLevelCount=22
+    S,L,cb,ns=Open(false,true,me)
+    assert(S.ReadDuelProgression().totalXP==2050)
     local pending=assert(H.OpenLocal(client,me))
     local agreement={scope="PEER",state="candidate",candidate=true,rankEligible=false,session="rp-a:rp-b"}
     local rankedResult=Result(1);rankedResult.observedAt=1797292800
@@ -197,26 +213,38 @@ for _,client in ipairs({"forever","retail"}) do
     assert(not S.RecordLocalObservation(run,Result(8192)))
     assert(not S.RecordLocalObservation(run,flee))
     assert(S.RecordLocalObservation(run,Result(8194,nil,"lost")))
-    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+225)
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+175)
+    local retreat=Result(8195,nil,"they_fled");retreat.endType="retreat"
+    assert(S.RecordLocalObservation(run,retreat) and not S.RecordLocalObservation(run,retreat))
+    local surrendered=Result(8196,nil,"fled");surrendered.endType="retreat"
+    assert(not S.RecordLocalObservation(run,surrendered))
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+200)
     S,L,cb,ns=Open(false,true,me)
-    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+225)
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+200)
     assert(S.RecordLocalObservation(S.BeginLocalRun(),Result(1)))
-    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+350)
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+325)
     assert(#S.ReadLocalHistory().history==8192)
-    DuelsReimaginedCharacterDB.clients[client].levelOverflow.wins=-1
+    local extra=DuelsReimaginedCharacterDB.clients[client].levelOverflow
+    extra.retreatWins=-1
+    assert(not S.ReadDuelProgression())
+    extra.retreatWins=1;extra.defeats=0.5
+    assert(not S.ReadDuelProgression())
+    extra.defeats=nil;extra.retreatWins=nil;extra.losses=1
+    assert(S.ReadDuelProgression().totalXP==maxed.totalXP+350,"old overflow losses retain 100 XP")
+    extra.wins=-1
     assert(not S.ReadDuelProgression())
     -- Real LOCAL observation path, no peer identity, no transport, no live data.
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
     S,L,cb,ns=Open(true,false,me)
     local notices=0
     ns.Notifications={RankedUnlocked=function() notices=notices+1 end}
-    for i=1,20 do
+    for i=1,40 do
         local loss=Result(i,nil,"lost")
         loss.opponent=nil
         Finish(cb,loss);Finish(cb,loss)
         local xp=assert(L.ReadDuelProgression())
-        assert(xp.totalXP==100*i and xp.completed==i and xp.meetsUnlockLevel==(i==20))
-        assert(notices==(i==20 and 1 or 0) and L.GetRematchMode(i)=="unranked")
+        assert(xp.totalXP==50*i and xp.completed==i and xp.meetsUnlockLevel==(i==40))
+        assert(notices==(i==40 and 1 or 0) and L.GetRematchMode(i)=="unranked")
     end
     S,L,cb,ns=Open(false,true,me)
     ns.Notifications={RankedUnlocked=function() notices=notices+1 end}
@@ -224,6 +252,33 @@ for _,client in ipairs({"forever","retail"}) do
     Finish(cb,win)
     local progress=assert(ns.CompetitivePreview.Local().duelLevel)
     assert(progress.level==3 and progress.levelXP==125 and notices==1)
+    local function Retreat(i,out)
+        local r=Result(i,nil,out);r.endType="retreat";return r
+    end
+    local gaveUp=Retreat(2,"fled")
+    Finish(cb,gaveUp);Finish(cb,gaveUp)
+    assert(L.ReadDuelProgression().levelXP==125)
+    local otherLeft=Retreat(3,"they_fled");otherLeft.kind="unclassified";otherLeft.opponent=nil
+    Finish(cb,otherLeft);Finish(cb,otherLeft)
+    assert(L.ReadDuelProgression().levelXP==150)
+    for i,reason in ipairs({"world_transition","finish_not_observed","result_not_observed","conflicting_result"}) do
+        local partial=Retreat(i+3,"they_fled")
+        partial.reason=reason;partial.outcomeObserved=false;partial.conflict=reason=="conflicting_result"
+        Finish(cb,partial)
+        assert(L.ReadDuelProgression().levelXP==150)
+    end
+    S,L,cb,ns=Open(false,true,me)
+    assert(L.ReadDuelProgression().totalXP==2150 and notices==1)
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+    S,L,cb,ns=Open(true,false,me)
+    ns.Notifications={RankedUnlocked=function() notices=notices+1 end}
+    for i=1,15 do Finish(cb,Result(i)) end
+    for i=16,17 do Finish(cb,Result(i,nil,"lost")) end
+    assert(L.ReadDuelProgression().totalXP==1975 and not L.ReadDuelProgression().meetsUnlockLevel)
+    local last=Retreat(18,"they_fled")
+    Finish(cb,last);Finish(cb,last)
+    assert(L.ReadDuelProgression().totalXP==2000 and L.ReadDuelProgression().meetsUnlockLevel and notices==2)
+    assert(L.GetRematchMode(18)=="unranked")
     assert(not L.CanCommunicate() and not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
 end
 print("Lifetime Duel Level: PASS (real LOCAL storage adapter in isolated fixtures, both client profiles)")

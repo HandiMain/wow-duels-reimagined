@@ -105,7 +105,7 @@ ns.Tooltips={Bind=noop,Hide=function(owner,instant)
     assert(owner and instant==true,"recycled showcase tooltip must hide immediately")
     tooltipHides=tooltipHides+1
 end,Show=function(owner,info)assert(owner and info,"tooltip requires owner and content")end}
-ns.Style={color=C,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
+ns.Style={color=C,RecordsCommandGlyph=function(t,key)t.glyph=key end,Text=function(parent,t)local f=Frame(parent);f:SetText(t);return f end,Fill=function(parent)return Frame(parent)end,
     Skin=noop,Plate=noop,PanelEntrance=function()return noop end,ProfileMark=function(parent)return Frame(parent)end,
     Action=function(parent,t,_,palette)local f=Frame(parent);f.label=Frame(f);f.label:SetText(t)
         if palette and palette.plate then f.plate={SetStyle=noop,SetTint=noop} end
@@ -515,14 +515,46 @@ assert(chart:GetWidth()>left:GetWidth()*2 and chart:GetWidth()>right:GetWidth()*
 assert(chart:GetHeight()==left:GetHeight() and chart:GetHeight()==right:GetHeight())
 assert(HasText("No progression recorded") and HasText("100%") and HasText("0%"))
 
-assert(HasText("Personal Records") and HasText("Greatest Rival") and HasText("Recent Encounters"))
+assert(HasText("Personal Records") and HasText("Greatest Rival") and not HasText("Recent Encounters"))
 assert(HasText("Class Matchups") and HasText("Strongest matchup") and HasText("Weakest matchup") and HasText("Evoker"))
 local statsScroll
 for _,f in ipairs(frames) do if f.scrollChild and f:IsVisible() then statsScroll=f;break end end
 assert(statsScroll and statsScroll.scrollOffset==0)
 assert(ClickVisible("Rivalries") and statsScroll.scrollOffset>0)
+do
+    local rows={}
+    for _,r in ipairs(frames) do
+        if r:IsVisible() and r.selectedMark and r.hit and r.item and r.arrow then rows[#rows+1]=r end
+    end
+    assert(#rows>=2 and rows[1].arrow.glyph=="FoldDown" and not HasText("Recent Encounters"))
+    local height=statsScroll.scrollChild:GetHeight()
+    rows[1].hit.scripts.OnClick()
+    assert(rows[1].arrow.glyph=="FoldUp" and HasText("Recent Encounters") and statsScroll.scrollChild:GetHeight()>height)
+    assert(HasText("Head-to-Head: "..rows[1].item.identity.fullName))
+    assert(HasText("1 win") and not HasText("1 wins") and not HasText("1 losses"))
+    rows[2].hit.scripts.OnClick()
+    assert(rows[1].arrow.glyph=="FoldDown" and rows[2].arrow.glyph=="FoldUp")
+    assert(HasText("Head-to-Head: "..rows[2].item.identity.fullName))
+    rows[2].hit.scripts.OnClick()
+    assert(not HasText("Recent Encounters") and statsScroll.scrollChild:GetHeight()==height)
+    -- The ordinary, unranked rival has local history but no season summary.
+    local previous=P.Local
+    local unranked=P.Build("retail",{{outcome="lost",mode="unranked",opponent=1}})
+    local id=unranked.matches[1].peer
+    assert(not unranked.view.ProfileSummary(id,1))
+    unranked.scope="LOCAL"
+    P.Local=function()return unranked end
+    U.Refresh()
+    assert(rows[1].item.id==id and not HasText("Recent Encounters"))
+    rows[1].hit.scripts.OnClick()
+    assert(HasText("1 loss") and not HasText("1 losses") and not HasText("Profile unavailable"))
+    assert(not U.IsPlayerCardOpen() and ClickVisible("View Profile") and U.IsPlayerCardOpen())
+    U.ClosePlayerCard()
+    P.Local=previous
+    U.Refresh()
+end
 assert(ClickVisible("Overview") and not statsScroll:IsVisible())
-assert(ClickVisible("Statistics") and statsScroll:IsVisible())
+assert(ClickVisible("Statistics") and statsScroll:IsVisible() and not HasText("Recent Encounters"))
 assert(ClickVisible("Overview"))
 assert(modelCalls.awards>0 and modelCalls.titles>0 and modelCalls.collections>0,"Overview still projects equipped cosmetics")
 local beforeCareer=modelCalls.collections

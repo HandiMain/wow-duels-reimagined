@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored zhCN presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 胜",
+    ["1 loss"]="1 负",
     ["Updates and release history."]="更新与版本历史。",
     ["FEATURE HIGHLIGHTS"]="功能亮点",
     ["Ready to duel?"]="准备好决斗了吗？",

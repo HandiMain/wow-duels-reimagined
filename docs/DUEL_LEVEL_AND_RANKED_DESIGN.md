@@ -12,7 +12,7 @@
 | D04 | Add XP-earned Duel Level, unlock Ranked around Level 3; use useful Unranked experience to support future placements. | Owner idea and direction |
 | D05 | **Character-specific**, not account-wide. New characters must earn their own unlock and have their own history. | Owner explicitly overrode earlier account-wide suggestion |
 | D06 | No invasive anti-tampering/alt detection, intentionally traded wins are player responsibility; maintain ordinary data integrity and existing anti-farming rules. | Owner explicitly requested |
-| D07 | 125 XP win, 100 XP loss; Level 2 500 total, Level 3 2000 total (~16–20 duels); 1500 additional per later level as a simple provisional curve. | Research recommendation, delegated tuning |
+| D07 | Knockout 125/50 XP, retreat 25/0 XP, Level 2 at 500 and Level 3 at 2,000. | RP03 revision |
 | D08 | Confirmed, eligible warmup results at 0.25 weight vs full rated credit; non-addon opponents earn XP but no shared seed. | Research recommendation, delegated tuning |
 | D09 | Five full-equivalent ranked placements, >=3 unique credited opponents; keep current shields/Ranked progress. | Preserve existing contract |
 | D10 | Master may be achievable after placements with convincing evidence; Grandmaster only with sustained ranked experience after placement. | Recommended, tune evidence policy |
@@ -28,8 +28,8 @@ Make ordinary dueling rewarding, give each character preparation before competit
 
 ### State machine
 1. New character, Duel Level 1, total XP 0. Ordinary Unranked, native /duel, local history, normal sound, HUD and other previously unlocked features still available. No rank offer or ranked intent when locked. The addon must never block Blizzard's ordinary duel itself just because Ranked isn't unlocked.
-2. Level 2 at 500 total XP (4–5 eligible duels); early milestone, no arbitrary new feature gate.
-3. Level 3 at 2000 total XP (16 wins or 20 losses, ~18 mixed); Ranked permanently unlocked for this character. Both peers must qualify independently and have existing compatible ranked exchange; one side preferring Unranked does not invalidate voluntarily accepted eligible Ranked challenge. If either is locked, show clear reason and allow Unranked instead; do not silently make accepted native challenge Ranked.
+2. Level 2 at 500 total XP (4 knockout wins or 10 knockout losses); early milestone, no arbitrary new feature gate.
+3. Level 3 at 2000 total XP (16 knockout wins or 40 knockout losses); Ranked permanently unlocked for this character. Both peers must qualify independently and have existing compatible ranked exchange; one side preferring Unranked does not invalidate voluntarily accepted eligible Ranked challenge. If either is locked, show clear reason and allow Unranked instead; do not silently make accepted native challenge Ranked.
 4. Ranked-ready, still Unranked emblem, 0/5 placements; optional qualifying warmup evidence provides initial estimate, neutral fallback if none. No numeric rating even after first win.
 5. Ranked placement in progress; 5 full-equivalent eligible confirmed matches and >=3 credited unique rivals. Candidate/unconfirmed/disputed/retreat results do not advance placement. Repeated/reduced evidence can require >5 actual fights. Match history labels Placement; preserve outcome, time and other ordinary permitted fields, not numbers/expected rank.
 6. Final qualifying evidence committed and projection ready: reveal initial competitive rank + visible rating (only once per actual transition). No premature reveal when result pending, disabled, missing, stale or disputed. Respect existing result/countdown timer; rematch only when appropriate after countdown ends.
@@ -37,13 +37,14 @@ Make ordinary dueling rewarding, give each character preparation before competit
 
 User first called this account level then explicitly changed to character-level. Avoid “Account Level” anywhere in UI, docs copy or transport. Rename/recovery follows existing identity safeguards. Character recreation with same name but new identity starts Level 1 rather than inheriting old data. Existing legitimate same GUID rename/relog remains same character. Retail and Forever isolated by client/character scope; no speculation about cross-character skill. No spec-level progression or cross-account unlock unless later authorized.
 
-## 3. XP policy (candidate, version before persistence)
+## 3. XP policy for new duels (RP03)
 
 | Validated native outcome | Lifetime XP | Notes |
 |---|---:|---|
-| Ordinary 1v1 knockout won | 125 | 100 participation +25 victory |
-| Ordinary 1v1 knockout lost | 100 | Same completion baseline, no punishment for loss |
-| Fled/they_fled or forfeit | 0 | Existing history may still record separately |
+| Ordinary 1v1 knockout won | 125 | Full reward |
+| Ordinary 1v1 knockout lost | 50 | Reduced completion reward |
+| Opponent retreated or forfeited | 25 | Requires a confirmed native retreat result |
+| You retreated or forfeited | 0 | No XP for surrender |
 | Unaccepted/cancelled/challenge expired | 0 | No completed duel |
 | Unknown/unobserved/conflicting outcome, world transition | 0 | Never guess completion |
 | Death duel, tournament, War Games, simulations/debug preview | 0 | Separate activities not ordinary practice |
@@ -59,11 +60,11 @@ No XP from chat, damage/healing, time played, cast counts, class, gear, equipmen
 | 1 | 0 | Unranked available |
 | 2 | 500 | First progression milestone |
 | 3 | 2,000 | Ranked unlock |
-| 4 | 3,500 | Lifetime progression |
-| 5 | 5,000 | Lifetime progression |
-| n>=3 | 2000+1500*(n-3) | Simple provisional later curve, no invented feature rewards |
+| 4 | 3,750 | Lifetime progression |
+| 5 | 5,750 | Lifetime progression |
+| n>=3 | 2000+125*(n-3)*(n+10) | Each step costs another 250 XP |
 
-Progress shows within current level (total XP minus lower threshold / next threshold minus lower threshold); exact carryover on level-up, never lose XP crossing threshold. At exact threshold Level changes immediately. For 1,999 before +100: Level3 and 99 XP into next level; at 2,000 exactly Level3 0/1500. No announced maximum, titles, battle pass, cosmetic unlocks, currencies, leaderboard of XP, daily cap, store, trading, or additional future feature lock without design. Future reward hooks can use existing event/presentation ownership when requested. Use safe numeric ranges/capacity, rather than unbounded integer growth; define behavior before shipping. Do not promise infinite retention given 8,192 existing exact history.
+Progress shows within current level (total XP minus lower threshold / next threshold minus lower threshold); exact carryover on level-up, never lose XP crossing threshold. At exact threshold Level changes immediately. A character with 1,975 XP who earns 25 reaches Level 3 with 0/1,750. Previously earned XP stays at the original rate. No announced maximum, titles, battle pass, cosmetic unlocks, currencies, leaderboard of XP, daily cap, store, trading, or additional future feature lock without design. Future reward hooks can use existing event/presentation ownership when requested. Use safe numeric ranges/capacity, rather than unbounded integer growth; define behavior before shipping. Do not promise infinite retention given 8,192 existing exact history.
 
 ### Sources and persistence
 Canonical validated character history is the evidence source. Prefer derive XP/eligibility from accepted rows with versioned eligibility rules or a deterministic cached character projection updated only after successful observation commit; never have unrelated listeners increment XP separately. Existing CompetitiveStorage owns writes, PersonalHistory owns canonical validation. Existing account-wide Challenges keeps its own behavior, unaffected. Avoid duplicate XP on late ranked settlement, reciprocal acknowledgement, replay, history re-open, sync, notifications or reload. If a durable aggregate is needed to outlive history capacity, design validated checkpoints plus exact dedup source; never add a counter with no accountable provenance. Candidate uses no new SavedVariables globals. Strict allowlists and backup/recovery migration matter.
@@ -77,7 +78,7 @@ XP is earned from a locally validated outcome independent of skill. To initializ
 Candidate:
 - Use quarter-weight (0.25) of rated evidence for pre-first-Ranked warmup. Real ranked matches retain existing weight tiers (1,.5,.25,0). Weighted information AND score, not simply multiplying a resulting rank change.
 - Cap at two contributing warmup observations per rival (simulated stress test assumed this); consider >=3 qualifying rivals for nonneutral initialization, or graded shrinkage rather than hard cliff. This is **not** an unlock gate. XP always independent. Additional reruns with varied population/recency are required. No artificially high estimates for five wins vs one known/winless opponent. No deliberate suspicion labels for people playing friends.
-- Bound useful practice history (candidate latest/eligible up to 20 observations or 5 full-equivalent total, exact window/cap to tune; the actual progression gate is 16–20 XP-eligible fights, not a requirement for 20 confirmed warmup records). Practice age/inactivity and old season evidence require explicit deterministic policy. Freeze candidate practice window as of first actual ranked engagement/confirmed result according to a fixed canonical cutoff. Do not allow later casual losses/wins to change an already placed rating. If a late piece of valid pre-cutoff evidence is synchronized, deterministic replay may legitimately correct estimate; design finalization policy and disclose any correction without repeating rank reveal. Never use forward-looking peer ratings or trust a peer-supplied skill estimate.
+- Bound useful practice history (candidate latest/eligible up to 20 observations or 5 full-equivalent total, exact window/cap to tune; the actual progression gate is 16–40 ordinary knockouts, not a requirement for 20 confirmed warmup records). Practice age/inactivity and old season evidence require explicit deterministic policy. Freeze candidate practice window as of first actual ranked engagement/confirmed result according to a fixed canonical cutoff. Do not allow later casual losses/wins to change an already placed rating. If a late piece of valid pre-cutoff evidence is synchronized, deterministic replay may legitimately correct estimate; design finalization policy and disclose any correction without repeating rank reveal. Never use forward-looking peer ratings or trust a peer-supplied skill estimate.
 - When no eligible shared practice, use neutral starting estimate and appropriately high RD. No-addon ordinary duel may add XP but cannot seed a global rating since current shared strength/history unknown; no need to force a new player to find addon peers before unlocking. Existing Ranked still requires both addon users.
 - At launch all ratings unknown; estimate relative to observed population, no special launch-day rank giveaways or arbitrary elite labels. Confidence must be limited even if 5 wins. Skilled newcomers accelerate during and after placements. Lack of diversity/anchor evidence must not block initial rank forever.
 - Existing established ranked players may supply opponent anchors based on canonical **pre-match** ranked evidence; an Unranked practice outcome must not alter their established competitive rating. When both new, evaluate both with prior estimates only, preserving deterministic order. Define exact cold start and practice-vs-ranked transition in replay design; don't invent a second mutable casual rating ladder.

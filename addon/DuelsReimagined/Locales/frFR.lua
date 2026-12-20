@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored frFR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 victoire",
+    ["1 loss"]="1 défaite",
     ["Updates and release history."]="Mises à jour et historique des versions.",
     ["FEATURE HIGHLIGHTS"]="FONCTIONNALITÉS PHARES",
     ["Ready to duel?"]="Prêt pour le duel ?",

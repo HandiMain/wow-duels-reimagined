@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored koKR presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1승",
+    ["1 loss"]="1패",
     ["Updates and release history."]="업데이트 및 버전 기록입니다.",
     ["FEATURE HIGHLIGHTS"]="주요 기능",
     ["Ready to duel?"]="결투할 준비가 되셨나요?",

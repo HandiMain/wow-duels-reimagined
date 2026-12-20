@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored deDE presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 Sieg",
+    ["1 loss"]="1 Niederlage",
     ["Updates and release history."]="Updates und Versionsverlauf.",
     ["FEATURE HIGHLIGHTS"]="FUNKTIONSHIGHLIGHTS",
     ["Ready to duel?"]="Bereit zum Duell?",

@@ -320,6 +320,7 @@ function U.Create(parent,changed,openProfile,design)
     local rivalryY=0
     local jumpRival=false
     local rival=ns.RivalriesUI.Create(f,changed,openProfile,Wheel,design)
+    viewport:HookScript("OnHide",rival.Collapse)
     local matchups=ns.ClassMatchupsUI.Create(f,changed,Wheel,design)
     local insights=CreateInsights(f,parent,changed,Wheel,viewport,design)
     for i,filter in ipairs(filters) do

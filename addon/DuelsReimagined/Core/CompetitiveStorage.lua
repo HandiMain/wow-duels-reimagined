@@ -223,7 +223,7 @@ local function Root(raw,kind,owner,scope,validator)
             if field~="probe" and not (not legacy and kind=="character" and field=="runCounter")
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
-                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="levelOverflow" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
+                and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="levelOverflow" or field=="legacyLevelCount" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
                 and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil,"unexpected_client_field" end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
@@ -276,20 +276,29 @@ local function Root(raw,kind,owner,scope,validator)
                 if not Count(n) or n==0 or n>part.runCounter or run~="run-"..n then return nil,"invalid_run_reference" end
             end
         end
+        if scope=="LOCAL" and not legacy and kind=="character" and v.legacyLevelCount~=nil then
+            if not Count(v.legacyLevelCount) or v.legacyLevelCount>=LocalHistoryCount(part.localHistory) then
+                return nil,"invalid_level_boundary"
+            end
+            part.legacyLevelCount=v.legacyLevelCount
+        end
         if scope=="LOCAL" and not legacy and kind=="character" and v.levelOverflow~=nil then
             local x=v.levelOverflow
             local function Whole(n)return type(n)=="number" and n>=0 and n<=90071992547409 and n==math.floor(n) end
             if LocalHistoryCount(part.localHistory)~=ns.PersonalHistory.GetCapacity()
                 or type(x)~="table" or not Whole(x.wins) or not Whole(x.losses)
+                or (x.defeats~=nil and not Whole(x.defeats)) or (x.retreatWins~=nil and not Whole(x.retreatWins))
                 or not Count(x.run) or x.run<1 or x.run>part.runCounter
-                or not Count(x.cycle) or x.cycle<1 or x.wins+x.losses<1
-                or x.wins+x.losses>(x.run-1)*MAX+x.cycle
-                or not ns.PersonalHistory.ProjectDuelLevel(x.wins*125+x.losses*100+ns.PersonalHistory.GetCapacity()*125)
+                or not Count(x.cycle) or x.cycle<1 then return nil,"invalid_level_overflow" end
+            local count=x.wins+x.losses+(x.defeats or 0)+(x.retreatWins or 0)
+            if count<1 or count>(x.run-1)*MAX+x.cycle
+                or not ns.PersonalHistory.ProjectDuelLevel(ns.PersonalHistory.OverflowXP(x)+ns.PersonalHistory.GetCapacity()*125)
                 then return nil,"invalid_level_overflow" end
             for key in pairs(x) do
-                if key~="wins" and key~="losses" and key~="run" and key~="cycle" then return nil,"invalid_level_overflow" end
+                if key~="wins" and key~="losses" and key~="defeats" and key~="retreatWins"
+                    and key~="run" and key~="cycle" then return nil,"invalid_level_overflow" end
             end
-            part.levelOverflow={wins=x.wins,losses=x.losses,run=x.run,cycle=x.cycle}
+            part.levelOverflow={wins=x.wins,losses=x.losses,defeats=x.defeats,retreatWins=x.retreatWins,run=x.run,cycle=x.cycle}
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.showdownHistory~=nil then
             part.showdownHistory=ShowdownArchive(v.showdownHistory,owner,part.runCounter)
@@ -564,7 +573,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
             local cp=c.clients[k] or {}
             local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
             if not h then return nil,"invalid_history" end
-            view=h.ReadDuelProgression(cp.levelOverflow)
+            view=h.ReadDuelProgression(cp.levelOverflow,cp.legacyLevelCount or h.GetCount())
             if memo and memo.character==c then memo.progression=view end
         end
         local copy={};for key,value in pairs(view) do copy[key]=value end
@@ -678,7 +687,9 @@ local function Build(read,write,client,identity,scope,privateFixture)
             if not one.Observe(run,r) then return false,reason end
             local outcome=one.ReadLocalRow(1).outcome
             if outcome=="won" then x.wins=x.wins+1
-            elseif outcome=="lost" then x.losses=x.losses+1
+            -- losses is the immutable count of old 100 XP losses.
+            elseif outcome=="lost" then x.defeats=(x.defeats or 0)+1
+            elseif outcome=="they_fled" then x.retreatWins=(x.retreatWins or 0)+1
             else return false,reason end
             x.run,x.cycle=cp.runCounter,r.id
             cp.levelOverflow=x
@@ -687,6 +698,9 @@ local function Build(read,write,client,identity,scope,privateFixture)
             write(a,clean);return true,"xp_only"
         end
         if not ok then return false,reason end
+        -- Freeze the old award boundary only on a successful new append.
+        -- Never rewrite history or change an unlock on login.
+        if cp.legacyLevelCount==nil then cp.legacyLevelCount=h.GetCount()-1 end
         cp.localHistory=h.SavePaged()
         local clean=Root(c,"character",c.owner,scope,ValidateArchive)
         if not clean then return false,"invalid_history" end

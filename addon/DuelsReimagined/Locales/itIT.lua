@@ -1,6 +1,8 @@
 local _,ns=...
 -- Authored itIT presentation; source keys remain unchanged. Partial catalog.
 local entries={
+    ["1 win"]="1 vittoria",
+    ["1 loss"]="1 sconfitta",
     ["Updates and release history."]="Aggiornamenti e cronologia delle versioni.",
     ["FEATURE HIGHLIGHTS"]="FUNZIONALITÀ PRINCIPALI",
     ["Ready to duel?"]="Pronto al duello?",
