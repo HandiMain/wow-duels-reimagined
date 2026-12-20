@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="평점제 미확인 – 비평점제 결투",
     ["Ranked candidate"]="평점제 결투",
     ["Challenge pending"]="결투 신청 대기 중",
+    ["Duel Level %d"]="결투 레벨 %d",
+    ["%s / %s XP"]="%s / %s 경험치",
+    ["Ranked unlocks at Duel Level 3"]="결투 레벨 3부터 평점제 결투 가능",
+    ["Duel Level unavailable"]="결투 레벨 확인 불가",
+    ["Opponent needs Duel Level 3"]="상대의 결투 레벨 3 필요",
+    ["Opponent progression unavailable"]="상대 진행 상황 확인 불가",
+    ["Addon detected"]="애드온 감지됨",
+    ["Placement"]="배치전",
+    ["Duel Level 3"]="결투 레벨 3",
+    ["Ranked unlocked"]="평점제 결투 잠금 해제",
+    ["Challenge another Level 3 duelist to begin placements."]="결투 레벨 3 이상의 상대에게 도전하여 배치전을 시작하세요.",
 }
 assert(ns.Localization.Register("koKR",entries),"Invalid koKR localization catalog")

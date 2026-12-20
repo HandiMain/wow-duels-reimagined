@@ -120,10 +120,13 @@ local ns={
     TournamentHUD={IsEditing=function()return false end,Project=function()return nil end,CancelLocalSpectator=noop,GetLocalSpectatorModel=function()return nil end,GetDiagnosticResources=function()return {timers=0} end},
     Notifications={Reanchor=function()anchors=anchors+1 end,Refresh=noop,OnTournamentProgress=noop,ClearTournamentPreview=noop}
 }
+assert(loadfile("addon/DuelsReimagined/UI/InfoPanel.lua"))("DuelsReimagined",ns)
+local levelView={level=3,levelXP=700,nextLevelXP=1500,meetsUnlockLevel=true}
+ns.CompetitiveLifecycle.ReadDuelProgression=function()return levelView end
 assert(loadfile("addon/DuelsReimagined/UI/DuelHUD.lua"))("DuelsReimagined",ns)
 local H=ns.DuelHUD;local root=H.GetNotificationAnchor()
 for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN");break end end
-assert(root:IsShown() and root:GetHeight()==248 and not H.IsFolded() and subscribers==2)
+assert(root:IsShown() and root:GetHeight()==288 and not H.IsFolded() and subscribers==2)
 assert(root:GetScript("OnUpdate") and fits>=12)
 local arrow,ranked,header
 local upper,foldTrim,controls={},nil,0
@@ -172,7 +175,7 @@ header.scripts.OnDragStart();root.point[4]=720;root.point[5]=650
 header.scripts.OnDragStop()
 assert(math.abs(px-.5)<.0001 and math.abs(py-(650-155)/900)<.0001)
 arrow.scripts.OnClick()
-assert(not H.IsFolded() and prefs.duelHUDFolded==false and root:GetHeight()==248 and math.abs(root.point[5]-650)<.001)
+assert(not H.IsFolded() and prefs.duelHUDFolded==false and root:GetHeight()==288 and math.abs(root.point[5]-650)<.001)
 assert(ranked:IsVisible() and root:GetScript("OnUpdate") and subscribers==2)
 assert(not foldTrim:IsShown() and arrow.chosen.alpha==0)
 assert(expandedFace:IsVisible() and title.point[5]==-4 and arrow.point[5]==-6)
@@ -247,51 +250,51 @@ local function Accent(alpha,r,g,b)
     else assert(not accents[1]:IsShown()) end
 end
 local top=root.point[5]
-Select(nil);assert(not ranked:IsVisible() and VisibleText("Select a player to duel"))
-assert(root:GetHeight()==248,"idle resize is debounced")
-Select("second");FlushTimers();assert(root:GetHeight()==248 and ranked:IsVisible())
-Select("NPC");FlushTimers();assert(root:GetHeight()==84 and root.point[5]==top and not root:GetScript("OnUpdate"))
-Select("player");assert(root:GetHeight()==84)
-Select("rival");assert(root:GetHeight()==248 and ranked:IsVisible())
+Select(nil);assert(ranked:IsVisible() and VisibleText("Select a player to duel"))
+assert(root:GetHeight()==288,"idle resize is debounced")
+Select("second");FlushTimers();assert(root:GetHeight()==288 and ranked:IsVisible())
+Select("NPC");FlushTimers();assert(root:GetHeight()==158 and root.point[5]==top and not root:GetScript("OnUpdate"))
+Select("player");assert(root:GetHeight()==158)
+Select("rival");assert(root:GetHeight()==288 and ranked:IsVisible())
 local rival=ID("target")
 assert(watchedOpponent==rival.guid,"idle selected opponent watched")
 Publish({state="requested",challenge={direction="outgoing",opponent=rival,requestConfirmed=true}})
-assert(root:GetHeight()==220 and VisibleText("Challenge pending") and VisibleText("Cancel Request") and not ranked:IsVisible() and watchedOpponent==nil)
+assert(root:GetHeight()==244 and VisibleText("Challenge pending") and VisibleText("Cancel Request") and not ranked:IsVisible() and watchedOpponent==nil)
 Select("bystander");assert(VisibleText("rival") and not VisibleText("bystander"))
-Publish({state="idle"});assert(root:GetHeight()==248 and watchedOpponent==ID("target").guid)
+Publish({state="idle"});assert(root:GetHeight()==288 and watchedOpponent==ID("target").guid)
 Publish({state="requested",challenge={direction="incoming",opponent=rival}})
-assert(root:GetHeight()==188 and not VisibleText("Cancel Request") and VisibleText("rival") and watchedOpponent==nil)
+assert(root:GetHeight()==212 and not VisibleText("Cancel Request") and VisibleText("rival") and watchedOpponent==nil)
 Accent(.38,1,.73,.32)
 prefs.reduceMotion=true;H.RefreshReactiveAccent();Accent(.38,1,.73,.32)
 prefs.reduceMotion=false
 now=110
 Publish({state="accepted",active={id=1,opponent=rival,acceptedAt=110,countdown=3},trace={{cycle=1,reason="countdown_observed",time=110}}})
-assert(root:GetHeight()==232 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done") and watchedOpponent==nil)
+assert(root:GetHeight()==256 and VisibleText("3") and VisibleText("rival") and not VisibleText("Damage Done") and watchedOpponent==nil)
 Accent(.27,1,.75,.39)
 now=115;root:GetScript("OnUpdate")(root,.3);assert(VisibleText("00:02"))
 Accent(.17,.95,.58,.23)
 H.Fold(true);Select(nil);assert(root:GetHeight()==42 and not root:GetScript("OnUpdate"))
 Accent(0)
-now=117;H.Fold(false);assert(root:GetHeight()==232 and VisibleText("00:04") and VisibleText("rival"))
+now=117;H.Fold(false);assert(root:GetHeight()==256 and VisibleText("00:04") and VisibleText("rival"))
 local rematchQueries=0
 ns.Showdown={GetRematchState=function()rematchQueries=rematchQueries+1 end}
 now=120;Publish({state="idle",last={id=1,outcome="won",outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false,reason="matching_result_and_finish",endedAt=120}})
-assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed") and watchedOpponent==nil)
+assert(root:GetHeight()==160 and VisibleText("Victory") and VisibleText("00:07") and VisibleText("Rating not confirmed") and watchedOpponent==nil)
 Accent(.40,1,.79,.34)
 assert(rematchQueries==0,"rematch controls hidden while result timer frozen")
 ns.CompetitiveLifecycle.GetResultRating=function(cycle)if cycle==1 then return "confirmed",100,1100 end end
 H.Refresh();assert(VisibleText("+100 Rating") and rematchQueries==0)
-Select("newtarget");assert(root:GetHeight()==136 and VisibleText("Victory"))
+Select("newtarget");assert(root:GetHeight()==160 and VisibleText("Victory"))
 -- Simulate the real banner owner extending its reading hold for late totals.
 local oldResult=ns.DuelResult
 local heldCycle,held=1,true
 ns.DuelResult={GetWidgetResultHold=function(cycle)if cycle==heldCycle then return held end end}
 now=127;root:GetScript("OnUpdate")(root,.3)
-assert(root:GetHeight()==136 and VisibleText("Victory") and VisibleText("00:07"))
+assert(root:GetHeight()==160 and VisibleText("Victory") and VisibleText("00:07"))
 now=130;root:GetScript("OnUpdate")(root,.3)
-assert(root:GetHeight()==136 and VisibleText("00:07"))
+assert(root:GetHeight()==160 and VisibleText("00:07"))
 held=false;now=131;root:GetScript("OnUpdate")(root,.3)
-assert(root:GetHeight()==248 and VisibleText("newtarget") and watchedOpponent==ID("target").guid)
+assert(root:GetHeight()==288 and VisibleText("newtarget") and watchedOpponent==ID("target").guid)
 assert(rematchQueries>0,"rematch controls evaluated after result hold ends")
 ns.Showdown=nil
 ns.CompetitiveLifecycle.GetResultRating=nil
@@ -306,8 +309,8 @@ now=150;Publish({state="idle",last={id=3,outcome="won",outcomeObserved=true,fini
 Accent(0)
 now=157;root:GetScript("OnUpdate")(root,.3);Accent(0)
 Select(nil);H.Fold(true);FlushTimers();assert(root:GetHeight()==42 and watchedOpponent==nil)
-H.Fold(false);assert(root:GetHeight()==84)
-Select("target");assert(root:GetHeight()==248 and root.point[5]==top and #frames==frameCount)
+H.Fold(false);assert(root:GetHeight()==158)
+Select("target");assert(root:GetHeight()==288 and root.point[5]==top and #frames==frameCount)
 print("Adaptive HUD mock: PASS (idle/invalid/selected/pending/incoming/active/result, debounce, target lock, timer, fold, anchor, no new frames)")
 
 do
@@ -316,11 +319,11 @@ do
     prefs.duelHUDGrowUp=true;H.ApplyGrowthDirection()
     assert(root.point[1]=="BOTTOM" and math.abs(root.point[5]-oldBottom)<.001 and positionFormat=="BOTTOM")
     assert(arrow.art.texture=="FoldDown.png")
-    Select(nil);FlushTimers();assert(root:GetHeight()==84 and root.point[5]==oldBottom)
-    Select("target");assert(root:GetHeight()==248 and root.point[5]==oldBottom)
+    Select(nil);FlushTimers();assert(root:GetHeight()==158 and root.point[5]==oldBottom)
+    Select("target");assert(root:GetHeight()==288 and root.point[5]==oldBottom)
     H.Fold(true);assert(prefs.duelHUDFolded and root:GetHeight()==42 and root.point[5]==oldBottom)
     assert(arrow.art.texture=="FoldUp.png")
-    H.Fold(false);assert(not prefs.duelHUDFolded and root:GetHeight()==248 and root.point[5]==oldBottom)
+    H.Fold(false);assert(not prefs.duelHUDFolded and root:GetHeight()==288 and root.point[5]==oldBottom)
     header.scripts.OnDragStart();root.point[4]=720;root.point[5]=290;header.scripts.OnDragStop()
     assert(positionFormat=="BOTTOM" and math.abs(py-290/900)<.001 and root.point[1]=="BOTTOM")
     assert(math.abs(root.point[5]-290)<.001)
@@ -386,6 +389,25 @@ for _,f in ipairs(frames)do
     if f.text=="Unranked" and f.parent.scripts.OnClick and f.parent.w==130 then practiceButton=f.parent;break end
 end
 local rankButton=ranked.parent
+do
+    local previous=levelView
+    levelView={level=2,levelXP=350,nextLevelXP=1500,meetsUnlockLevel=false}
+    H.InvalidateRank()
+    assert(VisibleText("Duel Level 2") and VisibleText("350 / 1,500 XP"))
+    assert(VisibleText("Ranked unlocks at Duel Level 3") and rankButton.lock:IsVisible())
+    assert(not rankButton.usable and practiceButton.selected and VisibleText("Challenge Unranked"))
+    local old=prefs.practiceDuels
+    rankButton.scripts.OnClick()
+    assert(prefs.practiceDuels==old)
+    Select(nil);FlushTimers()
+    assert(root:GetHeight()==174 and VisibleText("Duel Level 2") and rankButton.lock:IsVisible())
+    assert(VisibleText("Select a player to duel") and not VisibleText("Challenge Unranked"))
+    levelView=nil;H.InvalidateRank()
+    assert(VisibleText("Duel Level unavailable") and not VisibleText("350 / 1,500 XP"))
+    levelView=previous;H.InvalidateRank();Select("target");FlushTimers()
+    assert(not rankButton.lock:IsVisible() and VisibleText("Duel Level 3"))
+    before=probes
+end
 assert(practiceButton and rankButton.usable and rankButton.selected and not practiceButton.selected,
     "unconfirmed peer must not override local ranked preference")
 rankReason="Opponent prefers Unranked";rankSelectable=true;rankAvailable=true
@@ -431,11 +453,11 @@ Reply("compatible","matching_reply",peer,nil,{name="Contender",label="Contender 
 assert(VisibleText("Contender II") and VisibleText("1600"),"peer rank and rating")
 prefs.practiceDuels=true;H.Refresh();assert(Recognition("Ranked available - Unranked selected",green))
 prefs.practiceDuels=false
-assert(probes==before and root:GetHeight()==248 and #frames==frameCount,"status paint must not probe, resize or create frames")
+assert(probes==before and root:GetHeight()==288 and #frames==frameCount,"status paint must not probe, resize or create frames")
 rankAvailable=false;rankReason="Checking opponent";rankSelectable=false
 Select("different");assert(Recognition("Opponent not checked",grey))
 Reply("compatible","matching_reply",peer);assert(Recognition("Opponent not checked",grey))
-Select(nil);FlushTimers();assert(not VisibleText("Opponent not checked") and root:GetHeight()==84)
+Select(nil);FlushTimers();assert(not VisibleText("Opponent not checked") and root:GetHeight()==158)
 rankReason="Ranked testing disabled";Select("target");assert(Recognition("Addon detected - Ranked testing disabled",amber))
 Reply("compatible","matching_reply",peer)
 Publish({state="challenge",challenge={direction="incoming",opponent=peer}})
@@ -451,12 +473,12 @@ prefs.practiceDuels=false
 ns.CompetitiveLifecycle.GetChallengeMode=nil
 ns.CompetitiveLifecycle.GetSnapshot=function()return {}end
 Publish({state="idle"})
-assert(root:GetHeight()==248 and #frames==frameCount)
+assert(root:GetHeight()==288 and #frames==frameCount)
 print("Opponent recognition mock: PASS (exact peer, no reply, expiry, local gates, incompatibility, advisory preference, incoming mode, no extra probes or frames)")
 prefs.duelHUDAdaptive=false;H.Refresh();Select(nil);FlushTimers()
-assert(root:GetHeight()==248 and not ranked:IsVisible() and VisibleText("Select a player to duel"))
-H.Fold(true);assert(root:GetHeight()==42);H.Fold(false);assert(root:GetHeight()==248)
-prefs.duelHUDAdaptive=true;H.Refresh();FlushTimers();assert(root:GetHeight()==84)
+assert(root:GetHeight()==288 and ranked:IsVisible() and VisibleText("Select a player to duel"))
+H.Fold(true);assert(root:GetHeight()==42);H.Fold(false);assert(root:GetHeight()==288)
+prefs.duelHUDAdaptive=true;H.Refresh();FlushTimers();assert(root:GetHeight()==158)
 prefs.duelHUDOpacity=.4;H.ApplyOpacity();assert(root.alpha==.4)
 root.scripts.OnEnter(root);assert(root.alpha==1)
 root.scripts.OnLeave(root);assert(root.alpha==.4)
@@ -466,18 +488,18 @@ Publish({state="challenge",challenge={direction="incoming",opponent=opponent}})
 assert(root.alpha==1)
 Publish({state="idle"});assert(root.alpha==.4)
 prefs.duelHUDOpacity=1;H.ApplyOpacity();assert(root.alpha==1)
-assert(root:GetHeight()==248 and #frames==frameCount)
+assert(root:GetHeight()==288 and #frames==frameCount)
 print("HUD customization mock: PASS (fixed/adaptive layout, manual fold, idle opacity, hover, engaged opacity, same frames)")
 prefs.duelHUDSessionStats=true;H.Refresh()
-assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION") and VisibleText("Session data unavailable"))
-Select(nil);FlushTimers();assert(root:GetHeight()==188 and VisibleText("CURRENT SESSION"))
+assert(root:GetHeight()==392 and VisibleText("CURRENT SESSION") and VisibleText("Session data unavailable"))
+Select(nil);FlushTimers();assert(root:GetHeight()==262 and VisibleText("CURRENT SESSION"))
 assert(H.ToggleSessionPreview==nil and not VisibleText("SESSION PREVIEW - SIMULATED"))
-Select("target");assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION"))
+Select("target");assert(root:GetHeight()==392 and VisibleText("CURRENT SESSION"))
 Publish({state="challenge",challenge={direction="incoming",opponent=ID("target")}})
-assert(root:GetHeight()==188 and not VisibleText("SESSION PREVIEW - SIMULATED") and not VisibleText("CURRENT SESSION"))
-Publish({state="idle"});assert(root:GetHeight()==352 and VisibleText("CURRENT SESSION"))
+assert(root:GetHeight()==212 and not VisibleText("SESSION PREVIEW - SIMULATED") and not VisibleText("CURRENT SESSION"))
+Publish({state="idle"});assert(root:GetHeight()==392 and VisibleText("CURRENT SESSION"))
 prefs.duelHUDSessionStats=false;H.Refresh()
-assert(root:GetHeight()==248 and not VisibleText("CURRENT SESSION") and #frames==frameCount)
+assert(root:GetHeight()==288 and not VisibleText("CURRENT SESSION") and #frames==frameCount)
 print("Session HUD mock: PASS (opt-in, resize, no simulation, pending cancellation, no added frames during play)")
 -- Rapid target changes keep at most one retry and cancel it on fold/hide.
 probeCooldown=true
@@ -497,7 +519,7 @@ Publish({state="accepted",active={id=2,opponent=ID("target"),acceptedAt=now}})
 Publish({state="idle",last={id=2,outcome="won",outcomeObserved=true,endedAt=now+1}})
 assert(VisibleText("Result unknown") and not VisibleText("Victory"))
 now=now+8;root:GetScript("OnUpdate")(root,.3)
-assert(root:GetHeight()==248 and #frames==frameCount)
+assert(root:GetHeight()==288 and #frames==frameCount)
 print("HUD lifecycle regression: PASS (bounded retry, fold cleanup, combat preview exit, incoming challenge, incomplete result)")
 
 local function HealthText(t)
@@ -983,7 +1005,7 @@ do
     local source=f:read("*a");f:close()
     assert(not source:find("Check Preparation",1,true) and not source:find("prepButton",1,true))
     assert(source:find("prepUI.Layout(root,content,kind",1,true),"automatic preparation remains")
-    assert(source:find("Place(challenge,38,204+extra,WIDTH-76,25)",1,true),"challenge follows reminder height")
+    assert(source:find("Place(challenge,38,204+offset+extra,WIDTH-76,25)",1,true),"challenge follows reminder height")
     print("Widget preparation cleanup: PASS (structural guard)")
 end
 

@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="Reitingas nepatvirtintas – nereitinginė",
     ["Ranked candidate"]="Reitinginė dvikova",
     ["Challenge pending"]="Laukiama atsakymo",
+    ["Duel Level %d"]="Dvikovų lygis %d",
+    ["%s / %s XP"]="%s / %s PAT",
+    ["Ranked unlocks at Duel Level 3"]="Reitinginės dvikovos nuo 3 lygio",
+    ["Duel Level unavailable"]="Dvikovų lygis nepasiekiamas",
+    ["Opponent needs Duel Level 3"]="Varžovui reikia 3 dvikovų lygio",
+    ["Opponent progression unavailable"]="Varžovo pažanga nepasiekiama",
+    ["Addon detected"]="Priedas aptiktas",
+    ["Placement"]="Atranka",
+    ["Duel Level 3"]="Dvikovų lygis 3",
+    ["Ranked unlocked"]="Reitinginės dvikovos atrakintos",
+    ["Challenge another Level 3 duelist to begin placements."]="Pradėk atranką iškviesdamas į dvikovą bent 3 dvikovų lygio varžovą.",
 }
 assert(ns.Localization.Register("ltLT",entries),"Invalid Lithuanian localization catalog")

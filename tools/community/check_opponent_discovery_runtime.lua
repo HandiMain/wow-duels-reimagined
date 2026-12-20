@@ -214,6 +214,10 @@ do
     x.Receive(msg,"Wrong-Other");assert(x.GetSnapshot().state=="checking")
     x.Receive(msg,packets[2].sender)
     assert(x.GetSnapshot().rankDisplay=="1,0,0" and x.GetSnapshot().rankOffer==offer and not x.GetSnapshot().rankEligible)
+    for _,flag in ipairs({"L","X"}) do
+        x.Receive((msg:gsub("|R|1000|","|"..flag.."|1000|")),packets[2].sender)
+        assert(x.GetSnapshot().rankOffer==flag..offer:sub(2) and x.GetSnapshot().expiresAt==160)
+    end
     now=104;rank="1,1600,1";y.PublishOffer()
     x.Receive(packets[3].body,packets[3].sender)
     assert(x.GetSnapshot().rankDisplay=="1,1600,1" and x.GetSnapshot().expiresAt==160)
@@ -502,7 +506,7 @@ print("Final competitive foundations: PASS")
 -- Production lifecycle with separate peers, real agreement/result codecs,
 -- and simulated native request/countdown/finish events. No WoW or SV writes.
 for _,client in ipairs({"forever","retail"}) do
-    local function Scenario(requestRanked,receiverPrefersUnranked,delay,drop,reverse,native,stagger)
+    local function Scenario(requestRanked,receiverPrefersUnranked,delay,drop,reverse,native,stagger,gate)
         local now,queue,peers=100,{},{}
         local epoch=1797292800
         local first=reverse and 2 or 1
@@ -537,9 +541,8 @@ for _,client in ipairs({"forever","retail"}) do
                 Group={ReadPlayerIdentity=function(unit)if unit=="player" then return {guid=ids[k]} elseif unit=="target" then return peer end end},
                 DuelDetection={Subscribe=function(fn)row.listener=fn end,GetSnapshot=function()return row.d end},
                 OpponentDiscovery={NormalizeSender=function(sender)return sender end,GetSnapshot=function()
-                    local mode=peers[other].prefs and "U" or "R"
                     return {state="compatible",protocol="1",opponent=peer,expiresAt=160,
-                        rankOffer=mode.."|"..epoch.."|"..string.rep("a",64).."|"..row.code}
+                        rankOffer=peers[other].P.GetRankOffer()}
                 end},
                 Communication={IsAvailable=function()return true end,Subscribe=function(tag,fn)row.subscriptions[tag]=fn end,
                     Send=function(tag,body,channel,route)
@@ -563,11 +566,17 @@ for _,client in ipairs({"forever","retail"}) do
                 GetEvidenceRevision=function()return #row.records end,Observe=function(record)
                     row.records[#row.records+1]=record;return true
                 end}
-            n.CompetitiveStorage={LocalRecordingEnabled=function()return true end,CurrentPeerSchedule=function()return {}end,
+            row.level=gate and gate[k] or 3
+            row.unlocks=0
+            n.Notifications={RankedUnlocked=function()row.unlocks=row.unlocks+1 end}
+            n.CompetitiveStorage={ReadDuelProgression=function()
+                    if row.level>0 then return {scope="LOCAL",state="ready",policy=1,meetsUnlockLevel=row.level>=3} end
+                end,LocalRecordingEnabled=function()return true end,CurrentPeerSchedule=function()return {}end,
                 PeerEpoch=function()return epoch end,ActivePeerSchedule=function()return {}end,BeginLocalRun=function()return "run-"..k end,
                 ReadLocalCapacity=function()return {peerEpoch=epoch,history={state="ready"},ledger={state="ready"}}end,
                 OpenPeerNode=function()return node end,CommitPeerNode=function()return true end,
                 RecordLocalObservation=function(_,r,candidate)
+                    if gate and gate.cross and row.level==2 then row.level=3 end
                     row.observed[#row.observed+1]={mode=r.duelMode,candidate=candidate};return true
                 end}
             assert(loadfile(core.."CompetitiveLifecycle.lua"))("DuelsReimagined",n)
@@ -575,7 +584,16 @@ for _,client in ipairs({"forever","retail"}) do
             row.P.Initialize()
         end
         local a,b=peers[first],peers[3-first]
-        assert(a.P.RankedAvailability(b.ns.Group.ReadPlayerIdentity("player").guid),"preference must not veto rank")
+        local eligible=a.level>=3 and b.level>=3
+        local ok,reason=a.P.RankedAvailability(a.peer.guid)
+        assert(ok==eligible,"both characters must qualify")
+        if a.level==3 and b.level==2 then assert(reason=="Opponent needs Duel Level 3") end
+        if a.level==3 and b.level==0 then assert(reason=="Opponent progression unavailable") end
+        if gate and gate.full then
+            b.ns.CompetitiveStorage.ReadLocalCapacity=function()return {history={state="full"},ledger={state="ready"}}end
+            eligible=false
+            assert(not a.P.RankedAvailability(a.peer.guid))
+        end
         local function publish(row,d)row.d=d;row.listener(d)end
         -- Native request observations happen on both clients before add-on
         -- messages are delivered. The receiver never changes its preference.
@@ -588,7 +606,7 @@ for _,client in ipairs({"forever","retail"}) do
         end
         assert(a.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked") and b.P.GetChallengeMode()==nil)
         advance(100+delay)
-        if not drop then
+        if not drop and eligible then
             assert(b.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked"))
             assert(a.P.GetSnapshot().peerState=="ready" and b.P.GetSnapshot().peerState=="ready")
         end
@@ -597,7 +615,7 @@ for _,client in ipairs({"forever","retail"}) do
         for _,row in ipairs({a,b})do
             publish(row,{scope="LOCAL",state="accepted",active={id=1,kind="standard",rankedWidget=row==a and requestRanked and not native,opponent=row.peer}})
         end
-        local ranked=requestRanked and not drop and not native
+        local ranked=eligible and requestRanked and not drop and not native
         for _,row in ipairs({a,b})do
             local s=row.P.GetSnapshot()
             assert(s.duelMode==(ranked and "Ranked candidate" or "Unranked"))
@@ -606,12 +624,16 @@ for _,client in ipairs({"forever","retail"}) do
                 outcome=row==a and "won" or "lost",endType="knockout",reason="matching_result_and_finish",rankEligible=false,
                 outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false}})
             assert(row.P.GetRematchMode(1)==(ranked and "ranked" or "unranked"))
-            if drop and row==b then assert(row.P.GetLastRequestedMode(1)==nil)
+            if (drop or not eligible) and row==b then assert(row.P.GetLastRequestedMode(1)==nil)
             else assert(row.P.GetLastRequestedMode(1)==(requestRanked and not native and "Ranked" or "Unranked"))end
             assert(row.P.GetSnapshot().lastCountdownMode==(ranked and "Ranked candidate" or "Unranked"))
             assert((row.observed[1].candidate~=nil)==ranked)
         end
         advance(now+13)
+        if gate and gate.cross then
+            assert(a.P.RankedAvailability(a.peer.guid) and b.P.RankedAvailability(b.peer.guid))
+            assert(a.unlocks+b.unlocks==1 and not ranked)
+        else assert(a.unlocks+b.unlocks==0) end
         assert(a.prefs==not requestRanked and b.prefs==receiverPrefersUnranked)
         assert(#a.records==(ranked and 1 or 0) and #b.records==(ranked and 1 or 0))
         if ranked then assert(a.records[1].id==b.records[1].id and a.records[1].winner==b.records[1].winner)end
@@ -620,6 +642,9 @@ for _,client in ipairs({"forever","retail"}) do
         for _,ranked in ipairs({false,true})do
             for _,practice in ipairs({false,true})do Scenario(ranked,practice,2,false,reverse,false)end
         end
+    end
+    for _,gate in ipairs({{2,2},{2,3,cross=true},{3,2,cross=true},{0,3},{3,0},{3,3,full=true}}) do
+        for _,rev in ipairs({true,false}) do Scenario(true,true,2,false,rev,false,false,gate) end
     end
     Scenario(true,true,.35,false,false,false,true) -- initial V arrives before native request
     Scenario(true,true,42,false,false,false) -- delayed native acceptance

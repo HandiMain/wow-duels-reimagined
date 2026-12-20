@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="Рейтинг не подтверждён – без рейтинга",
     ["Ranked candidate"]="Рейтинговая дуэль",
     ["Challenge pending"]="Ожидание ответа",
+    ["Duel Level %d"]="Уровень дуэлей %d",
+    ["%s / %s XP"]="%s / %s опыта",
+    ["Ranked unlocks at Duel Level 3"]="Рейтинговые дуэли с 3-го уровня дуэлей",
+    ["Duel Level unavailable"]="Уровень дуэлей недоступен",
+    ["Opponent needs Duel Level 3"]="Сопернику нужен 3-й уровень дуэлей",
+    ["Opponent progression unavailable"]="Прогресс соперника недоступен",
+    ["Addon detected"]="Аддон обнаружен",
+    ["Placement"]="Калибровка",
+    ["Duel Level 3"]="Уровень дуэлей 3",
+    ["Ranked unlocked"]="Рейтинговые дуэли открыты",
+    ["Challenge another Level 3 duelist to begin placements."]="Для начала калибровки вызовите соперника с уровнем дуэлей 3 или выше.",
 }
 assert(ns.Localization.Register("ruRU",entries),"Invalid ruRU localization catalog")

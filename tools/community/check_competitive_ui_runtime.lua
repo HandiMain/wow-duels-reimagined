@@ -461,7 +461,7 @@ main:Show()
 U.Show("overview")
 assert(P.Command("reset") and #P.Get().matches==0 and HasText("0 / 5 placement matches"))
 assert(P.Command("stop") and not P.IsActive() and P.Get().scope=="LOCAL")
-assert(HasText("0 / 5 placement matches"))
+assert(HasText("Duel Level unavailable") and not HasText("0 / 5 placement matches"))
 -- This mock never loads the live SavedVariables roots. Preserve the
 -- unavailable-data label instead of claiming a successfully read empty store.
 assert(P.Get().storageReason and HasText("Local history unavailable"))
@@ -470,17 +470,24 @@ assert(P.Get().current==0 and #P.Get().matches==0)
 -- observations. This scope override exists ONLY in this external mock harness;
 -- no SavedVariables or installed simulation paths are created.
 local realLocal=P.Local
+local levelXP=850
 P.Local=function()
     local copy={}
     for key,value in pairs(d)do copy[key]=value end
+    copy.duelLevel=ns.PersonalHistory.ProjectDuelLevel(levelXP)
     copy.scope="LOCAL";copy.rankEligible=false;copy.storageReason=nil;copy.recordingDisabled=false
     return copy
 end
 U.Refresh()
+assert(HasText("Duel Level 2") and HasText("350 / 1,500 XP") and HasText("Ranked unlocks at Duel Level 3"))
+assert(not HasText("0 / 5 placement matches"))
+levelXP=2700;U.Refresh()
+assert(HasText("Duel Level 3") and HasText("700 / 1,500 XP") and not HasText("Ranked unlocks at Duel Level 3"))
+levelXP=850;U.Refresh()
 assert(U.OpenRivalry(d.matches[1].peer),"direct rivalry must work on a cold Statistics tab")
 assert(deferredCounts.PersonalRecordsUI==1 and deferredFrames.PersonalRecordsUI>0)
 assert(HasText("Head-to-Head: "..d.matches[1].identity.fullName))
-assert(U.OpenMyProfile())
+assert(U.OpenMyProfile() and HasText("Duel Level 2") and HasText("350 / 1,500 XP"))
 local modelCalls={awards=0,titles=0,collections=0}
 for _,entry in ipairs({{ns.Achievements,"Current","awards"},{ns.DuelistTitles,"Model","titles"},{ns.DuelistCollections,"Model","collections"}}) do
     local owner,key,label=entry[1],entry[2],entry[3]

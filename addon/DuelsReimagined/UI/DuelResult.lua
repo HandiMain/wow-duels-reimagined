@@ -281,7 +281,7 @@ local function RefreshRankLabel(data)
     if L and L.GetResultRating then state,delta=L.GetResultRating(data.auditCycle)
     elseif L and L.GetRematchMode and L.GetRematchMode(data.auditCycle)=="unranked" then state="unranked" end
     local label=state=="confirmed" and Fmt("%+d Rating",delta)
-        or Tr(state=="unranked" and "Unranked duel" or state=="pending" and "Previous result pending" or "Rating not confirmed")
+        or Tr(state=="placement" and "Placement" or state=="unranked" and "Unranked duel" or state=="pending" and "Previous result pending" or "Rating not confirmed")
     data.rankState=state
     if data.rankText~=label then data.rankText=label;rank.label:SetText(label) end
 end

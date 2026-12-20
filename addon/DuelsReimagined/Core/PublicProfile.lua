@@ -162,6 +162,7 @@ local function ReadRating(data)
 end
 local function ReadRankStatus(data)
     local report=ReadRating(data)
+    if report and report.placed==0 then return nil,true end
     local unranked=false
     if not data.storageReason and not report then
         unranked=data.peerReason=="disabled" or data.peerReason=="no_evidence"
@@ -179,6 +180,7 @@ function P.DisplayRank(value)
     if type(value)~="table" or not ns.SeasonRules then return nil end
     local r=RatingReport(value.rating)
     local rules=ns.SeasonRules
+    if r and r.placed==0 then return rules.Rank(rules.START,0,0) end
     if r then
         return rules.Rank(r.rating,r.placed==1 and rules.PLACEMENT_CREDIT or 0,r.placed==1 and rules.MIN_RIVALS or 0),r.rating,r.peak,r.season
     end
@@ -365,6 +367,7 @@ local function Build(api)
                 if fields[15]=="U" and nonce:sub(1,12)=="s1-e2-r1-u1-" then unranked=true
                 else rating=DecodeRating(fields[15]);if not rating then return end end
             end
+            if rating and rating.placed==0 then rating=nil;unranked=true end
             pending=nil
             received={scope="PUBLIC_PROFILE",source="PEER_REPORTED",peer=Copy(session.peer),appearance=model,stats=stats,rating=rating,unranked=unranked,expires=now+TTL}
             -- Only a validated reply populates this single session-local

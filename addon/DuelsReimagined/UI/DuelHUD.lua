@@ -379,10 +379,14 @@ local function Mode(practice)
     local target=Identity("target")
     if not target or target.guid~=selectedTargetGuid then return end
     -- Selecting a preference is local; peer eligibility gates only the launch.
+    if not practice and not modeRank.usable then return end
     Settings.Set("practiceDuels",practice)
 end
 modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
 modePractice=Action("Unranked",168,40,130,30,function() Mode(true) end)
+H.levelBar=S.DuelLevelBar(content)
+modeRank.lock=S.DuelLock(modeRank)
+modeRank.lock:SetPoint("LEFT",modeRank,"LEFT",15,0)
 local state=Label("Select a player to duel",13,C.pale,10,77,WIDTH-20,18)
 surface=timerGroup
 local timer=Label("00:00",20,C.text,121,96,94,27)
@@ -475,6 +479,12 @@ local function OpponentStatus(guid,canRank,why,unranked)
         return H.PresentationText("Addon check unavailable"),recognitionColors.unknown
     end
     if d.state~="compatible" then return H.PresentationText("Opponent not checked"),recognitionColors.unknown end
+    if why=="Ranked unlocks at Duel Level 3" or why=="Duel Level unavailable" then
+        return H.PresentationText("Addon detected"),recognitionColors.confirmed
+    end
+    if why=="Opponent needs Duel Level 3" or why=="Opponent progression unavailable" then
+        return H.PresentationText(why),recognitionColors.checking
+    end
     if why=="Opponent prefers Unranked" then
         return H.PresentationText("Addon detected - Opponent prefers Unranked"),recognitionColors.checking
     end
@@ -630,7 +640,7 @@ end
 function H.CachedConfrontationRating(guid)
     if preview or rankDirty or not rankView or not rankSeason or type(guid)~="string" then return nil end
     local p=rankView.ProfileSummary(guid,rankSeason)
-    local rating=p and p.rating
+    local rating=p and p.rank and not p.rank.provisional and p.rating
     if type(rating)=="number" and rating==rating and rating>=0 and rating<math.huge then return rating end
 end
 -- Read-only cinematic projections. Never build a rank or history view here.
@@ -906,31 +916,45 @@ local function Layout(kind,actions,familiarData)
     local active=kind=="active"
     local result=kind=="result"
     local sides=selected or pending or active
-    modeRank:SetShown(selected);modePractice:SetShown(selected);modeDivider:SetShown(selected)
-    prestigeArt.modeTrack:SetShown(selected)
+    local browse=selected or kind=="idle"
+    local level=H.level
+    local offset=browse and (level and level.meetsUnlockLevel and 40 or 56) or 24
+    local top=browse and 74 or 37
+    local barW=browse and 260 or 304
+    Place(H.levelBar,(WIDTH-barW)/2,top,barW,offset-4)
+    H.levelBar.Paint(level,barW,offset-4,not browse)
+    modeRank:SetShown(browse);modePractice:SetShown(browse);modeDivider:SetShown(browse)
+    prestigeArt.modeTrack:SetShown(browse)
+    Place(modeDivider,14,74+offset,308,1)
+    modeRank.lock:SetShown(level~=nil and not level.meetsUnlockLevel)
+    modeRank.label:ClearAllPoints()
+    modeRank.label:SetPoint("LEFT",modeRank,"LEFT",modeRank.lock:IsShown() and 30 or 4,0)
+    modeRank.label:SetPoint("RIGHT",modeRank,"RIGHT",-4,0)
+    S.ConstrainText(modeRank.label,modeRank.lock:IsShown() and 96 or 122,24,8)
     participants:SetShown(sides)
     timerGroup:SetShown(active or result)
     challenge:SetShown(selected)
     forfeit:SetShown(kind=="pending" or active)
     note:SetShown(kind~="idle" and not active)
-    Place(state,10,selected and 77 or 43,WIDTH-20,18)
-    Place(participants,0,selected and -20 or pending and -48 or -15,WIDTH,HEIGHT)
-    Place(timerGroup,0,-30,WIDTH,HEIGHT)
-    Place(note,16,selected and 184 or pending and 156 or 102,WIDTH-32,15)
-    Place(challenge,38,204,WIDTH-76,25)
-    Place(forfeit,106,pending and 174 or 190,124,25)
+    Place(state,10,offset+(browse and 77 or 43),WIDTH-20,18)
+    Place(participants,0,offset+(selected and -20 or pending and -48 or -15),WIDTH,HEIGHT)
+    Place(timerGroup,0,offset-30,WIDTH,HEIGHT)
+    Place(note,16,offset+(selected and 184 or pending and 156 or 102),WIDTH-32,15)
+    Place(challenge,38,204+offset,WIDTH-76,25)
+    Place(forfeit,106,offset+(pending and 174 or 190),124,25)
     local adaptive=Settings.Get("duelHUDAdaptive")~=false
-    local base=adaptive and HEIGHTS[kind] or HEIGHTS.selected
+    local base=(adaptive and HEIGHTS[kind] or HEIGHTS.selected)+offset
+    if adaptive and kind=="idle" then base=base+34 end
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
     if prep and prepUI then
         if (kind=="idle" or kind=="selected" and visibility.expanded) and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
         local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
-        local extra=prepUI.Layout(root,content,kind,selected and 204 or 66,allowed)
+        local extra=prepUI.Layout(root,content,kind,offset+(selected and 204 or 100),allowed)
         if allowed and selected then
-            Place(challenge,38,204+extra,WIDTH-76,25)
+            Place(challenge,38,204+offset+extra,WIDTH-76,25)
             base=base+extra
-        elseif allowed and kind=="idle" then base=math.max(base,66+extra+17) end
+        elseif allowed and kind=="idle" then base=math.max(base,100+offset+extra+17) end
     end
     base=LayoutRematch(base,actions)
     base=familiar.Layout(base,selected and familiarData or nil)
@@ -995,6 +1019,10 @@ local function Paint()
     H.ApplyOpacity()
     if folded then ns.OpponentDiscovery.SetRenewalTarget(nil);return end
     note:SetTextColor(unpack(C.muted))
+    if not H.levelRead then
+        H.level=ns.CompetitiveLifecycle.ReadDuelProgression()
+        H.levelRead=H.level~=nil
+    end
     if preview then
         ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
@@ -1051,15 +1079,20 @@ local function Paint()
     local intent=Settings.Get("practiceDuels")==true
     local idle=snap.state=="idle"
     local canRank,why=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
+    local unlocked=H.level and H.level.meetsUnlockLevel==true
+    if not unlocked then
+        canRank=false
+        why=H.level and "Ranked unlocks at Duel Level 3" or "Duel Level unavailable"
+    end
     rankHelp=why;modeRank.rankAvailable=canRank==true
     local liveMode=ns.CompetitiveLifecycle.GetDuelMode()
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
     -- Idle gold follows this character's preference only; an active duel
     -- shows its observed mode. Eligibility controls the explicit action label.
-    local selectedRank=idle and not intent or not idle and liveMode=="Ranked candidate"
+    local selectedRank=idle and unlocked and not intent or not idle and liveMode=="Ranked candidate"
     modeRank.selected=selectedRank==true;modePractice.selected=not selectedRank
     local canChoose=kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive()
-    Enable(modeRank,canChoose);Enable(modePractice,canChoose)
+    Enable(modeRank,canChoose and unlocked);Enable(modePractice,canChoose)
     challenge.ranked=effectiveRank==true
     challenge.label:SetText(H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked"))
     lastRange,lastRangeReason=nil,nil
@@ -1095,7 +1128,7 @@ local function Paint()
         local requested=lifecycle and lifecycle.GetLastRequestedMode and lifecycle.GetLastRequestedMode(shownResult.cycle)
         local ratingState,delta
         if lifecycle and lifecycle.GetResultRating then ratingState,delta=lifecycle.GetResultRating(shownResult.cycle) end
-        note:SetText(ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
+        note:SetText(ratingState=="placement" and H.PresentationText("Placement") or ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
             or H.PresentationText((mode=="unranked" or ratingState=="unranked") and (requested=="Ranked" and "Ranked agreement failed - Unranked" or "Unranked duel")
                 or ratingState=="pending" and "Previous result pending" or shownResult.rating))
     elseif seriesBusy then
@@ -1364,7 +1397,7 @@ root:SetScript("OnEvent",function(_,event,unit)
 end)
 if ns.PerformanceInspector then ns.PerformanceInspector.Register(root,"OnEvent","Duel Widget") end
 root:SetScript("OnShow",function()
-    rankDirty=true
+    rankDirty=true;H.levelRead=nil
     for _,event in ipairs(events) do pcall(root.RegisterEvent,root,event) end
     unsubscribe=ns.DuelDetection.Subscribe(Receive)
     unsubscribeDiscovery=ns.OpponentDiscovery.Subscribe(Paint)
@@ -1595,7 +1628,7 @@ function H.PreparationChanged()
 end
 function H.InvalidateRank()
     -- Lazy refresh avoids replaying the ledger on repeated Hall resizes.
-    rankDirty=true;sessionCache=nil;familiar.index=nil
+    rankDirty=true;sessionCache=nil;familiar.index=nil;H.levelRead=nil
     if ns.Objectives then ns.Objectives.Invalidate() end
     if root:IsShown() and not preview then Paint() end
 end

@@ -842,3 +842,17 @@ do
     ns.UpdateNotices=previousUpdates
 end
 print("Native boundary notification: PASS (exact cycle, combat-only exception, independent disable, re-entry, held card, cleanup)")
+
+-- No update buttons, duplicate, or combat bypass for the Level 3 transition.
+do
+    prefs.notificationEnabled=true
+    combat=true;fire("PLAYER_REGEN_DISABLED")
+    assert(N.RankedUnlocked() and not N.RankedUnlocked() and not card:IsShown())
+    combat=false;fire("PLAYER_REGEN_ENABLED")
+    local label=false
+    for _,f in ipairs(frames) do if f.text=="Ranked unlocked" then label=true end end
+    assert(card:IsShown() and label and not liveGotIt:IsShown() and not N.RankedUnlocked())
+    prefs.notificationEnabled=false;N.Refresh();flush()
+    assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
+end
+print("Duel Level unlock: PASS (one notice, combat hold, shared cleanup)")

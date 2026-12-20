@@ -58,7 +58,10 @@ end
 function P.ProjectLocalRank(view,season,guid,own,reason)
     if not Guid(guid) then return end
     local p=view and season and view.ProfileSummary(guid,season)
-    if p and p.rank and type(p.rating)=="number" then return p.rank,p.rating end
+    if p and p.rank and type(p.rating)=="number" then
+        if p.rank.provisional then return p.rank end
+        return p.rank,p.rating
+    end
     if own and (reason=="no_evidence" or reason=="disabled" or view and season and
         (not p or p.state=="inactive" and p.rating==nil)) then
         return {name="Unranked",label="Unranked",provisional=true}
@@ -383,11 +386,11 @@ local function Build(api)
         local kind,nonce,client,rev,from,to=body:match("^([HA])|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)$")
         local offer
         if not kind then
-            kind,nonce,client,rev,from,to,offer=body:match("^(A)|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)|([RU]|%d+|[0-9a-f]+|[eu][snprb][ah])$")
-            if not kind then kind,nonce,client,rev,from,to,offer=body:match("^(A)|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)|([RU]|%d+|[0-9a-f]+)$") end
+            kind,nonce,client,rev,from,to,offer=body:match("^(A)|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)|([RULX]|%d+|[0-9a-f]+|[eu][snprb][ah])$")
+            if not kind then kind,nonce,client,rev,from,to,offer=body:match("^(A)|([%w%-]+)|(%a+)|(%d+)|([^|]+)|([^|]+)|([RULX]|%d+|[0-9a-f]+)$") end
             if offer then
-                local mode,epoch,fp=offer:match("^([RU])|(%d+)|([0-9a-f]+)|[eu][snprb][ah]$")
-                if not mode then mode,epoch,fp=offer:match("^([RU])|(%d+)|([0-9a-f]+)$") end
+                local mode,epoch,fp=offer:match("^([RULX])|(%d+)|([0-9a-f]+)|[eu][snprb][ah]$")
+                if not mode then mode,epoch,fp=offer:match("^([RULX])|(%d+)|([0-9a-f]+)$") end
                 if not mode or #fp~=64 or #epoch>10 then return end
             end
         end
@@ -482,7 +485,7 @@ function P.PeerDisplayRank(guid)
     if not schedule or season~=schedule.season or not ns.SeasonRules then return end
     local rules=ns.SeasonRules
     local rank=rules.Rank(rating,placed==1 and rules.PLACEMENT_CREDIT or 0,placed==1 and rules.MIN_RIVALS or 0)
-    return rank,rating>0 and rating or nil
+    return rank,placed==1 and rating>0 and rating or nil
 end
 P.GetDiagnosticResources=live.GetDiagnosticResources
 P.Subscribe=live.Subscribe

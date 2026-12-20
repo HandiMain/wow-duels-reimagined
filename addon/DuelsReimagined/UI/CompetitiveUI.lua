@@ -311,10 +311,10 @@ local function HistoryRow(f,item,w,h,child,noFaction,localData)
     if S.ConstrainText then S.ConstrainText(f.name,math.max(1,w*historyWidths[1]-60-inset),h*.55,9) end
     local x=w*historyWidths[1]
     for i=1,5 do local width=w*historyWidths[i+1];Place(f.cols[i],f,x,0,width,h);x=x+width end
-    Set(f.cols[1],item.category,item.category=="Ranked" and C.text or item.category=="Disputed" and C.gold or C.muted,"source")
+    Set(f.cols[1],item.placement and "Placement" or item.category,item.category=="Ranked" and C.text or item.category=="Disputed" and C.gold or C.muted,"source")
     local result,color=Outcome(item.outcome);Set(f.cols[2],result,color)
     Set(f.cols[3],ns.PersonalRecords.Format("longest",item.duration),C.text)
-    local delta=item.confirmed and item.delta or nil
+    local delta=item.confirmed and not item.placement and item.delta or nil
     Set(f.cols[4],Delta(delta),delta and (delta>0 and GREEN or delta<0 and RED or C.text) or C.muted)
     Set(f.cols[5],ns.HistoryRecap.Date(item),C.muted)
     if S.ConstrainText then S.ConstrainText(f.cols[5],w*historyWidths[6]-4,h,9) end
@@ -620,7 +620,7 @@ local function Placement(d,p,season,showRequirements)
 end
 local function CreditText(p)
     local n=string.format("%.2f",p.credit/4):gsub("0+$",""):gsub("%.$","")
-    return n.." / "..p.total/4
+    return n.." / "..math.floor(p.total/4)
 end
 local OpenProfile
 local function Go(section,key)ns.Navigation.SelectKey(section,key)end
@@ -738,6 +738,7 @@ local function HallGeometry(w,h)
 end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight")
 local hero=CreateFrame("Frame",nil,hall)
+local levelBar=S.DuelLevelBar(hall)
 local emblem=Rank(hero,240,true,true)
 if ns.LivingSurfaces then ns.LivingSurfaces.Accent(emblem,emblem,{strength=.7}) end
 local ratingLabel=T(hero,"Rating",13,C.pale,"CENTER")
@@ -879,14 +880,26 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local center=g.heroW/2
     local size=g.emblemSize
     Place(emblem,hero,center-size/2,0,size,size)
+    local progress=d.duelLevel
+    local localView=d.scope=="LOCAL"
+    local locked=localView and not (progress and progress.meetsUnlockLevel)
+    levelBar:SetShown(localView)
+    sub:SetShown(not localView or locked)
+    if localView then
+        local bw=math.min(titleBoxW,locked and 356 or 392)
+        local bh=locked and math.min(82,g.heroH-g.placementY-2) or math.max(16,h*.035)
+        Place(levelBar,hall,cx-bw/2,locked and g.heroY+g.placementY or h*.070,bw,bh)
+        levelBar.Paint(progress,bw,bh,not locked)
+    end
     emblem.Paint(rank,p and p.rating,d.current,d.scope)
-    local placement=Placement(d,p,d.current,true)
+    local placement=not locked and Placement(d,p,d.current,true) or nil
     local plateW,shield,plateH,y=g.plateW,g.shield,g.plateH,g.placementY
     local step=shield*1.72
     local placementKey=d.scope..":"..tostring(d.current)
     if placementKey~=lastPlacementKey then lastCredit=nil;lastPlacementKey=placementKey end
     local railW=step*4+shield;local x0=center-railW/2
-    rail:SetShown(not placement)
+    local showRating=not locked and not placement
+    rail:SetShown(showRating)
     for i,link in ipairs(placementLinks) do
         local length=step-shield-4
         Place(link,hero,x0+(i-1)*step+shield+2,y+shield*.53,length,2)
@@ -912,8 +925,8 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
         Set(rivals,"Unique opponents: %d / %d",nil,"format",placement.rivals,placement.required)
     end
     lastCredit=placement and placement.credit or nil
-    ratingLabel:SetShown(not placement);rating:SetShown(not placement);progressText:SetShown(not placement);progressFill:SetShown(not placement)
-    if not placement then
+    ratingLabel:SetShown(showRating);rating:SetShown(showRating);progressText:SetShown(showRating);progressFill:SetShown(showRating)
+    if showRating then
         Place(ratingLabel,hero,center-plateW/2,y,plateW,g.ratingLabelH)
         Place(rating,hero,center-plateW/2,g.ratingY,plateW,g.ratingH);Set(rating,Number(p and p.rating))
         local rp=p and ns.SeasonRules.RankProgress(p.rating,p.rank)
@@ -950,7 +963,7 @@ local function RenderSeason(d,p,w,g)
     Set(statRows[3].value,Rate(st.winRate),C.text)
     local streak=st.signedStreak or st.currentStreak
     Set(statRows[4].value,Streak(streak),streak and streak<0 and RED or C.text)
-    Set(statRows[5].value,Number(p and p.peakRating),C.text)
+    Set(statRows[5].value,Number(p and p.rank and not p.rank.provisional and p.peakRating),C.text)
 end
 local function RenderBottom(d,w,g,currentSlot)
     Place(recent,hall,0,g.bottomY,g.recentW,g.bottomH);recent.Layout()
@@ -969,8 +982,8 @@ local function RenderBottom(d,w,g,currentSlot)
             if item.outcome=="won" then result=L("Victory") elseif item.outcome=="lost" then result=L("Defeat") end
             Place(row.cols[1],row,rw*.43,0,rw*.20,rowH);Set(row.cols[1],result,color)
             Place(row.cols[2],row,rw*.63,0,rw*.21,rowH)
-            local hasRating=item.confirmed and item.category=="Ranked" and item.after~=nil
-            Set(row.cols[2],hasRating and (Number(item.after).." ("..Delta(item.delta)..")") or L(item.category or "Unranked"),hasRating and (item.delta and item.delta>=0 and GREEN or RED) or C.muted)
+            local hasRating=item.confirmed and not item.placement and item.category=="Ranked" and item.after~=nil
+            Set(row.cols[2],hasRating and (Number(item.after).." ("..Delta(item.delta)..")") or L(item.placement and "Placement" or item.category or "Unranked"),hasRating and (item.delta and item.delta>=0 and GREEN or RED) or C.muted)
             Place(row.cols[3],row,rw*.84,0,rw*.16,rowH);Set(row.cols[3],RelativeTime(d,item),C.muted)
             if S.ConstrainText then S.ConstrainText(row.name,math.max(1,rw*.43-32),rowH,9);for j,col in ipairs(row.cols) do S.ConstrainText(col,rw*({.20,.21,.16})[j],rowH,8) end end
         end
@@ -998,6 +1011,7 @@ function hall.Render()
     local d=Data();if not d then return end
     local w,h=hall:GetWidth(),hall:GetHeight();if w<1 or h<1 then return end
     local p=d.view.ProfileSummary(d.me,d.current)
+    if d.scope=="LOCAL" and not (d.duelLevel and d.duelLevel.meetsUnlockLevel) then p=nil end
     local rank=p and p.rank
     local currentSlot=ranks[rank and rank.name or "Unranked"] or 0
     local g=HallGeometry(w,h)
@@ -1050,7 +1064,7 @@ function board.Render(reset)
     if placement then Set(standName,"Placement\n%s",nil,"format",CreditText(placement))
     else Set(standName,p and p.rank,nil,"rank") end
     FitMetrics(standMetrics,standing,strip*.64,3,strip*.36-2,57)
-    Set(standMetrics[1].value,Number(p and p.rating));Set(standMetrics[2].value,p and p.position and "#"..p.position or "—")
+    Set(standMetrics[1].value,Number(p and p.rank and not p.rank.provisional and p.rating));Set(standMetrics[2].value,p and p.position and "#"..p.position or "—")
     local choiceW=math.min(142,w*.15)
     Place(boardChoice,board,strip+16,75,choiceW,30);Place(boardSearch,board,strip+24+choiceW,75,w-strip-24-choiceW,30)
     Place(noSeason,board,strip+16,75,choiceW,30)
@@ -2292,7 +2306,7 @@ function historyState.BuildSessions()
             local name=row.identity and (row.identity.name or row.identity.fullName) or L("Unknown opponent")
             local label=Outcome(row.outcome)
             local body=F("%s • %s elapsed",label,Duration(row.duration))
-            if row.confirmed and type(row.delta)=="number" then body=body.."\n"..F("Rating change: %s",Delta(row.delta)) end
+            if row.confirmed and not row.placement and type(row.delta)=="number" then body=body.."\n"..F("Rating change: %s",Delta(row.delta)) end
             return {title=name,detail=body.."\n"..L("Click to open this duel's recap.")}
         end)
         p.text=Text(p,12,C.text,"CENTER");p.text:SetAllPoints(p);f.chips[i]=p

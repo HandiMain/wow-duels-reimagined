@@ -163,10 +163,10 @@ function U.Create(parent,actions)
         Place(line,f,10,my-3,w-20,1)
         for i,v in ipairs(separators) do Place(v,f,8+i*(mw+8)-4,my+8,1,mh-16) end
         for i,p in ipairs({rating,rival,recent}) do Place(p,f,8+(i-1)*(mw+8),my,mw,mh);MetricLayout(p,mw,mh) end
-        local confirmed=m.confirmed and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"
+        local confirmed=m.confirmed and not m.placement and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"
         rating.value:SetText(confirmed and string.format("%+d",m.delta) or "—")
         rating.value:SetTextColor(unpack(confirmed and (m.delta>0 and GREEN or m.delta<0 and RED or C.pale) or C.muted))
-        rating.sub:SetText(confirmed and F("%s to %s",ns.PersonalRecords.Format("rating",m.before),ns.PersonalRecords.Format("rating",m.after)) or L(m.category=="Unranked" and "Unranked • No rating" or "No confirmed rating"))
+        rating.sub:SetText(confirmed and F("%s to %s",ns.PersonalRecords.Format("rating",m.before),ns.PersonalRecords.Format("rating",m.after)) or L(m.placement and "Placement" or m.category=="Unranked" and "Unranked • No rating" or "No confirmed rating"))
         rival.value:SetText(r and ("|cff7deb4d"..F("%d W",r.wins).."|r / |cffff4733"..F("%d L",r.losses).."|r") or "—")
         rival.sub:SetText(r and F("%.1f%% win rate",r.rate*100) or L("No recorded rivalry"))
         local size=math.min(25,(mw-20)/5-3);local start=(mw-5*size-4*3)/2

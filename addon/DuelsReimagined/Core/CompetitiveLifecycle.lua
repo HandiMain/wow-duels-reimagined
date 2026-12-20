@@ -16,6 +16,7 @@ local status="disabled"
 local intent,lastRematchMode,lastRematchID,lastRequestedMode
 local lastRankPresentation
 local lastSettlement
+local publishUnlock=false
 -- Reuse the existing bounded result timer. A received exact echo is an
 -- acknowledgment, not a second result or proof of a player's identity.
 local RESULT_TIMEOUT,RESULT_RETRY,RESULT_ATTEMPTS,RESULT_GRACE=12,2,3,.75
@@ -29,6 +30,7 @@ function P.GetResultRating(id)
     if id==nil or id~=lastRematchID then return end
     if lastRematchMode=="unranked" then return "unranked" end
     local r=lastRankPresentation
+    if r and r.cycle==id and r.placement then return "placement" end
     if r and r.cycle==id and r.delta~=nil then return "confirmed",r.delta,r.rating end
     if match and match.cycle==id and match.phase=="settling" then
         return "pending",nil,nil,match.deadline
@@ -205,7 +207,7 @@ end
 local function RefreshCommittedRating()
     local r=lastRankPresentation
     if not r or r.cycle~=lastRematchID then return end
-    r.delta,r.rating=nil,nil
+    r.delta,r.rating,r.placement=nil,nil,nil
     -- The same authoritative replay that builds Hall/history. Never derive
     -- a delta by comparing current standings or applying another formula.
     local schedule=Read(Store.CurrentPeerSchedule)
@@ -217,7 +219,9 @@ local function RefreshCommittedRating()
             if row.winner==r.me and row.loser==r.peer then delta,rating=row.gain,row.winnerAfter
             elseif row.loser==r.me and row.winner==r.peer and type(row.loss)=="number" then delta,rating=-row.loss,row.loserAfter end
             if type(delta)=="number" and delta==math.floor(delta) and type(rating)=="number" and rating==math.floor(rating) then
-                r.delta,r.rating=delta,rating
+                r.placement=(row.winner==r.me and row.winnerRankAfter=="Unranked")
+                    or (row.loser==r.me and row.loserRankAfter=="Unranked")
+                if not r.placement then r.delta,r.rating=delta,rating end
             end
             return
         end
@@ -270,27 +274,42 @@ local function Capacity()
     if c.history.state=="full" or c.ledger.state=="full" then return false,"Competitive storage full" end
     return true
 end
+-- Discovery carries only the character's eligibility, never XP or history.
+-- The competitive fingerprint versions the R/U (eligible), L and X states.
+function P.ReadDuelProgression()
+    local v=Store.ReadDuelProgression and Store.ReadDuelProgression()
+    if type(v)=="table" and v.scope=="LOCAL" and v.state=="ready" and v.policy==1
+        and type(v.meetsUnlockLevel)=="boolean" then return v end
+end
+local function LevelGate()
+    local v=P.ReadDuelProgression()
+    if not v then return false,"Duel Level unavailable","X" end
+    if not v.meetsUnlockLevel then return false,"Ranked unlocks at Duel Level 3","L" end
+    return true
+end
 local function LocalRankReady()
     if ns.TournamentSession and ns.TournamentSession.IsActive() then return false,"Tournament session active" end
     if not P.CanCommunicate() then return false,"Ranked exchange unavailable" end
     if ns.ShowdownSession and ns.ShowdownSession.IsEngaged() then return false,"Showdown active"end
     if InCombat() or not Available() then return false,"Communication unavailable" end
     if match and match.phase=="settling" then return false,"Previous result pending" end
-    local capacity,reason=Capacity()
-    if not capacity then return false,reason end
     local epoch=Store.PeerEpoch()
     local stamp=EpochNow()
     local fp=ns.CompetitiveManifest and ns.CompetitiveManifest.fingerprint
     if not epoch or not stamp or stamp<epoch or type(fp)~="string" or #fp~=64 then
         return false,"Competitive season unavailable"
     end
+    local eligible,why,flag=LevelGate()
+    if not eligible then return false,why,epoch,fp,flag end
+    local capacity,reason=Capacity()
+    if not capacity then return false,reason,epoch,fp,"X" end
     return true,nil,epoch,fp
 end
 function P.GetRankOffer()
-    local ok,_,epoch,fp=LocalRankReady()
-    if not ok then return nil end
+    local ok,_,epoch,fp,flag=LocalRankReady()
+    if not ok and not flag then return nil end
     local code=ns.CompetitiveScope.Code(PopulationKey(),ns.Client.Kind())
-    if code then return (PreferredMode()=="R" and "R" or "U").."|"..epoch.."|"..fp.."|"..code end
+    if code then return (flag or (PreferredMode()=="R" and "R" or "U")).."|"..epoch.."|"..fp.."|"..code end
 end
 function P.RankedAvailability(guid)
     if not Guid(guid) then return false,"Select a player",false end
@@ -309,6 +328,8 @@ function P.EvaluateRankOffer(d,guid,epoch,fp,code)
         return false,d.state=="incompatible" and "Incompatible addon" or "Addon not confirmed",false
     end
     local suffix="|"..epoch.."|"..fp..(code and "|"..code or "")
+    if d.rankOffer=="L"..suffix then return false,"Opponent needs Duel Level 3",false end
+    if d.rankOffer=="X"..suffix then return false,"Opponent progression unavailable",false end
     if d.rankOffer=="U"..suffix then return true,"Opponent prefers Unranked",true end
     if d.rankOffer~="R"..suffix then return false,"Ranked compatibility not confirmed",false end
     return true,"Ranked available",true
@@ -321,8 +342,9 @@ local function StartChallenge(s)
     if not c or not c.opponent or not Guid(c.opponent.guid) then return end
     if match and match.challengeAt==c.time and match.peer.guid==c.opponent.guid and (c.direction=="incoming" or match.mode==(intent and intent.mode)) then return end
     ResetPeer()
-    if not Available() then return end
-    if not Capacity() then if intent then intent.reason="capacity" end;return end
+    -- Only a ready character can take part in the ranked handshake.
+    -- The detector still owns the ordinary invitation and local observation.
+    if not LocalRankReady() then return end
     if not EnsureNode() then if intent then intent.reason="storage_unavailable" end;return end
     if not (c.direction=="outgoing" and (c.kind=="standard" or c.kind=="unclassified")
         or c.direction=="incoming" and c.kind=="standard") then return end
@@ -356,11 +378,17 @@ TryAgreement=function(x,now)
     local d=ns.OpponentDiscovery.GetSnapshot()
     if d.state~="compatible" or not d.opponent or d.opponent.guid~=x.peer.guid
         or d.opponent.key~=x.peer.key or not d.expiresAt or d.expiresAt<=now then return end
+    if not x.eligible then
+        local ok,_,epoch,fp=LocalRankReady()
+        local code=ns.CompetitiveScope.Code(x.population,ns.Client.Kind())
+        if not ok or not code or not P.EvaluateRankOffer(d,x.peer.guid,epoch,fp,code) then return end
+        x.eligible=true
+    end
     x.peer.route=d.opponent.route
     local desc=ns.CompetitiveIntegrity.ScopedSeasonDescriptor(ns.Client.Kind(),Store.PeerEpoch(),x.population)
     if not desc then return end
     if now>=x.helloAt and x.hellos<4 then
-        Send("A1","V|"..desc,x.peer)
+        Send("A1","V|"..desc.."|D1",x.peer)
         x.hellos=x.hellos+1;x.helloAt=now+1.5
     end
     if not x.compatible or x.agreement then UpdateAgreement(x);return end
@@ -397,6 +425,17 @@ local function Freeze(s)
         if intent then intent.reason="not_agreed" end
         match=nil;status="unranked";return
     end
+    -- Recheck the local owner and any newer peer refusal before freezing.
+    -- An agreement survives ordinary discovery expiry during native acceptance.
+    local d=ns.OpponentDiscovery.GetSnapshot()
+    local owner=ns.Group.ReadPlayerIdentity("player")
+    if not x.eligible or not x.compatible or not owner or owner.guid~=x.me or not LevelGate()
+        or not Capacity() or (d.state=="compatible" and d.opponent and d.opponent.guid==x.peer.guid
+        and not P.EvaluateRankOffer(d,x.peer.guid,Store.PeerEpoch(),ns.CompetitiveManifest.fingerprint,
+            ns.CompetitiveScope.Code(x.population,ns.Client.Kind()))) then
+        match=nil;status="unranked";return
+    end
+    x.rankFrozen=true
     x.candidate=candidate
     x.collector=ns.ResultConfirmation.NewPeer(ns.Client.Kind(),candidate.session,x.me,x.peer.guid)
     x.phase="accepted";status="candidate"
@@ -494,7 +533,7 @@ local function FinalizeObservation(r)
     r.observedAt=stamp
     local x=match
     local earlier=x and x.phase=="settling" and x.cycle~=r.id
-    local candidate=x and x.cycle==r.id and x.candidate or nil
+    local candidate=x and x.rankFrozen and x.cycle==r.id and x.candidate or nil
     if showdown then
         -- Record only the ordinary local observation as unranked practice if
         -- recording is separately enabled. Series claims never enter rating.
@@ -535,6 +574,7 @@ local function FinalizeObservation(r)
     AuditHistory(r.id,"attempted")
     local id=EnsureRun()
     local ok,why
+    local prior=id and Read(P.ReadDuelProgression)
     if id then ok,why=Store.RecordLocalObservation(id,r,body and candidate or nil) end
     if ok then
         AuditHistory(r.id,"completed")
@@ -543,6 +583,14 @@ local function FinalizeObservation(r)
     if not ok then
         Note("Local observation refused: "..tostring(why or "run_unavailable"))
         if not earlier then status="local_record_failed";match=nil end;return
+    end
+    if prior and not prior.meetsUnlockLevel then
+        local updated=Read(P.ReadDuelProgression)
+        if updated and updated.meetsUnlockLevel then
+            RecordCall("RankedUnlocked")
+            publishUnlock=true
+            P.PublishUnlock()
+        end
     end
     local notice
     if baseline then
@@ -570,7 +618,7 @@ local function Settle(x,early)
     x.collector.Close()
     local evidence=x.collector.Snapshot()
     match=nil
-    if not evidence.record or not x.localTime or not x.peerTime
+    if not x.rankFrozen or not evidence.record or not x.localTime or not x.peerTime
         or not EnsureNode() then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","rank_missing_evidence") end;status="unconfirmed";FlushRecord(x,false);Refresh();return end
     local t1,t2=x.localTime,x.peerTime
     if evidence.record.player1~=x.me then t1,t2=t2,t1 end
@@ -669,7 +717,7 @@ local function OnAgreement(body,_,sender)
     if body:sub(1,2)=="V|" then
         local expected=ns.CompetitiveIntegrity.ScopedSeasonDescriptor(ns.Client.Kind(),Store.PeerEpoch(),x.population)
         local first=not x.compatible
-        x.compatible=expected~=nil and body:sub(3)==expected
+        x.compatible=expected~=nil and body:sub(3)==expected.."|D1"
         if not x.compatible then x.agreement=nil;x.offer=nil
             if intent and x.direction=="incoming" then intent.mode=nil end
         else
@@ -702,6 +750,14 @@ local function OnSync(body,_,sender)
             local receipt=catchup.GetStatus()
             if receipt.comparedRevision==node.GetEvidenceRevision() then integrityReview.Observe(receipt,now) end
         end
+    end
+end
+function P.PublishUnlock()
+    if not publishUnlock or InCombat() or not P.CanCommunicate()
+        or ns.DuelDetection.GetSnapshot().state~="idle" then return end
+    publishUnlock=false
+    if ns.OpponentDiscovery and ns.OpponentDiscovery.PublishOffer then
+        pcall(ns.OpponentDiscovery.PublishOffer)
     end
 end
 function P.PreferenceChanged()
@@ -769,12 +825,14 @@ function P.Initialize()
         local frame=CreateFrame("Frame")
         frame:RegisterEvent("PLAYER_ENTERING_WORLD")
         frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
         frame:SetScript("OnEvent",function(_,event)
             if event=="PLAYER_ENTERING_WORLD" then
                 local pending=status=="pending";ResetPeer()
                 -- Detector owns the terminal world-transition observation.
                 -- Its callback clears intent, regardless of event ordering.
                 if pending then status="unconfirmed";Refresh() end
+            elseif event=="PLAYER_REGEN_ENABLED" then P.PublishUnlock()
             else CancelSync() end
         end)
     end

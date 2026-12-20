@@ -241,6 +241,11 @@ do
     identity.me,identity.peer=row.loser,row.winner
     assert(commit());state,delta,rating=L.GetResultRating(17)
     assert(state=="confirmed" and delta==-91 and rating==909)
+    row.loserRankAfter="Unranked"
+    assert(commit())
+    state,delta,rating=L.GetResultRating(17)
+    assert(state=="placement" and not delta and not rating)
+    row.loserRankAfter=nil
     replay.changes={{id="other-match",season=1,winner=row.winner,loser=row.loser,gain=99,winnerAfter=1099}}
     assert(commit() and L.GetResultRating(17)=="unconfirmed")
     replay.changes={row};committed=false
@@ -305,7 +310,7 @@ do
                 outcome=i==1 and "won" or "lost",reason="matching_result_and_finish",outcomeObserved=true,finishObserved=true,
                 resultObserved=true,conflict=false,endType="knockout",observedAt=stamp}))
             local collector=n.ResultConfirmation.NewPeer("retail",session,ids[i],ids[other]);assert(collector.Receive(body,ids[i]))
-            local x={phase="settling",cycle=i,me=ids[i],peer={guid=ids[other],key=names[other],route=names[other]},
+            local x={phase="settling",rankFrozen=true,cycle=i,me=ids[i],peer={guid=ids[other],key=names[other],route=names[other]},
                 collector=collector,localTime=stamp,body=body,settlementStarted=start,deadline=start+12,nextResult=start,
                 nextEcho=start,sends=0,echoAttempts=0,matchID="retail|"..ids[1].."|"..ids[2].."|"..session}
             local receive=Up(L.Initialize,"ReceiveResult")

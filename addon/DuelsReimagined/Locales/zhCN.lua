@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="评级未确认 – 非评级决斗",
     ["Ranked candidate"]="评级决斗",
     ["Challenge pending"]="等待挑战回应",
+    ["Duel Level %d"]="决斗等级 %d",
+    ["%s / %s XP"]="%s / %s 经验",
+    ["Ranked unlocks at Duel Level 3"]="决斗等级达到 3 级解锁评级决斗",
+    ["Duel Level unavailable"]="无法获取决斗等级",
+    ["Opponent needs Duel Level 3"]="对手需达到决斗等级 3 级",
+    ["Opponent progression unavailable"]="无法获取对手进度",
+    ["Addon detected"]="已检测到插件",
+    ["Placement"]="定级赛",
+    ["Duel Level 3"]="决斗等级 3",
+    ["Ranked unlocked"]="已解锁评级决斗",
+    ["Challenge another Level 3 duelist to begin placements."]="向决斗等级达到 3 级的对手发起挑战，开始定级赛。",
 }
 assert(ns.Localization.Register("zhCN",entries),"Invalid zhCN localization catalog")

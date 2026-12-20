@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="Rango sin confirmar – sin rango",
     ["Ranked candidate"]="Duelo con rango",
     ["Challenge pending"]="Desafío pendiente",
+    ["Duel Level %d"]="Nivel de duelo %d",
+    ["%s / %s XP"]="%s / %s EXP",
+    ["Ranked unlocks at Duel Level 3"]="Duelos puntuados desde el nivel de duelo 3",
+    ["Duel Level unavailable"]="Nivel de duelo no disponible",
+    ["Opponent needs Duel Level 3"]="El rival necesita nivel de duelo 3",
+    ["Opponent progression unavailable"]="Progreso del rival no disponible",
+    ["Addon detected"]="Accesorio detectado",
+    ["Placement"]="Posicionamiento",
+    ["Duel Level 3"]="Nivel de duelo 3",
+    ["Ranked unlocked"]="Duelos puntuados desbloqueados",
+    ["Challenge another Level 3 duelist to begin placements."]="Desafía a un rival de nivel de duelo 3 o superior para iniciar el posicionamiento.",
 }
 assert(ns.Localization.Register("esES",entries),"Invalid esES localization catalog")

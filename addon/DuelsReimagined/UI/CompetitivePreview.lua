@@ -11,6 +11,7 @@ function P.Local()
     local client=ns.Client.Kind()
     local storage=ns.CompetitiveStorage
     local snapshot,why=storage.ReadLocalHistory()
+    local level=snapshot and storage.ReadDuelProgression and storage.ReadDuelProgression()
     local me=ns.Group.ReadPlayerIdentity("player")
     local asOf
     if type(GetServerTime)=="function" then
@@ -39,6 +40,7 @@ function P.Local()
             local identity=row.name and {name=row.name,fullName=row.fullName or row.name,
                 realm=row.realm,class=row.class,faction=row.faction} or nil
             local category,confirmed,before,after,delta="Unranked",false
+            local placement=false
             if row.matchID then
                 local record=matched[row.matchID]
                 local own=record and me and (record.player1==me.guid and record.statement1 or
@@ -52,18 +54,21 @@ function P.Local()
                     confirmed=true
                     if record.winner==me.guid then before,after=change.winnerBefore,change.winnerAfter
                     else before,after=change.loserBefore,change.loserAfter end
+                    local prior=record.winner==me.guid and change.winnerRankBefore or change.loserRankBefore
+                    local nextRank=record.winner==me.guid and change.winnerRankAfter or change.loserRankAfter
+                    placement=nextRank=="Unranked" or prior=="Unranked"
                     if before and after then delta=after-before end
                 elseif ns.CompetitiveLifecycle and ns.CompetitiveLifecycle.IsResultPending and ns.CompetitiveLifecycle.IsResultPending(row.matchID) then
                     category="Pending"
                 else category="Unconfirmed" end
             end
             matches[#matches+1]={id=row.id,identity=identity,peer=row.opponent,opponentClass=row.class,
-                category=category,kind=row.kind,observedKind=row.observedKind,outcome=row.outcome,duration=row.duration,confirmed=confirmed,
+                category=category,placement=placement,kind=row.kind,observedKind=row.observedKind,outcome=row.outcome,duration=row.duration,confirmed=confirmed,
                 before=before,after=after,delta=delta,time=row.time,rankReason=row.rankReason,endReason=row.endReason}
         end
     end
     local capacity=storage.ReadLocalCapacity()
-    return {scope="LOCAL",client=client,rankEligible=false,me=me and me.guid,
+    return {scope="LOCAL",client=client,rankEligible=false,me=me and me.guid,duelLevel=level,
         current=peer and peer.replay.season or emptySeason and emptySeason.season or 0,
         epoch=peer and peer.epoch or emptySeason and emptySeason.epoch,asOf=asOf,
         view=view,identities=peer and peer.identities or {},personal=snapshot and snapshot.overall or {},

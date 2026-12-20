@@ -455,7 +455,7 @@ local function Paint(m)
     local achieved=m.kind=="achievement"
     local warned=m.kind=="warning"
     local tournament=m.kind=="tournament"
-    PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament)
+    PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament or m.kind=="progression")
     if qualified then
         ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
         Position(close,panel,WIDTH-29,8,23,23)
@@ -503,7 +503,7 @@ local function Paint(m)
         if S.ConstrainText then S.ConstrainText(congrats,222,24,9);S.ConstrainText(ratingGain,232,25,9) end
     else
         Position(close,panel,WIDTH-35,12,18,18)
-        category:SetText(content.Text(tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update"))
+        category:SetText(content.Text(m.kind=="progression" and "Duel Level 3" or tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update"))
         heading:SetText(content.Title(m))
         content.Fit(description,content.Words(m),264,56,9,true)
     end
@@ -782,7 +782,7 @@ end
 liveActions.dismiss=Dismiss
 local function StartExpiry()
     if current and current.boundaryCycle then return end -- native return/finish owns lifetime
-    if not current or (not current.studioPreview and current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
+    if not current or (not current.studioPreview and current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="progression" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
     if lifetime.hovered or lifetime.timer or closing then return end
     local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
     if current.studioPreview and not current.kind then base=6.1 end
@@ -890,7 +890,7 @@ local function ShowCurrent()
     if Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil)==false then return end
     if not current then return end
     Play()
-    if isPromotion or current.kind=="warning" or current.kind=="tournament" or current.studioPreview then StartExpiry() end
+    if isPromotion or current.kind=="progression" or current.kind=="warning" or current.kind=="tournament" or current.studioPreview then StartExpiry() end
 end
 local function Snoozed(m)
     local now=Plain(GetServerTime)
@@ -1108,6 +1108,10 @@ function N.PrepareRecordNotice(before,after,outcome)
         before.row and before.row.id==row.id or after.count~=before.count+1 or
         row.kind~="standard" or row.outcome~=outcome or (outcome~="won" and outcome~="lost") then return nil end
     return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values,rankBefore=before.rank}
+end
+function N.RankedUnlocked()
+    return Enqueue({id="duel-level-3",kind="progression",title="Ranked unlocked",
+        body="Challenge another Level 3 duelist to begin placements."})
 end
 function N.EmitRecordNotice(notice,settled)
     if not notice or not ns.CompetitiveStorage.LocalRecordingEnabled() or ns.CompetitivePreview.IsActive() then return end

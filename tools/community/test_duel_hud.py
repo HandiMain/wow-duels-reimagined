@@ -52,9 +52,9 @@ class DuelHUDTests(unittest.TestCase):
         self.assertIn('Region(tex,style..(i==2 and "Mid" or "Cap"),i==3)',h)
         self.assertIn('p[2]:SetPoint("TOPLEFT",parent,"TOPLEFT",cap,0)',h)
         self.assertIn('p[2]:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-cap,0)',h)
-        self.assertIn('prestigeArt.modeTrack:SetShown(selected)',h)
+        self.assertIn('prestigeArt.modeTrack:SetShown(browse)',h)
         self.assertIn('track:EnableMouse(false)',h)
-        self.assertIn('modeRank:SetShown(selected);modePractice:SetShown(selected)',h)
+        self.assertIn('modeRank:SetShown(browse);modePractice:SetShown(browse)',h)
         for width,height in ((130,30),(260,25),(124,25),(145,25),(156,22)):
             self.assertGreater(width-2*height*20/28,0)
         for height in (42,84,136,188,220,232,248,352,487):
@@ -187,9 +187,9 @@ class DuelHUDTests(unittest.TestCase):
         self.assertIn("Place(shell.sideEdge,0,c,c,span)",h)
         self.assertIn("Place(shell.rightEdge,WIDTH-c,c,c,span)",h)
         self.assertIn("Place(shell.bottomCrest,WIDTH/2-16,h-11,32,20)",h)
-        self.assertIn("Place(challenge,38,204,WIDTH-76,25)",h)
-        self.assertIn("Place(forfeit,106,pending and 174 or 190,124,25)",h)
-        self.assertIn("Place(challenge,38,204+extra,WIDTH-76,25)",h)
+        self.assertIn("Place(challenge,38,204+offset,WIDTH-76,25)",h)
+        self.assertIn("Place(forfeit,106,offset+(pending and 174 or 190),124,25)",h)
+        self.assertIn("Place(challenge,38,204+offset+extra,WIDTH-76,25)",h)
         self.assertIn("base=base+extra",h)
         for height,y in ((248,204),(220,174),(232,190)):
             self.assertLessEqual(y+25,height-16)

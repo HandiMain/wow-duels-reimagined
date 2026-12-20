@@ -116,7 +116,7 @@ function C.Priority(m)
     if m.kind=="warning" then return 4
     elseif m.kind=="tournament" and m.advancement then return 2
     elseif m.kind=="promotion" or m.personalTournament then return 3
-    elseif m.kind=="achievement" or m.kind=="record" or m.kind=="tournament" then return 2 end
+    elseif m.kind=="achievement" or m.kind=="record" or m.kind=="tournament" or m.kind=="progression" then return 2 end
     return 1
 end
 function C.Insert(queue,m)

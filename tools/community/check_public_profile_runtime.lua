@@ -308,7 +308,7 @@ do
     rank,rating=P.DisplayRank({rating={season=1,rating=1600,peak=1700,placed=1}})
     assert(rank.label=="Contender II" and rating==1600)
     rank,rating=P.DisplayRank({rating={season=1,rating=1000,peak=1000,placed=0}})
-    assert(rank.label=="Unranked" and rating==1000)
+    assert(rank.label=="Unranked" and rating==nil,"legacy placement numbers stay private")
 end
 print("Shared profile rank display: PASS (unranked, placed, provisional, missing and malformed)")
 

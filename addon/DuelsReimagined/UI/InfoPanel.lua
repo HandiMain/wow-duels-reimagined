@@ -67,3 +67,96 @@ function S.InformationPanel(parent,title,icon)
     function f.ReserveTitle(width) f.TitleReserve=width;Fit() end
     return f
 end
+
+-- Shared character progression. All dimensions are local to the host panel.
+-- Reuse the same regions across level changes, target changes and resizes.
+local function Box(r,parent,x,y,w,h)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
+    r:SetSize(math.max(1,w),math.max(1,h))
+end
+local function Band(parent,layer,r,g,b,a)
+    local t=parent:CreateTexture(nil,layer)
+    t:SetColorTexture(r,g,b,a or 1)
+    return t
+end
+function S.DuelLock(parent)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetSize(12,14);f:EnableMouse(false)
+    local function Part(x,y,w,h,r,g,b)
+        Box(Band(f,"ARTWORK",r,g,b),f,x,y,w,h)
+    end
+    Part(3,1,6,2,1,.83,.43)
+    Part(2,2,2,5,.95,.69,.27);Part(8,2,2,5,.95,.69,.27)
+    Part(1,6,10,7,.90,.57,.15);Part(1,6,10,1,1,.88,.53)
+    Part(5,8,2,4,.18,.09,.03)
+    return f
+end
+function S.DuelLevelBar(parent)
+    local f=CreateFrame("Frame",nil,parent);f:EnableMouse(false)
+    local function Label(color,align)
+        local t=S.Text(f,"",13,color)
+        t:SetJustifyH(align);t:SetJustifyV("MIDDLE");t:SetWordWrap(false)
+        return t
+    end
+    local level,xp,hint=Label(C.pale,"LEFT"),Label(C.text,"RIGHT"),Label(C.gold,"CENTER")
+    local lock=S.DuelLock(f)
+    local rim=Band(f,"BACKGROUND",.68,.46,.17)
+    local track=Band(f,"BORDER",.072,.053,.041)
+    local fill=f:CreateTexture(nil,"ARTWORK")
+    fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    fill:SetVertexColor(1,.66,.13,1)
+    local shine=Band(f,"OVERLAY",1,.91,.50,.66)
+    local function Fit(t,x,y,w,h,text)
+        Box(t,f,x,y,w,h);t:SetText(text)
+        if S.ConstrainText then S.ConstrainText(t,math.max(1,w),math.max(1,h),8) end
+    end
+    local function Num(n)
+        local value=tostring(n):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
+        return value
+    end
+    function f.Paint(v,w,h,inline)
+        f:SetSize(w,h)
+        local L=ns.Localization and ns.Localization.Text or function(t)return t end
+        local F=ns.Localization and ns.Localization.Format or string.format
+        local locked=v and not v.meetsUnlockLevel
+        local showHint=locked and not inline
+        local line=math.min(21,math.floor(h/(showHint and 3 or 2)))
+        level:SetShown(v~=nil);xp:SetShown(v~=nil)
+        hint:SetShown(not v or showHint==true)
+        local icon=showHint and h>=60
+        lock:SetShown(icon==true)
+        if not v then Fit(hint,0,0,w,h,L("Duel Level unavailable"))
+        elseif showHint then
+            local pad=icon and 16 or 0
+            Fit(hint,pad,h-line,w-pad,line,L("Ranked unlocks at Duel Level 3"))
+            if icon then
+                local width
+                if hint.GetStringWidth then
+                    local ok,value=pcall(hint.GetStringWidth,hint)
+                    if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="number" then width=value end
+                end
+                Box(lock,f,math.max(0,(w-pad-(width or w))/2),h-line/2-7,12,14)
+            end
+        end
+        rim:SetShown(v~=nil);track:SetShown(v~=nil)
+        local filled=v and v.levelXP>0
+        fill:SetShown(filled==true);shine:SetShown(filled==true)
+        if not v then return end
+        local left=math.floor(w*(inline and .29 or .51))
+        local right=inline and math.floor(w*.33) or w-left
+        local labelH=inline and h or line
+        Fit(level,0,0,left,labelH,F("Duel Level %d",v.level))
+        Fit(xp,w-right,0,right,labelH,F("%s / %s XP",Num(v.levelXP),Num(v.nextLevelXP)))
+        local x=inline and left+3 or 0
+        local width=inline and w-left-right-6 or w
+        local height=math.max(6,math.min(13,math.floor((inline and h*.52 or (h-line-(showHint and line or 0))*.66))))
+        local y=math.floor(((inline and h or h+line-(showHint and line or 0))-height)/2)
+        Box(rim,f,x,y,width,height);Box(track,f,x+1,y+1,width-2,height-2)
+        if filled then
+            local pixels=(width-4)*v.levelXP/v.nextLevelXP
+            Box(fill,f,x+2,y+2,pixels,height-4);Box(shine,f,x+2,y+2,pixels,1)
+        end
+    end
+    return f
+end

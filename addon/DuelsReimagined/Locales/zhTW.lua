@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="積分未確認 – 非積分決鬥",
     ["Ranked candidate"]="積分決鬥",
     ["Challenge pending"]="等待挑戰回覆",
+    ["Duel Level %d"]="決鬥等級 %d",
+    ["%s / %s XP"]="%s / %s 經驗值",
+    ["Ranked unlocks at Duel Level 3"]="決鬥等級達到 3 級解鎖積分決鬥",
+    ["Duel Level unavailable"]="無法取得決鬥等級",
+    ["Opponent needs Duel Level 3"]="對手需達到決鬥等級 3 級",
+    ["Opponent progression unavailable"]="無法取得對手進度",
+    ["Addon detected"]="已偵測到插件",
+    ["Placement"]="定位賽",
+    ["Duel Level 3"]="決鬥等級 3",
+    ["Ranked unlocked"]="已解鎖積分決鬥",
+    ["Challenge another Level 3 duelist to begin placements."]="向決鬥等級達到 3 級的對手發起挑戰，開始定位賽。",
 }
 assert(ns.Localization.Register("zhTW",entries),"Invalid zhTW localization catalog")

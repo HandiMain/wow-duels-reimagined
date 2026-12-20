@@ -3130,5 +3130,16 @@ local entries={
     ["Ranked unconfirmed - Unranked duel"]="Ranking não confirmado – não ranqueado",
     ["Ranked candidate"]="Duelo ranqueado",
     ["Challenge pending"]="Desafio pendente",
+    ["Duel Level %d"]="Nível de duelo %d",
+    ["%s / %s XP"]="%s / %s EXP",
+    ["Ranked unlocks at Duel Level 3"]="Duelos ranqueados no nível de duelo 3",
+    ["Duel Level unavailable"]="Nível de duelo indisponível",
+    ["Opponent needs Duel Level 3"]="Oponente precisa do nível de duelo 3",
+    ["Opponent progression unavailable"]="Progresso do oponente indisponível",
+    ["Addon detected"]="Addon detectado",
+    ["Placement"]="Colocação",
+    ["Duel Level 3"]="Nível de duelo 3",
+    ["Ranked unlocked"]="Duelos ranqueados liberados",
+    ["Challenge another Level 3 duelist to begin placements."]="Desafie alguém de nível de duelo 3 ou superior para começar as partidas de colocação.",
 }
 assert(ns.Localization.Register("ptBR",entries),"Invalid ptBR localization catalog")

@@ -156,6 +156,8 @@ local function BuildOverview(v)
         if not ok then o.fade:SetColorTexture(.045,.037,.031,.58) end
     else o.fade:SetColorTexture(.045,.037,.031,.58) end
     o.rank=U.CreateRankEmblem(o.hero,128,false,true)
+    o.duelLevel=S.DuelLevelBar(o.hero)
+    o.split=Rule(o.hero)
     o.heroName=Text(o.hero,nil,34,C.pale)
     o.heroIdentity=Text(o.hero,nil,15,C.text)
     o.heroTitle=Text(o.hero,nil,15,C.gold)
@@ -250,6 +252,13 @@ local function LayoutOverview(v,d,m,w,h)
     local p=m.profile
     o.rank.Paint(p and p.rank,p and p.rating,d.current,d.scope)
     local tx=badge+22;local tw=rw-tx-12
+    local barW=math.min(315,math.floor(rw*.41))
+    local barH=math.max(40,math.min(77,ih-13))
+    local barX=rw-barW-18
+    Place(o.duelLevel,o.hero,barX,(ih-barH)/2,barW,barH)
+    Place(o.split,o.hero,barX-10,(ih-barH)/2,1,barH)
+    o.duelLevel.Paint(d.duelLevel,barW,barH,false)
+    tw=math.max(1,barX-tx-18)
     local line=math.min(32,ih*.24)
     local titleH=math.min(24,ih*.17)
     local subH=math.min(20,ih*.16)
@@ -499,8 +508,8 @@ local function Model(v,d)
     local equipped=collections and collections.equipped
     local peak
     if p then
-        peak=p.peakRating
-        for _,season in ipairs(p.seasons or {})do if type(season.peakRating)=="number" then peak=math.max(peak or 0,season.peakRating)end end
+        if p.rank and not p.rank.provisional then peak=p.peakRating end
+        for _,season in ipairs(p.seasons or {})do if season.rank and not season.rank.provisional and type(season.peakRating)=="number" then peak=math.max(peak or 0,season.peakRating)end end
     end
     if selected=="Overview" and not v.summary then
         local records=ns.PersonalRecords.Evaluate(d,"All Duels",p)
