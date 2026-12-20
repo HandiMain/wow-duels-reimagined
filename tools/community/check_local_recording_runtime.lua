@@ -178,6 +178,27 @@ for _,client in ipairs({"forever","retail"}) do
     assert(not full.Observe("run-1",Result(8193)))
     local reopened=assert(H.OpenLocal(client,me,full.SavePaged()))
     assert(reopened.ReadDuelProgression().totalXP==maxed.totalXP)
+
+    -- Real LOCAL observation path, no peer identity, no transport, no live data.
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+    S,L,cb,ns=Open(true,false,me)
+    local notices=0
+    ns.Notifications={RankedUnlocked=function() notices=notices+1 end}
+    for i=1,20 do
+        local loss=Result(i,nil,"lost")
+        loss.opponent=nil
+        Finish(cb,loss);Finish(cb,loss)
+        local xp=assert(L.ReadDuelProgression())
+        assert(xp.totalXP==100*i and xp.completed==i and xp.meetsUnlockLevel==(i==20))
+        assert(notices==(i==20 and 1 or 0) and L.GetRematchMode(i)=="unranked")
+    end
+    S,L,cb,ns=Open(false,true,me)
+    ns.Notifications={RankedUnlocked=function() notices=notices+1 end}
+    local win=Result(1);win.opponent=nil
+    Finish(cb,win)
+    local progress=assert(ns.CompetitivePreview.Local().duelLevel)
+    assert(progress.level==3 and progress.levelXP==125 and notices==1)
+    assert(not L.CanCommunicate() and not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
 end
 print("Duel Level v1: PASS (real LOCAL storage adapter in isolated fixtures, both client profiles)")
 print("Local recording: PASS (both mocked clients, native unranked, duplicates, tournament/death exclusion, unknown outcome, challenge progress, peer gate, reload and character isolation)")

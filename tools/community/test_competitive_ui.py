@@ -54,8 +54,11 @@ class CompetitiveUI(unittest.TestCase):
         recap=read("UI/HistoryRecapUI.lua")
         self.assertIn('F("%s to %s",ns.PersonalRecords.Format("rating",m.before),ns.PersonalRecords.Format("rating",m.after))',recap)
         self.assertNotIn("→",recap)
-        self.assertIn('local confirmed=m.confirmed and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"',recap)
+        self.assertIn('local confirmed=m.confirmed and not m.placement and type(m.before)=="number" and type(m.after)=="number" and type(m.delta)=="number"',recap)
         self.assertIn('rating.sub:SetText(confirmed and',recap)
+        self.assertIn('m.placement and "Placement"',recap)
+        self.assertIn('not item.placement and item.delta',ui)
+        self.assertIn('not item.placement and item.category=="Ranked"',ui)
         self.assertIn('local boardSearch=Search(board,',ui)
         self.assertIn('local historySearch=Search(history,',ui)
 
