@@ -1,6 +1,6 @@
-# December 15 private multiplayer verification runbook
+# Private multiplayer verification runbook
 
-Status: PLANNED, not live verification. December 15, 2026 is the private test date. The player candidate remains configured for December 25 00:00 UTC (1798156800). This runbook supersedes earlier calendar, consent and retired command descriptions where they differ from current source. No private branch/build or early activation created here.
+This plan was prepared for December 15. For current checks, start with the [RP03 play test](RANKED_PROGRESSION_ROADMAP.md#rp03-implementation-and-play-test) and record results in the [release register](RELEASE_VERIFICATION.md). The player candidate remains configured for December 25 00:00 UTC (1798156800). This runbook supersedes earlier calendar, consent and retired command descriptions where they differ from current source. No private branch/build or early activation created here.
 
 ## Verified baseline and reference audit
 

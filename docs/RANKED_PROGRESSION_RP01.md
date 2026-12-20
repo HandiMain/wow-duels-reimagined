@@ -62,7 +62,9 @@ UNVERIFIED: exact CI, live WoW, projection's read frequency under future UI/elig
 - Reference review included Polestar 0.4.5 UI/Report.lua and QoL/XP.lua for bounded, on-demand summaries and character ownership, plus EllesmereUI 9.9.6 migration scope handling. No reference code or assets copied.
 - Live checks remain unverified. In WoW run Full Scan, check Duel progression, complete an ordinary knockout, reload and repeat. A fresh character must show the requirement as pending. The share report must omit totals and identities. Leave existing Ranked behavior intact. No progression UI has shipped.
 
-### RP03 visual review pending
+### RP03 initial proposal (superseded)
+
+See the [current roadmap](RANKED_PROGRESSION_ROADMAP.md) for the implemented design and outstanding live checks.
 
 The locked Hall concept retains the existing training room and cracked Unranked emblem. Replace the five placement shields in this state with a slim gold bar, current Duel Level, within-level XP and a short Level 3 lock explanation. The illustrative two wins and six losses assume all eight qualify, giving 850 lifetime XP and 350/1,500 in Level 2. At Level 3 restore the existing placement tracker while unplaced. Keep peak rating and provisional rating deltas hidden. Prior match types must remain accurate in real history. Missing history should show unavailable, never invented progress. No UI code, eligibility change or peer protocol change authorized by the concept alone.
 

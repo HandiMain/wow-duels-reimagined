@@ -1,6 +1,6 @@
 # Pre-release verification register
 
-Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical verification is deferred until **December 15, 2026**, when the user plans to obtain a second WoW account. An optional separately authorized Retail War Games session with Dalaran Gaming may occur earlier. No unsolicited distribution.
+Established 2026-11-24; implementation baseline `09cc4e1` (develop). Use the individual entries below for verification status. The original December 15 test date alone provides no live evidence. No unsolicited distribution.
 
 ## Maintenance and closure rules
 
@@ -188,7 +188,7 @@ Record each observation in the existing evidence log using the canonical scoped 
 
 ## I. Public release gate
 
-- [ ] I01 — Reconcile all older per-change unverified checks in PROJECT_GUIDE.md and linked subsystem documents; reopen affected evidence when implementation changes.
+- [ ] I01 — Reconcile all older per-change unverified checks in the [original project guide](https://github.com/HandiMain/wow-duels-reimagined/blob/602036273c5221727ce448b7ba4f4e1cae159de6/docs/PROJECT_GUIDE.md) and linked subsystem documents; reopen affected evidence when implementation changes.
 - [ ] I02 — Review source provenance, permissions and required notices, media assets and generated illustrations; confirm reference addon reuse and redistribution rights.
 - [ ] I03 — Remove/disable development preview by default; remove fake patch-note fixtures from public presentation, verify real version metadata and honest statuses.
 - [ ] I04 — Community report/suggestion links and browser forms, credits workflow and verified-fix rules; no automatic publishing or invented credits.

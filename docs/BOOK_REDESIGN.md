@@ -1,3 +1,0 @@
-# Main window book redesign — cancelled
-
-2026-12-02: Owner rejected the book-style main window after two in-game checkpoints and requested a return to the original bronze design. Restore the complete pre-redesign tree at e014742966993d0e3bdac924ba1cc845aa05de40. The two experimental commits (6f379958 and 5aaeda72) remain in history; their artwork and runtime changes are removed from the current tree. The standalone Duelist's Handbook, its artwork, copy and animation work remain unchanged. No gameplay, data or settings migration changes. Do not resume the main window book redesign without new owner approval. Prior baseline CI was not fully green; restoration is not a new verification claim.

@@ -75,7 +75,7 @@ User test setup: main desktop + second laptop with GitHub Desktop pulls from dev
 
 Handi approved the locked Hall, the revised persistent widget, My Profile and the unlocked Hall. The level remains visible through placements and after earning a rank. The initial tooltip-only widget was rejected. Clearing the target keeps the selector and progress in place. During a duel or result the widget uses a compact XP row. Folding or explicitly hiding the widget still works.
 
-**Character progress.** One shared bar reads the existing LOCAL projection. The Hall shows the large bar below the cracked shield until Level 3, then the small row under the heading above the placement shields or rank. My Profile shows the bar in the character banner. The widget shows the lock, level, within-level XP and requirement while locked. Missing data shows unavailable. No new preference or persisted counter. Existing qualifying retained results count immediately. A character with 850 XP shows Level 2 and 350/1,500. A character with 2,700 XP shows Level 3 and 700/1,500.
+**Character progress.** One shared bar reads the existing LOCAL projection. The Hall shows the large bar below the cracked shield until Level 3, then the small row under the heading above the placement shields or rank. My Profile shows the bar in the character banner. The widget shows the lock, level, within-level XP and requirement while locked. Missing data shows unavailable. The widget visibility preference and overflow rules are described above. Existing qualifying retained results count immediately. A character with 850 XP shows Level 2 and 350/1,500. A character with 2,700 XP shows Level 3 and 700/1,750.
 
 **XP and eligibility.** A recorded ordinary knockout gives this character 125 XP for a win and 100 for a loss, including native duels against players without the addon. No peer packet is needed for XP. Retreats, unknown outcomes and duplicates do not grant XP. Two players need Level 3 (2,000 total XP), matching builds and the existing competitive checks to start Ranked. The duel reaching Level 3 stays Unranked. The existing notification queue receives one unlock notice on a successful crossing, with combat suppression and no login replay. Native outgoing /duel stays Unranked.
 
@@ -152,12 +152,10 @@ Require all RP00–RP07 checkpoints, exact-build green CI and reproducible packa
 | 2026-12-20 | RP00 | Baseline 59eb0b1 docs-only above b8d0c0a; parent CI 60/60, 467 tests. Current reference and source inventory in RP01 checkpoint. No new live evidence. | RP01/RP02 |
 | 2026-12-20 | RP01 | Isolated Python calibration/test fixture; Level v1 fixed; Glicko parameters proposed for versioned replay, 7 tests local PASS. Remaining protocol/replay policy pending; full CI 60/60 and 474 tests (50595965569). | RP02 |
 | 2026-12-20 | RP02 | Dormant PersonalHistory/CompetitiveStorage Level v1 projection, no persisted XP or UI/eligibility change; both client fixture paths, full-capacity and local recorder regressions PASS under texlua; exact Lua 5.1 CI 60/60 and 474 tests (50596178000); diagnostic row verified in 35c8c74, run 50597031938, 60/60 and 474 tests. See RP01 checkpoint. | RP03 visual review. |
-| 2026-12-20 | RP03 | Hall, widget and My Profile approved and built. Both-player gate and per-character XP passed automated checks on 43c4a64. | Verify in WoW on both PCs. |
+| 2026-12-20 | RP03 | Hall, widget and My Profile approved and built. Both-player gate and per-character XP passed automated checks on 43c4a64. | XP testing is incomplete. Resume on both PCs and record the results before RP04. |
 | TBD | RP04 | NOT STARTED | Typed practice evidence. |
 | TBD | RP05 | NOT STARTED | Glicko replay/version. |
 | TBD | RP06 | NOT STARTED | Hidden ratings/presentation. |
 | TBD | RP07 | NOT STARTED | Regression and owner tests. |
 
 When continuing, report exact changed files/commit, which stage is active, decisions and evidence, what remains, how Handi can test. Never infer a live pass from a CI run. The next session must not re-research from scratch unless source/requirements changed; re-run parameter simulations as needed for reproducible implementation approval, retain data from this record.
-
-**Suggested new chat message:** “Continue Duels Reimagined from docs/RANKED_PROGRESSION_ROADMAP.md on develop. Read the design and complete calibration research, begin RP00 and proceed with the delegated plan, respecting design gates and testing together.” 
