@@ -282,7 +282,9 @@ local function Build()
     if frame then return end
     chapters=ns.HandbookChapters(ns.Client.IsRetail())
     local f=CreateFrame("Frame","DuelsReimaginedHandbook",UIParent);frame=f;H.frame=f
-    f:SetSize(W,HEIGHT);f:SetPoint("CENTER",UIParent,"CENTER",W/2-spine,0);f:SetFrameStrata("DIALOG");f:SetToplevel(true)
+    f:SetSize(W,HEIGHT)
+    f:SetPoint("CENTER",UIParent,"CENTER",W/2-artX-artW/2,0)
+    f:SetFrameStrata("DIALOG");f:SetToplevel(true)
     f:SetClampedToScreen(true);f:SetMovable(true);f:EnableMouse(true);f:Hide()
     -- The fallback is confined to the paper and plaque footprint; missing
     -- optional preview art does not make the controls unreadable.

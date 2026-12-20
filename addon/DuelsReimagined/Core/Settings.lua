@@ -400,7 +400,7 @@ local function Character()
 end
 local function PrepareCharacterPreferences()
     local root=_G.DuelsReimaginedCharacterPreferences
-    characterHadPreferences=type(root)=="table"
+    characterHadPreferences=type(root)=="table" and next(root)~=nil
     if root~=nil and type(root)~="table" then characterStatus="root_unreadable";return end
     if root and root.preferenceV1~=nil then
         local p=root.preferenceV1
@@ -409,7 +409,10 @@ local function PrepareCharacterPreferences()
     end
     local source=_G.DuelsReimaginedDB
     if source~=nil and type(source)~="table" then characterStatus="account_unreadable";return end
-    source=source or {}
+    -- Only established characters need the legacy account import.
+    -- A first login starts from registered defaults, even if an old account
+    -- value still exists. Account-scoped preferences use their normal reader.
+    source=characterHadPreferences and source or {}
     local values={}
     for key,scope in pairs(preferenceScopes)do
         if scope=="character" and key~="diagnosticHistory" and key~="diagnosticReports" and key~="diagnosticBaselines"

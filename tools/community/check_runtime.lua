@@ -70,6 +70,8 @@ Check(Search.Query("searchable ITEM")[1] ~= nil, "Search normalization failed")
 
 -- Settings storage and reload-button contract.
 local loader
+-- Established character upgrading from legacy account preferences.
+_G.DuelsReimaginedCharacterPreferences={legacy=true}
 _G.DuelsReimaginedDB = { showInCompartment = false, shareDuelistProfile = false }
 _G.CreateFrame = function()
     local frame = { scripts = {} }

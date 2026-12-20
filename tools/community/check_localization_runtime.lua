@@ -102,6 +102,8 @@ CreateFrame=function()
     function f:SetScript(k,v)self.scripts[k]=v end
     loader=f;return f
 end
+-- Established character upgrading from legacy account preferences.
+_G.DuelsReimaginedCharacterPreferences={legacy=true}
 DuelsReimaginedDB={addonLanguage="ltLT",handbookLanguage="enGB",showInCompartment=false}
 assert(loadfile("addon/DuelsReimagined/Core/Settings.lua"))("DuelsReimagined",actual)
 loader.scripts.OnEvent(loader,"ADDON_LOADED","DuelsReimagined")

@@ -16,7 +16,7 @@ local function Boot()
     frames[1].fire(frames[1],"ADDON_LOADED","DuelsReimagined")
     return S
 end
-DuelsReimaginedDB={duelHUDEnabled=false,duelHUDScale=.9,menuScale=.85,
+DuelsReimaginedDB={duelHUDSessionStats=false,duelHUDLevels=false,duelHUDEnabled=false,duelHUDScale=.9,menuScale=.85,
     duelCountdownSoundPack="pack:VoiceA",
     soundFavorites={duelCountdownSoundPack={keys={"pack:VoiceA"},random=true}},
     widgetPosition={x=10,y=20},reduceMotion=true,diagnosticHistoryEnabled=true,
@@ -36,6 +36,7 @@ A.Set("duelCountdownFont","builtin:Morpheus")
 assert(A.GetPreferenceScope("duelHUDEnabled")=="character" and A.GetPreferenceScope("reduceMotion")=="account")
 assert(A.GetPreferenceScope("competitiveConsent")=="fixed")
 assert(not A.Get("duelHUDEnabled") and A.Get("duelHUDScale")==.9 and math.abs(A.Get("menuScale")-.85)<.00001)
+assert(A.GetPreferenceScope("duelHUDSessionStats")=="character" and not A.Get("duelHUDSessionStats"))
 assert(A.Get("reduceMotion") and A.Get("diagnosticHistoryEnabled"))
 assert(A.GetWorkspace()==nil and not A.PrepareHandbook())
 assert(A.Get("duelCountdownSoundPack")=="pack:VoiceA" and account.soundFavorites==nil)
@@ -55,25 +56,33 @@ assert(a.preferenceV1.values.duelFinaleCamera==nil and a.preferenceV1.values.due
 assert(a.preferenceV1.values.soundFavorites==nil and A.Get("duelCountdownSoundPack")=="pack:VoiceB")
 assert(A.GetPreferenceMigrationState()=="ready" and A.Get("duelHUDEnabled") and A.Get("duelHUDScale")==1.15)
 assert(A.Get("duelCountdownFont")=="builtin:Morpheus","explicit post-migration selection survives reload")
-assert(A.GetWorkspace()=="hall")
+assert(A.GetWorkspace()=="hall" and not A.Get("duelHUDSessionStats"))
 DuelsReimaginedCharacterPreferences=nil
 local B=Boot()
-assert(B.GetPreferenceMigrationState()=="migrated" and not B.Get("duelHUDEnabled"))
-assert(B.Get("duelHUDScale")==.9 and math.abs(B.Get("menuScale")-.85)<.00001 and not B.Get("reduceMotion"))
-assert(B.GetWorkspace()==nil and B.Get("duelCountdownSoundPack")=="pack:VoiceA")
-local x,y=B.GetWidgetPosition();assert(x==10 and y==20)
-B.Set("duelHUDEnabled",true);B.Reset("duelHUDScale")
-B.Reset("duelCountdownSoundPack")
+assert(B.Get("duelHUDSessionStats")==true and B.Get("duelHUDLevels")==true and B.Get("duelHUDEnabled")==true)
+assert(B.Get("duelHUDScale")==1 and B.Get("menuScale")==1 and not B.Get("reduceMotion"))
+assert(B.GetWorkspace()==nil and B.Get("duelCountdownSoundPack")==B.GetDefault("duelCountdownSoundPack"))
+local x,y=B.GetWidgetPosition();assert(x==280 and y==0)
+B.Set("duelHUDSessionStats",false)
+B=Boot()
+assert(B.Get("duelHUDSessionStats")==false)
+B.Reset("duelHUDSessionStats")
+B=Boot()
+assert(B.Get("duelHUDSessionStats")==true and account.duelHUDSessionStats==false)
 B.SetWidgetPosition(-20,30)
 local b=DuelsReimaginedCharacterPreferences
 DuelsReimaginedCharacterPreferences=a
 A=Boot()
+assert(not A.Get("duelHUDSessionStats"))
 assert(A.Get("duelHUDScale")==1.15 and A.Get("duelCountdownSoundPack")=="pack:VoiceB")
 x,y=A.GetWidgetPosition();assert(x==50 and y==60)
 DuelsReimaginedCharacterPreferences=b
 B=Boot()
 assert(B.Get("duelHUDScale")==1 and B.Get("duelCountdownSoundPack")=="pack:Overwatch/Wrecking Ball")
 assert(account.duelHUDScale==.9 and DuelsReimaginedCompetitiveDB==competitive and DuelsReimaginedCharacterDB==character)
+DuelsReimaginedCharacterPreferences={}
+local fresh=Boot()
+assert(fresh.Get("duelHUDSessionStats")==true and fresh.PrepareHandbook())
 -- Invalid root must remain intact; no copying from another character or account.
 DuelsReimaginedCharacterPreferences={preferenceV1={version=999,values={duelHUDEnabled=false}}}
 local bad=DuelsReimaginedCharacterPreferences
