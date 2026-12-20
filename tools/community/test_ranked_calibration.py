@@ -53,9 +53,11 @@ class RankedCalibrationTests(unittest.TestCase):
         self.assertEqual(project(1500,180,5,3,3),2999)
         self.assertEqual(project(1450,180,5,3,3),2800)
         self.assertEqual(project(1800,155,12,3,0),2999)
-        self.assertGreaterEqual(project(1800,120,15,3,0),3000)
-        self.assertEqual(project(1800,121,15,3,0),2999)
-        self.assertEqual(project(1800,100,14,3,3),2999)
+        self.assertGreaterEqual(project(1800,120,15,3,0,10),3000)
+        self.assertEqual(project(1800,121,15,3,0,10),2999)
+        self.assertEqual(project(1800,100,14,3,3,10),2999)
+        self.assertEqual(project(1800,100,15,3,3),2999)
+        self.assertEqual(project(1800,100,25,3,3,9.75),2999)
 
     def test_five_frozen_rivals(self):
         for rival, rd, outcomes in [(1000,250,[1]*5),(850,60,[1]*5),

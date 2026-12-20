@@ -12,6 +12,13 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Practical v
 - This is a consolidated starting register from the audit and subsystem records, not exhaustive certification of every historical change. Reconcile older individual checks before release.
 - Existing evidence: prior documented simulation/CI checkpoints and one user-reported Forever outgoing duel loss in DUEL_DETECTION.md. Neither verifies the new integration baseline; no new tests were performed when creating this register.
 
+## Ranked progression — RP00–RP02 (2026-12-20)
+
+- [x] **RP00-BASELINE** — Runtime b8d0c0a871a4bd52e128f25f8b68c9a8c42c4890, [run 50454812749](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/50454812749), 60/60 preflight and 467 Python tests; 59eb0b1 changes docs only. No new live verification.
+- [ ] **RP01-AUTO** — Independently reproducible calibration and seven offline tests; see [checkpoint](RANKED_PROGRESSION_RP01.md). Exact CI pending; dynamic simulation is not live outcome evidence. Numerical integration, archive and protocol tests remain open.
+- [ ] **RP02-AUTO** — Dormant read-only Duel Level v1; targeted local fixture and manifest checks passed, exact full Lua 5.1 preflight pending. Existing history and account challenge storage untouched, no visible changes or Ranked lock. Verify exact package identity, all previous behavior, detached data, full capacity and character isolation. Dedicated privacy-safe diagnostics pending.
+- [ ] **RP03–RP07-LIVE** — Real matching-client tests and visual approval as in [roadmap](RANKED_PROGRESSION_ROADMAP.md); no XP display, Ranked unlock, Glicko, or warmup evidence activated yet; no live or release certification.
+
 ## READINESS — December 9 player release audit
 
 - [x] **READINESS/R03-AUTO** — Exact repair build 6ac6c2ed7fc134839f68ba1e2bdcc4cd3a8d109e, [run 48273720265](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/48273720265), job 148197902200: 54/54 preflight and 386 Python tests; both mocked client first-install/progression integration and War Games runtime contracts PASS. Previous R03 fixture failures recorded in PLAYER_READINESS.md. No live proof.

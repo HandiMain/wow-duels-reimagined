@@ -538,6 +538,23 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not h then return nil,"invalid_history" end
         return h.Snapshot()
     end
+    -- Dormant progression read model. Reuse the validated character owner
+    -- and exact-root memo; no extra write, SavedVariables, event or rank gate.
+    function D.ReadDuelProgression()
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
+        local memo=readMemo
+        local view=memo and memo.character==c and memo.progression or nil
+        if not view then
+            local cp=c.clients[k] or {}
+            local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
+            if not h then return nil,"invalid_history" end
+            view=h.ReadDuelProgression()
+            if memo and memo.character==c then memo.progression=view end
+        end
+        local copy={};for key,value in pairs(view) do copy[key]=value end
+        return copy
+    end
     function D.ReadShowdownHistory()
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local a,c,k,why=Pair(true);if not a then return nil,why end
@@ -1115,6 +1132,7 @@ P.GetSnapshot=live.Snapshot
 P.RunPersistenceProbe=live.Probe
 P.PrepareSchema=live.Prepare
 P.ReadLocalHistory=live.ReadLocalHistory
+P.ReadDuelProgression=live.ReadDuelProgression
 P.ReadShowdownHistory=live.ReadShowdownHistory
 P.CommitShowdownHistory=live.CommitShowdownHistory
 P.ReadChallenges=live.ReadChallenges

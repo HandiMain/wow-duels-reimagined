@@ -53,6 +53,9 @@ for _,client in ipairs({"forever","retail"}) do
     local function Finish(cb,r)cb({scope="LOCAL",state="idle",last=r})end
     local S,L,cb,ns=Open(true,false,me)
     assert(S.ReadLocalHistory().overall.total==0 and S.ReadSessionStats().total==0)
+    local initialProgress=assert(S.ReadDuelProgression())
+    assert(initialProgress.totalXP==0 and initialProgress.level==1 and not initialProgress.meetsUnlockLevel)
+    assert(initialProgress.completed==0 and not initialProgress.historyFull)
     local c={time=1,direction="outgoing",kind="standard",opponent={guid=peer,key="rival",display="Rival"}}
     cb({scope="LOCAL",state="challenge",challenge=c})
     cb({scope="LOCAL",state="accepted",active={id=1}})
@@ -60,6 +63,10 @@ for _,client in ipairs({"forever","retail"}) do
     native.opponent.metadata={scope="LOCAL",guid=peer,name="Rival",class="MAGE"}
     Finish(cb,native);Finish(cb,native)
     local h=assert(S.ReadLocalHistory())
+    local progress=assert(S.ReadDuelProgression())
+    assert(progress.totalXP==125 and progress.completed==1 and progress.levelXP==125)
+    progress.totalXP=99999
+    assert(S.ReadDuelProgression().totalXP==125,"projection must be detached")
     assert(h.overall.total==1 and h.overall.wins==1 and h.history[1].rankReason=="native_unranked")
     assert(h.history[1].duelMode=="practice" and not h.history[1].matchID)
     assert(h.history[1].kind=="standard" and h.history[1].observedKind=="unclassified","confirmed native knockout reaches shared progression")
@@ -85,6 +92,7 @@ for _,client in ipairs({"forever","retail"}) do
     Finish(cb,Result(4,nil,"unknown"))
     h=assert(S.ReadLocalHistory());assert(h.overall.total==2 and h.overall.unknown==1 and h.overall.wins==1)
     assert(DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
+    assert(S.ReadDuelProgression().totalXP==125 and S.ReadDuelProgression().historyUsed==2)
     local run="run-"..DuelsReimaginedCharacterDB.clients[client].runCounter
     local beforeA,beforeC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
     local ok,why=S.RecordLocalObservation(run,Result(5),{scope="PEER"})
@@ -105,17 +113,73 @@ for _,client in ipairs({"forever","retail"}) do
     assert(ns.ClassMatchups.Evaluate(model,"All Duels").byClass.MAGE.losses==1,"defender class metadata projected")
     assert(h.history[1].id~=h.history[3].id)
     assert(S.ReadSessionStats(now).total==3)
+    assert(S.ReadDuelProgression().totalXP==225 and S.ReadDuelProgression().completed==2)
     -- Separate character root, same account progression; returning restores history.
     local saved=DuelsReimaginedCharacterDB
     DuelsReimaginedCharacterDB=nil
     S,L,cb=Open(true,false,"Player-3-ALT")
     assert(S.ReadLocalHistory().overall.total==0 and S.ReadSessionStats(now).total==0)
     assert(DuelsReimaginedCompetitiveDB.clients[client].challengeProgress.day.wins==1)
+    assert(S.ReadDuelProgression().totalXP==0,"account challenges must not unlock an alt")
     DuelsReimaginedCharacterDB=saved
     S,L,cb=Open(true,false,me)
     assert(S.ReadLocalHistory().overall.total==3 and S.ReadSessionStats(now).total==0)
     assert(not DuelsReimaginedCompetitiveDB.clients[client].peerPopulations)
+    assert(S.ReadDuelProgression().totalXP==225)
+    local account,character=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
+    local part=character.clients[client]
+    local old=part.runCounter;part.runCounter=0
+    assert(not S.ReadDuelProgression(),"invalid in-place root must invalidate cached XP")
+    part.runCounter=old
+    assert(S.ReadDuelProgression().totalXP==225 and account==DuelsReimaginedCompetitiveDB
+        and character==DuelsReimaginedCharacterDB,"read and recovery never write")
+
+    local H=ns.PersonalHistory
+    for _,v in ipairs({{0,1,0,500},{499,1,499,500},{500,2,0,1500},
+        {1999,2,1499,1500},{2000,3,0,1500},{2001,3,1,1500},{3499,3,1499,1500},{3500,4,0,1500}}) do
+        local p=assert(H.ProjectDuelLevel(v[1]))
+        assert(p.level==v[2] and p.levelXP==v[3] and p.nextLevelXP==v[4]
+            and p.meetsUnlockLevel==(v[1]>=2000))
+    end
+    assert(not H.ProjectDuelLevel(-1) and not H.ProjectDuelLevel(0/0)
+        and not H.ProjectDuelLevel(8192*125+1) and not H.ProjectDuelLevel(1.5))
+    local history=assert(H.OpenLocal(client,me,nil,22))
+    for i=1,20 do
+        local result=Result(i,nil,"lost")
+        result.opponent=nil -- no addon identity is required for native completion XP
+        assert(history.Observe("run-1",result))
+    end
+    assert(history.ReadDuelProgression().totalXP==2000 and history.ReadDuelProgression().meetsUnlockLevel)
+    local flee=Result(21,nil,"fled");flee.endType="retreat"
+    assert(history.Observe("run-1",flee))
+    local conflict=Result(22);conflict.conflict=true
+    assert(history.Observe("run-1",conflict))
+    assert(not history.Observe("run-1",Result(23)) and not history.Observe("run-1",Result(1,nil,"lost")))
+    assert(history.ReadDuelProgression().totalXP==2000 and history.ReadDuelProgression().historyFull)
+    for _,stored in ipairs({history.Save(),history.SaveCompact(),history.SavePaged()}) do
+        local reopened=assert(H.OpenLocal(client,me,stored,22))
+        assert(reopened.ReadDuelProgression().totalXP==2000 and reopened.ReadDuelProgression().historyFull)
+        assert(not H.OpenLocal(client,"Player-3-ALT",stored,22))
+    end
+    local pending=assert(H.OpenLocal(client,me))
+    local agreement={scope="PEER",state="candidate",candidate=true,rankEligible=false,session="rp-a:rp-b"}
+    local rankedResult=Result(1);rankedResult.observedAt=1797292800
+    assert(pending.Observe("run-1",rankedResult,agreement))
+    assert(pending.ReadLocalRow(1).category=="pending" and pending.ReadDuelProgression().totalXP==125)
+    local duplicate=Result(2);duplicate.observedAt=1797292801
+    assert(not pending.Observe("run-1",duplicate,agreement) and pending.ReadDuelProgression().totalXP==125)
+    assert(H.OpenLocal(client,me,pending.SavePaged()).ReadDuelProgression().totalXP==125)
+    local sim=assert(H.OpenSimulated(client,me,nil))
+    assert(not sim.ReadDuelProgression())
+    local full=assert(H.OpenLocal(client,me))
+    for i=1,H.GetCapacity() do assert(full.Observe("run-1",Result(i))) end
+    local maxed=full.ReadDuelProgression()
+    assert(maxed.totalXP==8192*125 and maxed.completed==8192 and maxed.historyFull)
+    assert(not full.Observe("run-1",Result(8193)))
+    local reopened=assert(H.OpenLocal(client,me,full.SavePaged()))
+    assert(reopened.ReadDuelProgression().totalXP==maxed.totalXP)
 end
+print("Duel Level v1: PASS (real LOCAL storage adapter in isolated fixtures, both client profiles)")
 print("Local recording: PASS (both mocked clients, native unranked, duplicates, tournament/death exclusion, unknown outcome, challenge progress, peer gate, reload and character isolation)")
 
 -- Exercise the exact configured verification calendar in an isolated offline
@@ -231,6 +295,7 @@ for _,client in ipairs({"forever","retail"}) do
     current="Player-1-OTHER"
     local originalA,originalC=a,c
     assert(S.Snapshot().reason=="invalid_or_unsupported_storage" and not S.Prepare())
+    assert(not S.ReadDuelProgression(),"reused name with wrong GUID must not inherit XP")
     assert(a==originalA and c==originalC and writes==0,"wrong owner must not rewrite either root")
     -- Explicit external development reset only; no automatic recovery on failure.
     a,c=nil,nil

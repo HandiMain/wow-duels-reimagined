@@ -43,7 +43,7 @@ User test setup: main desktop + second laptop with GitHub Desktop pulls from dev
 - Record final chosen parameter version, numerical code-independent examples, why, known tradeoffs/assumptions, any policy changes from research. User delegated tuning but present final player-language rules; UI still concept gate.
 **Exit:** parameter spec fixed and reproducible offline numerical acceptance suite. No live mutations necessary for RP01.
 
-## RP02 — Character progression core, local integrity [NOT STARTED]
+## RP02 — Character progression core, local integrity [IMPLEMENTED/UNTESTED — TARGETED OFFLINE PASS]
 **Goal:** Establish one XP source and stable character state without changing ranked math or UI behavior yet (feature gated until integration).
 - Use canonical PersonalHistory/CompetitiveStorage accepted ordinary outcome transaction. Either derive from valid history or versioned read-only cached projection tied to source IDs; prefer canonical evidence and no duplicated writes. Existing account Challenges writes same transaction, do not change its semantics. Character identity from validated owner, existing recovery. No new detector, permanent poll or account-wide counter, no fake historical backfill.
 - Implement XP/level projection with exact thresholds (after RP01), total XP, progress to next threshold, eligibility/source status, old/missing/malformed/full storage, safe bounds. Empty real character known XP=0 vs unavailable error. Decide migration and rollback before any writes. Preserve existing per-character preferences and account shares; no destructive historical resets. If cache needed, validated source revision and recovery; only successful committed local row results notify once (or derive from committed history); duplicates and conflicts no reward.
@@ -126,7 +126,7 @@ Require all RP00–RP07 checkpoints, exact-build green CI and reproducible packa
 | 2026-12-19 | Research & design | Exact develop runtime b8d0c0a, Polestar 0.4.5 audited, sources cited in research, synthetic rating and warmup/XP simulations. Owner delegated future build, explicitly requested docs-only this turn. No runtime edits or in-game checks for new feature. | RP00 — start when owner returns after usage reset. |
 | 2026-12-20 | RP00 | Baseline 59eb0b1 docs-only above b8d0c0a; parent CI 60/60, 467 tests. Current reference and source inventory in RP01 checkpoint. No new live evidence. | RP01/RP02 |
 | 2026-12-20 | RP01 | Isolated Python calibration/test fixture; Level v1 fixed; Glicko parameters proposed for versioned replay, 7 tests local PASS. Remaining protocol/replay policy and full CI pending. | RP02 |
-| TBD | RP02 | NOT STARTED | Character XP projection. |
+| 2026-12-20 | RP02 | Dormant PersonalHistory/CompetitiveStorage Level v1 projection, no persisted XP or UI/eligibility change; both client fixture paths, full-capacity and local recorder regressions PASS under texlua; exact Lua 5.1 CI and diagnostic row pending. See RP01 checkpoint. | Close exact CI/diagnostics, then RP03 concept and eligibility. |
 | TBD | RP03 | NOT STARTED | Eligibility + visual gate. |
 | TBD | RP04 | NOT STARTED | Typed practice evidence. |
 | TBD | RP05 | NOT STARTED | Glicko replay/version. |

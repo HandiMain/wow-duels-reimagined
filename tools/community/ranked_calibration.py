@@ -60,10 +60,11 @@ def step(own, rival, outcome, weight, timestamp):
 
 
 
-def project(rating, rd, credit, rivals, reliable_rivals):
+def project(rating, rd, credit, rivals, reliable_rivals, post_placement_credit=0):
     """Candidate public policy. Credits are full-equivalent (not quarters).
     None means hidden, including numerical history during placement.
     No clock-driven visible rank movement: use RD at last rated update.
+    Post-placement credit excludes the qualifying reveal match.
     """
     if credit < 5 or rivals < 3:
         return None
@@ -71,7 +72,7 @@ def project(rating, rd, credit, rivals, reliable_rivals):
     raw = max(1, math.floor((START + 4*gap if gap >= 0
                             else 1000000/(START-4*gap)) + .5))
     master = (reliable_rivals >= 3 and rd <= 190) or (credit >= 12 and rd <= 155)
-    grandmaster = master and credit >= 15 and rd <= 120
+    grandmaster = master and credit >= 15 and post_placement_credit >= 10 and rd <= 120
     return min(raw, 999999 if grandmaster else 2999 if master else 2599)
 
 

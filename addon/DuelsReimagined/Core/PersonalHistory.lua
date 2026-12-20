@@ -6,6 +6,18 @@ ns.PersonalHistory=P
 local LIMIT,PAGE=8192,128
 function P.GetPageSize() return PAGE end
 function P.GetCapacity() return LIMIT end
+-- Lifetime Duel Level v1. The source remains exact character-local history;
+-- no persisted XP counter or peer settlement can award additional XP.
+function P.ProjectDuelLevel(xp)
+    if type(xp)~="number" or xp<0 or xp>LIMIT*125 or xp~=math.floor(xp) then return nil,"invalid_xp" end
+    local level,base,span=1,0,500
+    if xp>=2000 then
+        local steps=math.floor((xp-2000)/1500)
+        level,base,span=3+steps,2000+steps*1500,1500
+    elseif xp>=500 then level,base,span=2,500,1500 end
+    return {policy=1,level=level,totalXP=xp,levelXP=xp-base,nextLevelXP=span,
+        meetsUnlockLevel=level>=3}
+end
 function P.GetSnapshot() return {scope="LOCAL",state="disabled",rankEligible=false} end
 function P.GetDiagnosticResources() return {pending=0,subscriptions=0,timers=0} end
 local function Guid(v)
@@ -172,6 +184,23 @@ local function Build(client,me,ledger,cap,scope)
         return out
     end
     function D.GetCount() return #sources end
+    -- Backfill only from retained, fully validated ordinary native results.
+    -- Observe already normalizes invalid/unknown/retreat outcomes. Showdown
+    -- series never enter this history; an ordinary recorded round may count.
+    function D.ReadDuelProgression()
+        if scope~="LOCAL" then return nil,"wrong_scope" end
+        local xp,completed=0,0
+        for _,r in ipairs(rows) do
+            if r.outcome=="won" or r.outcome=="lost" then
+                xp=xp+(r.outcome=="won" and 125 or 100)
+                completed=completed+1
+            end
+        end
+        local view=P.ProjectDuelLevel(xp)
+        view.scope="LOCAL";view.state="ready";view.completed=completed
+        view.historyUsed=#rows;view.historyLimit=cap;view.historyFull=#rows>=cap
+        return view
+    end
     function D.GetRunAt(i)
         local src=Cycle(i) and sources[i] or nil
         return src and src.run or nil
