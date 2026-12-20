@@ -2,6 +2,61 @@
 
 Run from the repository root before installing a development update.
 
+## Windows verification
+
+Run one of these commands from PowerShell.
+
+```powershell
+# Current files, including uncommitted changes
+.\Verify.ps1
+
+# Exact migrated baseline, independent of local edits
+.\Verify.ps1 -Ref 5276cd7
+
+# A committed build after several commits, compared to the last verified SHA
+.\Verify.ps1 -Ref HEAD -BaselineRef 5276cd7
+```
+
+The runner reads local history and uses a temporary repository with a private
+index. It verifies every snapshot file against its Git blob before testing.
+The installed addon stays untouched. Windows CRLF checkouts otherwise fail
+the raw-byte competitive and package identity tests. Never regenerate those
+identities just to compensate for checkout line endings.
+
+The default snapshot includes current tracked and non-ignored untracked
+files. Its tree ID appears in the summary. With edits, HEAD remains the
+base for the committed private ZIP test. Rerun with `-Ref HEAD` after
+committing for exact-build evidence. The compiler always compares with the
+fixed checkpoint below and also the first parent (or `-BaselineRef`).
+Local edits add HEAD as a comparison.
+
+Each run writes to `%LOCALAPPDATA%\DuelsReimagined\reports\<UTC timestamp>\`.
+Start with `summary.txt`. Inspect `preflight.log` for full check output and
+tracebacks, `preflight.json` or `preflight.md` for per-command exits,
+`inventory.log` and the four localization files for inventory, and
+`standalone.log` for additional mocks. Setup exceptions go in `error.log`.
+Exit 0 requires the inventory, full preflight, clean Python discovery without
+skips, and all seven standalone checks. A drop below 60 preflight checks or
+474 discovered tests also fails the run. The Python suite is one preflight
+step. The standalone checks have a separate count.
+
+The configured tools are Python 3.12 and Git for Windows from the local Codex
+runtime, with no external Python packages required. Override discovery with
+`-Python`, `-Git` (full executable paths) or `-LuaDir` (the 5.1 directory).
+Under `%LOCALAPPDATA%\DuelsReimagined`, `lua51\lua.exe` and `lua51\luac.exe`
+are stock Lua 5.1.5 for all original preflight checks and the Studio and
+Versus standalone scripts. Five standalone tournament mocks use the newer
+environment arguments to load/loadfile and run under `lua54\lua.exe` (5.4.8).
+Both were built from checksum-verified [Lua source archives](https://www.lua.org/ftp/)
+using [Zig 0.13.0](https://ziglang.org/download/) as the C compiler.
+
+The offline run excludes remote credit refresh and publication. Credits
+regressions use local fixtures. The approved-release-only metadata guard,
+live client and peer testing, and approval rules remain in
+[release management](RELEASE_MANAGEMENT.md) and the [register](RELEASE_VERIFICATION.md).
+
+## Direct preflight on an LF checkout
+
 Requirements: Python 3, Git with the repository history, and stock Lua 5.1
 interpreter/compiler. On Windows, add both executables to PATH or specify their
 full paths. The test tools do not load WoW or change SavedVariables.
@@ -15,7 +70,7 @@ the currently committed version as well as the fixed pre-V25 checkpoint.
 For compiler-only measurements, run `python tools/community/audit_lua_limits.py
 --enforce`. The preflight exits nonzero for any failed check.
 
-The shared preflight runs the existing 29 runtime contracts and Python test
+The shared preflight runs the compiler audit, 58 runtime contracts and Python test
 discovery. GitHub Actions uses the same runner, checks the exact triggering
 commit, and additionally compares headroom against the preceding pushed SHA.
 It does not bypass known failing tests.

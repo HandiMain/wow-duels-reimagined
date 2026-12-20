@@ -12,6 +12,10 @@ Established 2026-11-24; implementation baseline `09cc4e1` (develop). Use the ind
 - This is a consolidated starting register from the audit and subsystem records, not exhaustive certification of every historical change. Reconcile older individual checks before release.
 - Existing evidence: prior documented simulation/CI checkpoints and one user-reported Forever outgoing duel loss in DUEL_DETECTION.md. Neither verifies the new integration baseline; no new tests were performed when creating this register.
 
+## Local Windows verification (2026-12-20)
+
+- [x] **LOCAL/WIN-AUTO** — Automated verification of `5276cd78309e8bfe7e8b7915fee40a9d2c5dc84b` on Windows. The committed LF snapshot passed 60/60 shared checks and 474/474 Python tests. Lua 5.1.5 compiled 178 files with 10 headroom warnings and no regressions against the fixed checkpoint or parent `69e6cc11`. Two standalone mocks passed under Lua 5.1.5. Five standalone tournament mocks failed under 5.1 because they use newer loader APIs and passed unchanged under 5.4.8. See [Windows verification](LOCAL_VALIDATION.md) for reproduction. Neither the raw CRLF checkout nor live clients are certified by this result. RP03 live checks and release approvals remain open.
+
 ## Ranked progression — RP00–RP02 (2026-12-20)
 
 - [x] **RP00-BASELINE** — Runtime b8d0c0a871a4bd52e128f25f8b68c9a8c42c4890, [run 50454812749](https://github.com/HandiMain/wow-duels-reimagined/actions/runs/50454812749), 60/60 preflight and 467 Python tests; 59eb0b1 changes docs only. No new live verification.
