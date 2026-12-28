@@ -101,3 +101,5 @@ Pre-release testing is underway. Follow the [CurseForge project](https://www.cur
 This project uses the [GNU General Public License v3.0](LICENSE).
 
 World of Warcraft is a trademark of Blizzard Entertainment. Duels Reimagined is an independent community project and is not affiliated with or endorsed by Blizzard Entertainment.
+
+The reset and Discord icons in DuelsReimagined/Media/Controls are unchanged from Polestar 0.4.1.1, copyright 2026 the Polestar authors, distributed under the GNU GPL.
