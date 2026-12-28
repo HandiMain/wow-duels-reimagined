@@ -1,0 +1,5 @@
+# Character owner mismatch recovery
+
+The Retail report from 14 December identified a valid account root and owner_mismatch in the per-character competitive root. Cause of the original mismatched file is not established. Normal startup may archive one exact canonical metadata-only mismatched root in DuelsReimaginedCharacterRecovery (per-character SavedVariables), then initialize a genuinely new current-owner root. No record-bearing, unverified, legacy-normalized, account-invalid or already-backed-up root is automatically moved. The original owner is never relabeled. Diagnostics stays read-only and reports the startup recovery outcome. Existing archives are never overwritten. Backup remains local and is not included in support exports. If recovery is refused, preserve the files and investigate manually; never reset all SavedVariables. This is separate from the character preference migration.
+
+Test: actual local storage adapter with isolated roots, both client profiles; fresh empty mismatch, reload, invalid account, unknown/populated history and existing archive. Live verification pending.

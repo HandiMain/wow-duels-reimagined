@@ -21,7 +21,7 @@
 
 ## How far to the next rank?
 
-**Aspirant** under 1,400 • **Contender** 1,400 • **Veteran** 1,800  
+**Aspirant** under 1,400 • **Contender** 1,400 • **Veteran** 1,800<br>
 **Duelist** 2,200 • **Master** 2,600 • **Grandmaster** 3,000+
 
 Open **The Hall** to check your streak, replay your rank reveal and see exactly how many points you need. A new season brings returning ratings closer to 1,000. Your past seasons stay in your profile under Career.
@@ -67,16 +67,16 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 
 ## Before you drop the flag
 
-**Does my opponent need the addon?**  
+**Does my opponent need the addon?**<br>
 Ordinary duels work without it. You can still track results, build rivalries and earn Duel XP. For Ranked, shared profiles, Showdowns and organized tournaments, use Share Addon to invite your friends.
 
-**Can I practice without losing points?**  
+**Can I practice without losing points?**<br>
 Yes. Choose Unranked or use **/duel**. Your WoW character level can affect XP, but it never changes your rating.
 
-**Does my progress carry over between sessions?**  
+**Does my progress carry over between sessions?**<br>
 Yes. Your history and progression are saved locally. Resetting a practice session clears tonight’s score and leaves your career intact.
 
-**What’s different on Forever?**  
+**What’s different on Forever?**<br>
 Ranked duels are available on both clients. War Games and automatic damage and healing totals are Retail only.
 
 ---

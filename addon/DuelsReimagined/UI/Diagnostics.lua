@@ -1,0 +1,244 @@
+local _,ns=...
+local Style,Widgets=ns.Style,ns.Widgets
+local C=Style.color
+local function Tr(s)return ns.Localization and ns.Localization.Text(s) or s end
+local function Fmt(s,...)return (ns.Localization and ns.Localization.Format or string.format)(s,...)end
+local View={}
+ns.DiagnosticsUI=View
+local frame
+local function Build()
+    frame=CreateFrame("Frame","DuelsReimaginedDiagnosticsWindow",UIParent)
+    frame:SetFrameStrata("FULLSCREEN_DIALOG")
+    frame:SetSize(760,560)
+    frame:SetPoint("CENTER")
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:Hide()
+    Style.Skin(frame,C.nav,{corner=11,edge=C.goldDim,shine=.12,shade=.12})
+    Style.Plate(frame,"shellCopper",{corner=20,layer="ARTWORK",sublevel=1})
+    local title=Style.Text(frame,Tr("DIAGNOSTICS"),24,C.pale,nil,"display")
+    title:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-15)
+    local drag=CreateFrame("Frame",nil,frame)
+    drag:SetPoint("TOPLEFT",frame,"TOPLEFT",15,-5)
+    drag:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-45,-5)
+    drag:SetHeight(42)
+    drag:EnableMouse(true);drag:RegisterForDrag("LeftButton")
+    drag:SetScript("OnDragStart",function() frame:StartMoving() end)
+    drag:SetScript("OnDragStop",function() frame:StopMovingOrSizing() end)
+    local close=ns.Header.CreateCloseButton(frame)
+    close:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-12,-12)
+    close:SetScript("OnClick",function() frame:Hide() end)
+    local status=Style.Text(frame,Tr("Run a scan, then copy the report to share with support."),13,C.text)
+    status:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-51)
+    local function Button(label,x,y,w,plate,fn)
+        local b=Style.Action(frame,Tr(label),"footer",{plate=plate or "dark",tooltip=false})
+        b:SetSize(w,30);b:SetPoint("TOPLEFT",frame,"TOPLEFT",x,-y)
+        b:SetScript("OnClick",fn)
+        return b
+    end
+    local scroll=CreateFrame("ScrollFrame",nil,frame)
+    scroll:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-120)
+    scroll:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,82)
+    scroll:EnableMouseWheel(true)
+    Style.Skin(scroll,C.body,{corner=8,edge=C.border,shine=.08,shade=.08})
+    local box=CreateFrame("EditBox",nil,scroll)
+    box:SetMultiLine(true);box:SetAutoFocus(false)
+    Style.BindFont(box,13,false,C.text);box:SetTextInsets(8,8,8,8)
+    box:SetWidth(685);box:SetHeight(350)
+    box:SetScript("OnEscapePressed",function(self) self:ClearFocus();frame:Hide() end)
+    box:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
+    scroll:SetScrollChild(box)
+    local text=""
+    local shareText,localDetail,confirmLocal=false,false,false
+    local triageView,resourceView,layoutView=false,false,false
+    local layoutPreview,layoutSelected
+    local updating=false
+    local function Fit()
+        -- Multi-line EditBox grows to its text automatically. It has no
+        -- FontString:GetStringHeight API; let ScrollFrame measure its range.
+        box:SetWidth(math.max(100,scroll:GetWidth()-22))
+    end
+    local bar=Widgets.ScrollBar(scroll,function()
+        return scroll:GetHeight(),box:GetHeight(),scroll:GetVerticalScroll()
+    end,function(v) scroll:SetVerticalScroll(v) end)
+    local function SetText(v,share,isLocal)
+        shareText=share;localDetail=isLocal==true;confirmLocal=false;triageView=false;resourceView=false;layoutView=false
+        text=v;updating=true
+        box:SetText(v);box:SetCursorPosition(0);box:ClearFocus()
+        Fit();scroll:SetVerticalScroll(0);bar:Refresh()
+        updating=false
+    end
+    box:SetScript("OnTextChanged",function(self)
+        if not updating and self:GetText()~=text then
+            updating=true;self:SetText(text);self:ClearFocus();updating=false
+        end
+    end)
+    scroll:SetScript("OnSizeChanged",function() Fit();bar:Refresh() end)
+    scroll:SetScript("OnMouseWheel",function(_,delta)
+        scroll:SetVerticalScroll(math.max(0,math.min(box:GetHeight()-scroll:GetHeight(),
+            scroll:GetVerticalScroll()-delta*48)));bar:Refresh()
+    end)
+    scroll:SetScript("OnVerticalScroll",function() bar:Refresh() end)
+    scroll:SetScript("OnScrollRangeChanged",function() bar:Refresh() end)
+    local D=ns.Diagnostics
+    local A=ns.DiagnosticAudit
+    local scan,copy,details,advancedAction,availability,triage,resources,layoutRecovery
+    local function RefreshButtons()
+        local busy=D.IsRunning()
+        scan:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>0));copy:SetEnabled(not busy and shareText~=false and shareText~=nil)
+        details:SetShown(layoutView or resourceView)
+        details:SetEnabled(not busy and (layoutView and ns.LayoutRecovery.CanUndo() or resourceView))
+        resources:ClearAllPoints()
+        resources:SetPoint("TOPLEFT",frame,"TOPLEFT",(layoutView or resourceView) and 582 or 202,-78)
+        advancedAction:SetShown(layoutView or resourceView)
+        advancedAction:SetEnabled(not busy and (not layoutView or layoutPreview and #layoutPreview.items>1))
+        scan.label:SetText(Tr(layoutView and "Confirm adjustment" or resourceView and "Take snapshot" or "Run Scan"))
+        if layoutRecovery then layoutRecovery:SetEnabled(not busy);layoutRecovery.label:SetText(Tr(layoutView and "Back to report" or "Layout recovery")) end
+        if resources then resources:SetEnabled(not busy);resources.label:SetText(Tr(resourceView and "Back to report" or "Resource check")) end
+        if availability then availability:SetEnabled(not busy)end
+        if triage then
+            local r=D.GetLast()
+            triage:SetEnabled(not busy and r~=nil and r.triage~=nil)
+            triage.label:SetText(Tr(triageView and "Back to report" or "Issue summary"))
+        end
+        advancedAction.label:SetText(Tr(layoutView and "Next adjustment" or "Reset baseline"))
+    end
+    local function Render()
+        local r=D.GetLast()
+        status:SetText(r and Fmt("Scan complete: %s",Tr(r.status=="PASS" and "No issues in available checks" or r.status=="WARN" and "Review recommended" or "Issues found")) or Tr("Run a scan to create a report for support."))
+        local share=D.BuildShareReport(r)
+        SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste into the Discord bug-report forum or a GitHub issue.\n\nThe report includes recent local diagnostic history and privacy-filtered technical details."),share)
+        copy.label:SetText(Tr("Copy report"))
+        RefreshButtons()
+    end
+    local function RenderResources(message)
+        SetText(A.ResourceReport(),true,true);resourceView=true
+        status:SetText(Tr(message or "Compare warmed-up resources after repeated, settled actions."))
+        details.label:SetText(Tr("Sample memory"));copy.label:SetText(Tr("Copy details"))
+        RefreshButtons()
+    end
+    local function RenderLayout(message,keep)
+        if not keep then layoutPreview=ns.LayoutRecovery.Preview();layoutSelected=1 end
+        SetText(ns.LayoutRecovery.Report(layoutPreview,layoutSelected,Tr,Fmt),nil,false);layoutView=true
+        status:SetText(Tr(message or "Review one adjustment before confirming. No settings have changed."))
+        details.label:SetText(Tr("Undo adjustment"));copy.label:SetText(Tr("Copy report"))
+        RefreshButtons()
+    end
+    View.ShowRecovery=RenderLayout
+    scan=Button("Run Scan",20,78,174,"gold",function()
+        if D.IsRunning() then return end
+        if layoutView then
+            local _,message,adjusted=ns.LayoutRecovery.Apply(layoutPreview.items[layoutSelected])
+            RenderLayout(adjusted and Fmt("%s adjusted. Undo is available this session.",Tr(adjusted)) or message);return
+        end
+        if resourceView then
+            local _,message=A.TakeResourceSnapshot();RenderResources(message);return
+        end
+        SetText(Tr("Checking the addon..."),nil)
+        copy.label:SetText(Tr("Copy report"))
+        local ok,why=D.RunAsync("health",function(r,err)
+            if not frame:IsVisible() then return end
+            if r then Render() else SetText(Tr("Scan unavailable. Try again outside combat."),nil);status:SetText(Tr(err or "Scan unavailable."));RefreshButtons() end
+        end,function(message,index,total) status:SetText(index and total and Fmt("Checking addon health (%d/%d)...",index,total) or Tr(message)) end)
+        if not ok then status:SetText(Tr(why or "Scan unavailable.")) end
+        RefreshButtons()
+    end)
+    advancedAction=Button("Reset baseline",202,78,180,"dark",function()
+        if D.IsRunning() then return end
+        if layoutView then
+            if #layoutPreview.items>1 then layoutSelected=layoutSelected%#layoutPreview.items+1 end
+            RenderLayout(nil,true);return
+        end
+        if resourceView then
+            A.ResetResourceSentinel();RenderResources("Baseline cleared. Memory samples are retained separately.");return
+        end
+    end)
+    advancedAction:Hide()
+    -- Advanced action only: no Basic/Technical report switch.
+    details=Button("Sample memory",390,78,184,"dark",function()
+        if D.IsRunning() then return end
+        if layoutView then
+            local _,message=ns.LayoutRecovery.Undo();RenderLayout(message);return
+        end
+        if resourceView then
+            local _,message=A.SampleResourceMemory();RenderResources(message);return
+        end
+    end)
+    details:Hide()
+    resources=Button("Resource check",582,78,158,"dark",function()
+        if D.IsRunning() then return end
+        if resourceView then Render() else RenderResources() end
+    end)
+    local bottom=Style.Text(frame,"",12,C.text)
+    bottom:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",20,49)
+    bottom:SetText(Tr("Nothing is sent automatically. Review your report before sharing."))
+    layoutRecovery=Button("Layout recovery",0,0,158,"dark",function()
+        if D.IsRunning() then return end
+        if layoutView then Render() else RenderLayout() end
+    end)
+    layoutRecovery:ClearAllPoints();layoutRecovery:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-20,48)
+    local function Footer(label,x,w,plate,fn)
+        local b=Button(label,x,0,w,plate,fn)
+        b:ClearAllPoints();b:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",x,16)
+        return b
+    end
+    copy=Footer("Copy report",20,180,"gold",function()
+        if D.IsRunning() or not shareText then return end
+        if localDetail and not confirmLocal then
+            confirmLocal=true;copy.label:SetText(Tr("Confirm copy"))
+            status:SetText(Tr("Technical details may include names or private errors. Confirm after reviewing."))
+            return
+        end
+        if not localDetail then
+            -- Refresh any cleared/expired/disabled history before selecting
+            -- the report. Never select a stale private or separate export.
+            local current=D.BuildShareReport(D.GetLast())
+            if not current or not D.IsShareReport(current) then status:SetText(Tr("Run a new scan to create a valid report."));return end
+            if current~=shareText then Render() end
+        end
+        confirmLocal=false;copy.label:SetText(Tr(localDetail and "Copy details" or "Copy report"))
+        box:SetFocus();box:HighlightText()
+        status:SetText(Tr("Report selected. Press Ctrl+C, then paste into the Discord bug-report forum or a GitHub issue."))
+    end)
+    availability=Footer("Feature availability",212,202,"dark",function()
+        if D.IsRunning() or not ns.Client.GetFeatureCapabilities then return end
+        local s=ns.Client.GetFeatureCapabilities(true)
+        SetText(ns.Client.FormatFeatureCapabilities(s),nil,false)
+        status:SetText(Tr("Current availability • re-open this view to refresh. No gameplay tests performed."))
+        copy.label:SetText(Tr("Copy report"))
+        RefreshButtons()
+    end)
+    triage=Footer("Issue summary",422,196,"dark",function()
+        if D.IsRunning() then return end
+        if triageView then Render();return end
+        local r=D.GetLast()
+        if not r or not r.triage then return end
+        SetText(D.BuildTriageReport(r),nil,false);triageView=true
+        status:SetText(Tr("Issue summary and session timeline. Local evidence; live behavior not verified."))
+        copy.label:SetText(Tr("Copy report"))
+        RefreshButtons()
+    end)
+    Footer("Close",626,114,"hall",function() frame:Hide() end)
+    frame:SetScript("OnHide",function()
+        D.CancelPending();box:ClearFocus();frame:StopMovingOrSizing()
+    end)
+    frame:SetScript("OnShow",Render)
+    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    frame:SetScript("OnEvent",function() if frame:IsShown() then frame:Hide() end end)
+    if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedDiagnosticsWindow") end
+    if ns.Controller then ns.Controller.RegisterWindow(frame) end
+end
+function View.Open()
+    if not frame then Build() end
+    local scale=math.min(1,(UIParent:GetWidth()-30)/760,(UIParent:GetHeight()-30)/560)
+    frame:SetScale(math.max(.35,scale))
+    frame:Show();frame:Raise()
+end
+function View.OpenRecovery()
+    if not ns.LayoutRecovery then return end
+    View.Open()
+    if not ns.Diagnostics.IsRunning() and View.ShowRecovery then View.ShowRecovery() end
+end
+ns.Search.Register("diagnostics:open","Diagnostics","Addon Status",
+    "Report a problem, addon health, captured Lua errors, copy support report",View.Open)

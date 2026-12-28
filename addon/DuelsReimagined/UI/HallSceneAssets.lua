@@ -1,0 +1,3 @@
+local _,ns=...
+-- All six approved rank scenes are included in this package.
+ns.HallRankArtworkInstalled=true

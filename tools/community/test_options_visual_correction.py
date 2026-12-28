@@ -1,0 +1,45 @@
+"""Approved card, icon, corner and shell correction contracts (not live WoW proof)."""
+from pathlib import Path
+import hashlib
+import struct
+import unittest
+ROOT=Path(__file__).resolve().parents[2]/"addon"/"DuelsReimagined"
+def source(p):return (ROOT/p).read_text(encoding="utf-8")
+class OptionsVisualCorrectionTests(unittest.TestCase):
+    def test_banner_inlays_keep_chrome_on_the_card_frame(self):
+        b=(Path(__file__).resolve().parent/"artwork"/"DuelOptionsBanner.png").read_bytes()
+        self.assertEqual(b[:8],bytes([137,80,78,71,13,10,26,10]))
+        self.assertEqual(struct.unpack_from(">IIBB",b,16),(2048,256,8,6))
+        self.assertEqual(hashlib.sha256(b).hexdigest(),
+            "1981b7fc18b5c0e77a5079470524624e2f329fec8a7093e9237279ea5a4755c9")
+        o=source("UI/Options.lua")
+        self.assertNotIn('Style.Plate(band,"cardHeading"',o)
+        self.assertIn('seam:SetHeight(Style.Pixel(band,1))',o)
+        self.assertIn('band:SetPoint("TOPLEFT",card,"TOPLEFT",1,-1)',o)
+        self.assertIn('band:SetPoint("TOPRIGHT",card,"TOPRIGHT",-1,-1)',o)
+        self.assertIn('function appearance:Relayout(width)',o)
+    def test_legible_gold_symbols_preserve_native_tab_interaction(self):
+        b=(ROOT/"Media/Skin/DuelTabIcons.tga").read_bytes()
+        self.assertEqual(struct.unpack_from("<HH",b,12),(128,64))
+        self.assertEqual((b[2],b[16],b[17]),(2,32,0x28))
+        self.assertEqual(hashlib.sha256(b).hexdigest(),
+            "6a15481f315ab81a7b20f7b5a594080dc93db4bf057ff3708761ad102e8879dd")
+        n=source("UI/Navigation.lua")
+        self.assertIn("glyph:SetSize(28, 28)",n)
+        self.assertIn('sub:SetScript("OnClick", function()\n            if ns.InterfaceAudio and PageAvailable(sections[index],sections[index].pages[pageIndex]) then\n                ns.InterfaceAudio.UserClick("click")\n            end\n            Select(index,pageIndex)\n        end)',n)
+        self.assertIn('item.plate:SetStyle(active and "gold" or "dark")',n)
+    def test_background_does_not_occupy_external_border_pixels(self):
+        w=source("UI/Window.lua")
+        self.assertIn("    inset=5,",w)
+        self.assertIn("if interior.SetClipsChildren then interior:SetClipsChildren(true) end",w)
+        self.assertNotIn("frame:SetClipsChildren(true)",w)
+        self.assertIn('Style.Plate(rim, "shellCopper"',source("UI/Chrome.lua"))
+    # Shared resize artwork and input lifecycle are covered by test_resize_corner.py.
+
+    def test_superseded_media_not_shipped(self):
+        for name in ("DuelOptionsExactBanners.png","DuelCategoryIcons.tga",
+                     "DuelForgedResizeCorner.png","DuelOptionsCompleteBanners.png",
+                     "DuelPremiumCategoryIcons.tga","DuelSculptedCopperCorner.png"):
+            self.assertFalse((ROOT/"Media/Skin"/name).exists())
+if __name__ == "__main__":
+    unittest.main()
