@@ -19,7 +19,15 @@ p.seat="armed";j=J.Project(p);assert(j.primary.key=="offer" and j.current.selfSt
 p.assignmentStatus="Both players ready";j=J.Project(p);assert(j.current.peerStatus=="Ready")
 p.offline={match="M2",remaining=272};p.graceStatus="Reconnecting 04:32";j=J.Project(p);assert(j.status=="Waiting for reconnect" and j.hint==p.graceStatus)
 p.offline=nil;p.assignmentStatus=nil;p.seat="reported";j=J.Project(p);assert(j.primary.key=="report")
+p.seat="armed";p.expiredReady=true;j=J.Project(p)
+assert(j.primary.key=="sync" and j.status=="Readiness expired" and not j.current.bothReady)
+p.seat=nil;p.expiredReady=nil;p.awaitingResult=true;j=J.Project(p)
+assert(j.primary.key=="sync" and j.status=="Awaiting result confirmation")
+p.awaitingResult=nil
 p.match=nil;p.seat=nil;p.offer=nil
+p.state="unresolved";p.bracket.rounds[2][1].unresolved=true;p.bracket.rounds[2][1].state="done"
+j=J.Project(p);assert(j.status=="No winner" and j.lost==0 and j.won==1 and j.nodes[5].detail=="No winner")
+p.state=nil;p.bracket.rounds[2][1].unresolved=nil
 p.bracket.rounds[2][1].state="done";p.bracket.rounds[2][1].winner="C";p.bracket.rounds[2][1].wins={2,1}
 j=J.Project(p);assert(j.eliminated and j.lost==1 and j.duelsLost==2 and j.primary.label=="Continue Watching")
 p.bracket.rounds[1][1].bye=true;j=J.Project(p);assert(j.won==0 and j.duelsWon==1 and j.nodes[4].detail=="Bye · advanced")

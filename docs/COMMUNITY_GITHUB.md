@@ -1,8 +1,8 @@
 # Duels Reimagined — Community and GitHub
 
-GitHub only for now; Discord integrations are deliberately out of scope.
+GitHub Issues is the credit source. Link CurseForge reports there. For Discord reports, ask the reporter to file an issue or agree how they want to be credited. Never copy a private conversation or assume a Discord name matches a GitHub account.
 
-## What the Community page will show
+## What the Community page shows
 
 Four equally important categories, designed for the Duels Reimagined UI:
 
@@ -15,7 +15,7 @@ Zero names is a valid state. No placeholder names, sample statistics, simulated 
 
 ## GitHub issue forms
 
-The forms in `.github/ISSUE_TEMPLATE/` are prepared on **develop**:
+The forms in `.github/ISSUE_TEMPLATE/` are available on **main**:
 
 - [Report a bug](https://github.com/HandiMain/wow-duels-reimagined/issues/new?template=bug-report.yml)
 - [Suggest an idea](https://github.com/HandiMain/wow-duels-reimagined/issues/new?template=feature-request.yml)
@@ -38,6 +38,6 @@ The forms in `.github/ISSUE_TEMPLATE/` are prepared on **develop**:
 
 The generator uses Python's standard library and the GitHub REST API. It fetches all pages of issues/PRs, validates and filters them, resolves aliases/exclusions, and writes reproducible Lua. If GitHub fails or pagination becomes incomplete it **fails without replacing the previously generated file**. This is a build-time operation; the in-game addon has no token, Internet API or community SavedVariables.
 
-The `.github/workflows/community-credits.yml` workflow runs on relevant `develop` pushes. Once the workflow is **explicitly approved and promoted to main**, issue events, merged PRs and its weekly schedule can trigger it; its output is committed **only to develop** and never auto-published to main. No new branches, PRs or releases are created. The repository may need GitHub Actions enabled and workflow token write access for direct credits commits. Check branch rules if pushes are rejected.
+After the local workflow is promoted with the addon source, relevant main pushes, issue changes, merged pull requests, manual runs and the weekly schedule build against main. The old workflow wrote to develop. The new one uses read-only permissions. It verifies the original tree and any changed candidate and skips stale candidates if main advances. Only a successful candidate produces a credits.patch artifact in the verification report. The live addon never fetches it.
 
-Do not merge to `main` automatically. Test the workflow and review generated identities before release. No automatic rewards, money, rankings, or player data are ever derived from GitHub Issues.
+Before tagging an update, review the newest successful run against the current main commit. Review public names, labels and counts. Check the patch with git apply --check and apply it only to the matching Credits.lua. If the file or credits config diverges, regenerate from GitHub instead. Regenerate BuildIdentity from the actual release files and repeat verification before promoting to main. An unchanged snapshot needs no patch. No automatic rewards, publication or pushes.

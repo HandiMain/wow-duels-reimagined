@@ -51,6 +51,8 @@ function T.Agreement(emit)
                 local ranked=m[1]=="R"
                 assert(x.candidate==ranked and y.candidate==ranked and x.practice==(not ranked) and y.practice==(not ranked))
                 assert(ranked or (x.session==nil and y.session==nil))
+                if ranked then assert(not x.practiceSession and not y.practiceSession)
+                else assert(x.practiceSession and x.practiceSession==y.practiceSession) end
                 assert(x.requestedMode==m[1] and y.requestedMode==m[1])
             end
         end)

@@ -499,7 +499,7 @@ local function ProgressionDetail()
         or type(n)~="number" or n<0 or (n>used and used<limit) or n~=math.floor(n)
         or view.historyLimit~=limit or view.historyFull~=(used==limit)
         -- V1 totals must be possible for this many qualifying outcomes.
-        or view.totalXP<n*100 or view.totalXP>n*125 or view.totalXP%25~=0 then
+        or not H.PossibleTotal(n,view.totalXP) then
         return "FAIL",progressionText.invalid
     end
     for key,value in pairs(expected) do

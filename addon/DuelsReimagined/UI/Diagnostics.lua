@@ -108,7 +108,7 @@ local function Build()
         local r=D.GetLast()
         status:SetText(r and Fmt("Scan complete: %s",Tr(r.status=="PASS" and "No issues in available checks" or r.status=="WARN" and "Review recommended" or "Issues found")) or Tr("Run a scan to create a report for support."))
         local share=D.BuildShareReport(r)
-        SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste into Discord support or a GitHub issue.\n\nThe report includes recent local diagnostic history and privacy-filtered technical details."),share)
+        SetText(share or Tr("1. Run Scan.\n2. Select Copy Report and press Ctrl+C.\n3. Paste into the Discord bug-report forum or a GitHub issue.\n\nThe report includes recent local diagnostic history and privacy-filtered technical details."),share)
         copy.label:SetText(Tr("Copy report"))
         RefreshButtons()
     end
@@ -199,7 +199,7 @@ local function Build()
         end
         confirmLocal=false;copy.label:SetText(Tr(localDetail and "Copy details" or "Copy report"))
         box:SetFocus();box:HighlightText()
-        status:SetText(Tr("Report selected. Press Ctrl+C, then paste into Discord support or a GitHub issue."))
+        status:SetText(Tr("Report selected. Press Ctrl+C, then paste into the Discord bug-report forum or a GitHub issue."))
     end)
     availability=Footer("Feature availability",212,202,"dark",function()
         if D.IsRunning() or not ns.Client.GetFeatureCapabilities then return end

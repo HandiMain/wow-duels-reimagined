@@ -14,7 +14,7 @@ local function BindText(region,source)
     return region
 end
 
-local GITHUB = "https://github.com/HandiMain/wow-duels-reimagined/issues/new?template="
+local GITHUB = ns.CommunitySharing.ProjectPage().."/issues/new?template="
 local LINKS = {
     bug = GITHUB .. "bug-report.yml",
     idea = GITHUB .. "feature-request.yml",

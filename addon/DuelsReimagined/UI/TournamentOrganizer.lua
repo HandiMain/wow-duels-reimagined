@@ -40,6 +40,16 @@ function O.Control(p,m)
     if p.offline then
         Add("Participant disconnected",Fmt("%s · %s remaining",Name(p.offline.player),Clock(p.offline.remaining)),"warning","brackets")
     end
+    if p.review then
+        local r=p.review
+        if r.remaining>0 then
+            Add(p.replayAvailable and "Waiting for replay agreement" or "Waiting for the missing result",
+                Fmt("Review in %s",Clock(r.remaining)),"warning","brackets")
+        else
+            Add("No winner",L(r.unconfirmed and "Final confirmation missing for 30 minutes. Closing saves the log without a champion."
+                or "Neither player advances. An empty final ends without a champion."),"warning","resolve "..r.token)
+        end
+    end
     if b and b.dispute then Add("Result disputed",Match(b.dispute.match) or L("Review the bracket and recovery controls."),"warning","brackets")end
     if p.held then Add("Tournament paused",L("Matching participant acknowledgements required before resuming."),"warning","resume")end
     if p.canCommunicate~=true then Add("Communication unavailable",L("Wait until the organizer connection is available."),"warning",nil)end
@@ -48,8 +58,12 @@ function O.Control(p,m)
     elseif b and b.state=="completed" then
         Add("Tournament complete",Name(b.champion),"info","brackets")
     elseif b and not p.held and b.state~="disputed" and not p.offline and p.canCommunicate==true then
-        if p.assigned then
-            Add(p.assignmentStatus=="Both players ready" and "Both players ready" or "Awaiting readiness",Match(p.selected) or L("Current assignment"),"info","brackets")
+        if p.awaitingResult then
+            Add("Awaiting result confirmation",L("One result received. Waiting for the other duelist."),"info","brackets")
+        elseif p.assigned then
+            Add(p.assignmentStatus=="Both confirmations received" and "Both confirmations received"
+                or p.assignmentStatus=="Both players ready" and "Both players ready" or "Awaiting readiness",
+                Match(p.selected) or L("Current assignment"),"info","brackets")
         elseif p.selected then Add("Match available to assign",Match(p.selected) or L("Open the current bracket."),"info","assign")end
         if type(p.readyCount)=="number" and p.readyCount>0 then Add("Ready bracket matches",tostring(p.readyCount),"info","brackets")end
     elseif not b then
@@ -112,13 +126,18 @@ function O.Project(p,query,filter)
     if private then
         local enabled=p.canCommunicate==true
         if not bracket then Add("start","Start Tournament",enabled and ready and m.checked>=2,"Wait for scheduled start and two checked-in players.",true)
+        elseif p.review then
+            if p.review.remaining==0 then
+                Add("resolve "..p.review.token,"Close Without Winner",enabled,"Communication unavailable.",true)
+            end
+            if p.review.unconfirmed then Add("finalize","Finalize Results",enabled,"Finalist acknowledgements required.",true) end
         elseif p.held then Add("resume","Resume Tournament",enabled,"Matching organizer-log acknowledgements required.",true)
         elseif complete then
             if not p.finalized then Add("finalize","Finalize Results",enabled,"Finalist acknowledgements required.",true) end
         else
-            Add("assign","Assign Match",enabled and not p.assigned and p.selected~=nil,"No unassigned ready match.")
+            Add("assign","Assign Match",enabled and bracket.state=="running" and not p.assigned and p.selected~=nil,"No unassigned ready match.")
             Add("feature","Next Featured Match",enabled and (p.readyCount or 0)>1,"No other ready match.")
-            Add("hold","Pause Tournament",enabled,"Communication unavailable.")
+            Add("hold","Pause Tournament",enabled and not p.awaitingResult,p.awaitingResult and "Waiting for both results." or "Communication unavailable.")
             Add("broadcast",p.broadcast and "Exit Broadcast" or "Broadcast View",enabled,"Communication unavailable.")
         end
         if not bracket then Add("cancel","Cancel Tournament",enabled,"Communication unavailable.") end
@@ -554,7 +573,9 @@ function O.New(parent,callbacks)
             local action=model.actions[i];b:SetShown(action~=nil)
             if action then
                 local confirmation=p.event.id..":"..action.key
-                local label=confirm==confirmation and ("Confirm "..(action.key=="hold" and "Pause" or "Cancel")) or action.label
+                local resolving=action.key:sub(1,8)=="resolve "
+                local confirmLabel=resolving and "Confirm No Winner" or action.key=="hold" and "Confirm Pause" or "Confirm Cancel"
+                local label=confirm==confirmation and confirmLabel or action.label
                 b.label:SetText(Tr(label));b:SetEnabled(action.enabled);b:SetAlpha(action.enabled and 1 or .5)
                 At(b,actions,12+((i-1)%2)*(bw+10),54+math.floor((i-1)/2)*43,bw,37)
                 b.reason=action.reason and Tr(action.reason);b.caption=Tr(label)
@@ -563,7 +584,7 @@ function O.New(parent,callbacks)
                 end) end
                 b:SetScript("OnClick",function()
                     search:ClearFocus();W.CloseChoices()
-                    if (action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(Tr(action.key=="hold" and "Confirm Pause" or "Confirm Cancel"));return end
+                    if (resolving or action.key=="cancel" or action.key=="hold") and confirm~=confirmation then confirm=confirmation;b.label:SetText(Tr(confirmLabel));return end
                     confirm=nil;callbacks.action(action.key)
                 end)
             end

@@ -55,6 +55,18 @@ class NotificationTests(unittest.TestCase):
         self.assertNotIn('ns.Notifications.PreviewPromotion()',read("UI/Options.lua"))
         self.assertTrue((ROOT/"Media/Skin/RankPromotionArt.tga").is_file())
 
+    def test_studio_offers_one_rank_reveal(self):
+        studio=read("UI/OptionsPreview.lua")
+        states=studio.split("notification={{",1)[1].split("boundary={{",1)[0]
+        self.assertEqual(states.count('key="placement"'),1)
+        self.assertNotIn('key="promotion"',states)
+        self.assertIn('if k=="notification" and s=="promotion" then s="placement" end',studio)
+        self.assertIn("ns.RankReveal.Preview(syncSounds)",studio)
+        self.assertNotIn("OptionsPreview.PreviewRank(",read("UI/Options.lua"))
+        preview=read("UI/RankReveal.lua").split("function R.Preview(",1)[1].split("function R.Replay(",1)[0]
+        self.assertNotIn("tier",preview)
+        self.assertNotIn("samples",preview)
+
     def test_milestone_celebrations_use_shared_view_and_queue(self):
         u,c,p=(read("UI/Notifications.lua"),read("UI/NotificationContent.lua"),read("UI/OptionsPreview.lua"))
         for marker in ('local function Pose(m,p)', 'oldRankArt.Paint(m.oldRank)',
@@ -140,12 +152,12 @@ class NotificationTests(unittest.TestCase):
         self.assertIn('if sample then lastPreviewSound=now elseif warning',n)
         self.assertIn('Audio.Stop("notificationPreview")',n)
 
-    def test_original_promotion_sound_and_lifetime(self):
+    def test_promotion_sound_and_lifetime(self):
         import hashlib
         sound=(ROOT/"Media/Sounds/Notifications/RankPromotion.mp3").read_bytes()
-        self.assertEqual(len(sound),257280)
+        self.assertEqual(len(sound),65350)
         self.assertEqual(hashlib.sha1(b"blob "+str(len(sound)).encode()+b"\0"+sound).hexdigest(),
-                         "80476e35942961d0dd732b78d81fc4637239c927")
+                         "fdbd9da857f3bbb6fa3ac8ebef05e327a7702807")
         u=read("UI/Notifications.lua")
         self.assertIn("local PROMOTION_SOUND_SECONDS=8.04",u)
         self.assertIn("PROMOTION_SOUND_SECONDS+2",u)
@@ -154,8 +166,12 @@ class NotificationTests(unittest.TestCase):
         import hashlib,struct
         def blob(data):
             return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
+        for name,expected in {"General":"2ffad6f66b3dfe2f692a8dddbc4ab1bfc617d6c8",
+                              "Record":"edcb5efec0a17124719a9448b34eb587ca14191f",
+                              "Tournament":"9b8c707f20ab5e5d38121cf887ffd7c60788908c"}.items():
+            self.assertEqual(blob((ROOT/f"Media/Sounds/Notifications/{name}.mp3").read_bytes()),expected)
         sound=(ROOT/"Media/Sounds/Notifications/Achievement.mp3").read_bytes()
-        self.assertEqual(blob(sound),"ef355c8d9ba8721fad79df44a03f581bfdb0be81")
+        self.assertEqual(blob(sound),"c265cfe6ef304c9e8f2a75aa4160e43c34e29037")
         art=(ROOT/"Media/Skin/AchievementNotificationArt.png").read_bytes()
         self.assertEqual(blob(art),"3fe53bb5c77bccfda64ae9c0ef253ff4526be1df")
         self.assertEqual(struct.unpack(">II",art[16:24]),(1024,512))
@@ -179,9 +195,9 @@ class NotificationTests(unittest.TestCase):
     def test_warning_compact_art_and_preview(self):
         import hashlib,struct
         sound=(ROOT/"Media/Sounds/Notifications/Warning.mp3").read_bytes()
-        self.assertEqual(len(sound),39288)
+        self.assertEqual(len(sound),25121)
         self.assertEqual(hashlib.sha1(b"blob "+str(len(sound)).encode()+b"\0"+sound).hexdigest(),
-                         "11bf2980e268ab6d738878d92a28429ae11f030e")
+                         "aa3178ebda3c825a193bf8d8f8c28afb973f3efa")
         art=(ROOT/"Media/Skin/WarningNotificationArt.png").read_bytes()
         self.assertEqual(struct.unpack(">II",art[16:24]),(1024,256))
         self.assertEqual(hashlib.sha1(b"blob "+str(len(art)).encode()+b"\0"+art).hexdigest(),"d40e0f76abfdc885ea5fb71321cc625611f18003")

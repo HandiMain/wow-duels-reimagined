@@ -49,6 +49,14 @@ class CommunityCreditsTests(unittest.TestCase):
             "communityIdeas": 1, "specialThanks": 1,
         })
 
+    def test_only_completed_issue_closures_award_verified_credit(self):
+        for reason in ("duplicate", "not_planned", None, "unknown"):
+            with self.subTest(reason=reason):
+                issue = dict(self.issues[0], state_reason=reason)
+                data = build_data(self.config, [issue], [], "HandiMain/wow-duels-reimagined")
+                self.assertEqual(data["bugHunters"], [])
+                self.assertEqual(data["stats"]["bugReports"], 1)
+
     def test_bot_duplicates_and_invalid_are_excluded(self):
         self.issues[0]["labels"].append({"name": "invalid"})
         self.assertEqual(build_data(self.config, self.issues, self.pulls,

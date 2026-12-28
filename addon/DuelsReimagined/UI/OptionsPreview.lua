@@ -83,8 +83,8 @@ local states={
     showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},
         {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},{key="rematch",label="Rematch"}},
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
-    notification={{key="update",label="Update"},{key="promotion",label="Rank promotion"},
-        {key="placement",label="First rank earned"},{key="record",label="Personal record"},
+    notification={{key="update",label="Update"},{key="placement",label="Rank cinematic"},
+        {key="record",label="Personal record"},
         {key="achievement",label="Achievement"},{key="legendary",label="Legendary achievement"},
         {key="advancement",label="Tournament advancement"},{key="warning",label="Warning"}},
     boundary={{key="inside",label="Safe"},{key="near",label="Approaching"},{key="outside",label="Outside"},{key="return",label="Returning"}}
@@ -383,6 +383,18 @@ function P.Create(parent,onClose)
     })
     returnEvents:SetScript("OnEvent",function()returner.Cancel()end)
     ns.Window.frame:HookScript("OnShow",function()returner.Cancel()end)
+    local function PreviewRank(anchor)
+        if not CanPlay() then
+            if ns.Feedback then ns.Feedback.Toast(Tr("Finish your duel or combat first"),anchor) end
+            return
+        end
+        Stop();StopWorld()
+        local ok,why=ns.RankReveal.Preview(syncSounds)
+        if ok then
+            returner.Begin("rank")
+            ns.Window.Toggle()
+        elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),anchor) end
+    end
     function P.WorldPreviewFinished(owner)return returner.Complete(owner)end
     function P.WorldPreviewCancelled(owner)return returner.Cancel(owner)end
     local function Context()
@@ -392,7 +404,10 @@ function P.Create(parent,onClose)
         if kind=="wheel" then return false
         elseif kind=="flow" then return #P.FlowStages(flow.mode,state,S.Get)>0
         elseif kind=="result" then return S.Get("duelResultVisual")
-        elseif kind=="notification" then return S.Get("notificationEnabled")
+        elseif kind=="notification" then
+            if (state=="achievement" or state=="legendary") and S.Get("achievementNotices")==false then return false end
+            if state=="record" and S.Get("recordFrequency")=="off" then return false end
+            return state=="placement" or S.Get("notificationEnabled")
         elseif kind=="boundary" then return S.Get("boundaryEnabled")
         else return S.GetCountdown(Context(),"duelCountdownVisual") end
     end
@@ -509,7 +524,14 @@ function P.Create(parent,onClose)
             end
         else scene=ActiveScene();scene.Paint(state,p or 1) end
         scene:SetShown(Enabled()==true)
-        hint:SetText(Tr(Enabled() and "Sample only · no duel activity" or "Enable this effect to preview it."))
+        if not playing then
+            local seconds=kind=="result" and ns.DuelResult.ReadingTime(false)
+                or kind=="notification" and ns.Notifications.SampleReadingTime(state)
+            if not Enabled() and kind=="notification" and S.Get("notificationEnabled") then hint:SetText(Tr("Enable this alert in Options under Duel Widget."))
+            elseif not Enabled() then hint:SetText(Tr("Enable this effect to preview it."))
+            elseif seconds then hint:SetText(Fmt("Reading time: %s seconds",string.format("%.1f",seconds)))
+            else hint:SetText(Tr("Sample only · no duel activity")) end
+        end
         play:SetEnabled(Enabled()==true and CanPlay())
     end
     local function GuardPreview()
@@ -523,6 +545,7 @@ function P.Create(parent,onClose)
         end)
     end
     local function IsInGamePreview(k)
+        if k=="notification" and state=="placement" then return false end
         return k=="countdown" or k=="showdown" or k=="ranked" or k=="result" or k=="notification"
     end
     function f.Refresh()
@@ -539,6 +562,8 @@ function P.Create(parent,onClose)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
+        -- Old search links open the same Aspirant example.
+        if k=="notification" and s=="promotion" then s="placement" end
         local nextState=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
         if colorEditor and colorEditor:IsShown() and P.ColorDraftContextChanged(kind,state,k,nextState,ns.DuelCountdown.CinematicContext) then
             colorEditor.Cancel()
@@ -604,6 +629,7 @@ function P.Create(parent,onClose)
     play:SetScript("OnClick",function()
         if kind=="flow" and playing then Stop();Paint();return end
         if kind=="wheel" or not CanPlay() or not Enabled() then return end
+        if kind=="notification" and state=="placement" then PreviewRank(play);return end
         if kind=="flow" then
             Stop();StopWorld()
             if not C_Timer or type(C_Timer.NewTimer)~="function" then return end

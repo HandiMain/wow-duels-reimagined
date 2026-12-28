@@ -28,7 +28,8 @@ function G.NewSimulated(scope,match,token,read,resolve,submit)
         or not Guid(m.a) or not Guid(m.b) or m.a==m.b then return nil end
     local a,b,event,term,controller=m.a,m.b,v.event,c.term,c.coordinator
     local game=m.wins[1]+m.wins[2]+1
-    local attempt=m.replayedGame==game and 1 or nil
+    local attempt=ns.TournamentBracket.Attempt(m,game)
+    if attempt==0 then attempt=nil end
     if m.games[game] then return nil end
     local session="t"..term.."-"..match.."-"..game.."-"..(attempt or 0)..":"..token
     local evidence="T:"..session
@@ -47,7 +48,7 @@ function G.NewSimulated(scope,match,token,read,resolve,submit)
         local view,control=read();local row=Find(view,match)
         if not row or not control or control.paused or control.event~=event or view.event~=event
             or control.term~=term or control.coordinator~=controller or row.a~=a or row.b~=b
-            or row.wins[1]+row.wins[2]+1~=game or (row.replayedGame==game and 1 or nil)~=attempt then
+            or row.wins[1]+row.wins[2]+1~=game or ns.TournamentBracket.Attempt(row,game)~=(attempt or 0) then
             Close();return nil
         end
         return row

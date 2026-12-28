@@ -1,5 +1,5 @@
 local _,ns=...
--- Character Sheet and Inspect share one read-only companion and placement owner.
+-- Character Sheet and Inspect share one read-only profile and placement owner.
 -- Only this module positions its own panel; native and provider frames are read-only.
 local I={};ns.InspectCompanion=I
 local S,C,R=ns.Style,ns.Style.color,ns.RuntimeSafety
@@ -16,7 +16,7 @@ end
 local function Visible(frame)
     return frame and Read(frame.IsVisible,frame)==true
 end
--- All rectangles use UIParent units, including independently scaled panels.
+-- Convert independently scaled rectangles to a shared root (UIParent or sheet).
 function I.Rect(frame,rootScale)
     if not frame or not Finite(rootScale) or rootScale<=0 then return end
     local ok,x,y,w,h=R.ReadFive(frame.GetRect,frame)
@@ -87,6 +87,129 @@ local hooked,inspectHooked,panel,compactButton
 local characterHooks={}
 local boundGuid,requestedGuid,elapsed,dataElapsed,lastKey,lastDock
 local activeMode,localSummary,localDirty=nil,nil,true
+-- Both character sheets have a horizontal sidebar selector. Its buttons can
+-- be reparented or extended by other addons. Never change their layout or state.
+local tab,embedded,selected
+local watched=setmetatable({},{__mode="k"})
+local function CloseTab()
+    if not selected then return end
+    selected=false
+    tab.glow:Hide()
+    if embedded then embedded:Hide() end
+    lastKey=nil
+end
+local function ToggleTab()
+    if not Safe() or Visible(hooked) or not I.CharacterVisible()
+        or not ns.Settings.Get("inspectCompanionEnabled") then return end
+    if selected then CloseTab() else selected=true;tab.glow:Show() end
+    I.Refresh()
+end
+local function MakeTab(sheet)
+    local b=CreateFrame("Button",nil,sheet)
+    b:Hide();b:SetFrameLevel(sheet:GetFrameLevel()+30)
+    b.Icon=b:CreateTexture(nil,"ARTWORK");b.Icon:SetAllPoints()
+    b.Icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
+    local function Glow(layer,alpha)
+        local g=b:CreateTexture(nil,layer)
+        g:SetAllPoints();g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        g:SetTexCoord(.19,.81,.19,.81);g:SetBlendMode("ADD");g:SetVertexColor(1,.74,.22,alpha)
+        return g
+    end
+    b.glow=Glow("OVERLAY",.95);b.glow:Hide();Glow("HIGHLIGHT",.6)
+    b:SetScript("OnClick",ToggleTab)
+    if ns.Tooltips then ns.Tooltips.Bind(b,function()return {title=L("Duelist Profile")}end) end
+    if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Character profile tab",b) end
+    return b
+end
+-- First try immediately after the native buttons, then before them. Advance
+-- past each obstruction, shrinking only our icon if either end is tight.
+function I.FindTabSlot(pane,first,last,occupied)
+    local cy=(first.t+first.b)/2
+    local size=math.min(36,first.t-first.b,first.r-first.l)
+    for w=size,24,-2 do
+        local y=cy+w/2
+        for direction=1,-1,-2 do
+            local x=direction==1 and last.r+5 or first.l-w-5
+            while x>=pane.l+3 and x+w<=pane.r-3 do
+                local nextX=x
+                for _,q in ipairs(occupied) do
+                    if x<q.r+3 and x+w>q.l-3 and y>q.b and y-w<q.t then
+                        nextX=direction==1 and math.max(nextX,q.r+4) or math.min(nextX,q.l-w-4)
+                    end
+                end
+                if x==nextX then return x,y,w end
+                x=nextX
+            end
+        end
+    end
+end
+local function Watch(button)
+    if watched[button] or not button.HookScript then return end
+    local event=Read(button.HasScript,button,"OnClick") and "OnClick" or "OnMouseUp"
+    if pcall(button.HookScript,button,event,CloseTab) then watched[button]=true end
+end
+local function LayoutTab(sheet)
+    local row=_G.PaperDollSidebarTabs
+    local host=ns.Client.IsRetail() and (_G.CharacterFrameInsetRight or sheet.InsetRight) or sheet.RightPaneHost
+    if not Visible(row) or not Visible(host) or Read(sheet.IsRightPaneCollapsed,sheet) then return end
+    local scale=Read(sheet.GetEffectiveScale,sheet)
+    local box,pane=I.Rect(sheet,scale),I.Rect(host,scale)
+    -- Some Retail skins resize the inset separately and put the native
+    -- tab strip above it. Measure the live controls without moving them.
+    local skinned=ns.Client.IsRetail() and (Loaded("ChonkyCharacterSheet") or Loaded("EllesmereUIBlizzardSkin"))
+    local pad=skinned and 64 or 8
+    if not box or not pane or pane.l<(box.l+box.r)/2 or pane.r>box.r+(skinned and 300 or 8)
+        or pane.b<box.b-pad or pane.t>box.t+pad then return end
+    local occupied,buttons,first,last={},{},nil,nil
+    for i=1,4 do
+        local button=_G["PaperDollSidebarTab"..i]
+        if Visible(button) then
+            local r=I.Rect(button,scale)
+            if not r then return end
+            Watch(button);buttons[#buttons+1]=button
+            if not first or r.l<first.l then first=r end
+            if not last or r.r>last.r then last=r end
+            occupied[#occupied+1]=r
+        end
+    end
+    if not first or first.r<pane.l or last.l>pane.r or first.b>pane.t+(skinned and 48 or 24) then return end
+    local function Collect(parent)
+        if not parent or not parent.GetChildren then return end
+        local children={pcall(parent.GetChildren,parent)}
+        if not children[1] then return end
+        for i=2,#children do
+            local f=children[i]
+            if R.Accessible(f) and f and f~=tab and f~=row and f~=host and f~=embedded
+                and not Read(f.IsForbidden,f) and Visible(f) then
+                local r=I.Rect(f,scale)
+                if r and r.t>first.b and r.b<first.t and r.r>pane.l and r.l<pane.r
+                    and (parent==row or r.t-r.b<80 or Read(f.IsObjectType,f,"Button")) then
+                    local _,_,anchor=R.ReadFive(f.GetPoint,f,1)
+                    if not tab or anchor~=tab then occupied[#occupied+1]=r end
+                    if Read(f.IsObjectType,f,"Button") then Watch(f) end
+                end
+            end
+        end
+    end
+    Collect(row);Collect(host);Collect(sheet);Collect(_G.PaperDollFrame)
+    for _,button in ipairs(buttons) do Collect(button) end
+    local x,y,w=I.FindTabSlot(pane,first,last,occupied)
+    if not x then return end
+    local top=math.min(pane.t,first.b-8)
+    local width,height=pane.r-pane.l-6,top-pane.b-4
+    if width<165 or height<290 or width>(skinned and 440 or 360) or first.t>box.t+(skinned and 70 or 2) or first.b<pane.b then return end
+    if not tab then tab=MakeTab(sheet) end
+    local level=math.max(sheet:GetFrameLevel()+30,(Read(row.GetFrameLevel,row) or 0)+3,(Read(host.GetFrameLevel,host) or 0)+3)
+    if Read(tab.GetFrameLevel,tab)~=level then tab:SetFrameLevel(level) end
+    x,y=x-box.l,y-box.t
+    if tab.drX~=x or tab.drY~=y or tab.drW~=w then
+        tab:ClearAllPoints();tab:SetPoint("TOPLEFT",sheet,"TOPLEFT",x,y);tab:SetSize(w,w)
+        tab.drX,tab.drY,tab.drW=x,y,w
+    end
+    tab.x,tab.y,tab.width,tab.height=pane.l-box.l+3,box.t-top,width,height
+    tab:Show()
+    return true
+end
 function I.InvalidateLocal() localDirty=true end
 -- PaperDoll visibility is the actual character tab, not just CharacterFrame.
 function I.CharacterVisible()
@@ -107,10 +230,13 @@ end
 local W,H,CW,CH=242,308,178,34
 local function Hide()
     if panel then panel:Hide() end
+    if embedded then embedded:Hide() end
     if compactButton then compactButton:Hide() end
     lastDock=nil;lastKey=nil
 end
 local function Stop(clear)
+    CloseTab()
+    if tab then tab:Hide() end
     driver:SetScript("OnUpdate",nil);driver:UnregisterEvent("INSPECT_READY")
     Hide();requestedGuid=nil;activeMode=nil;localSummary=nil;localDirty=true
     if clear then boundGuid=nil end
@@ -119,14 +245,15 @@ local function Identity(frame)
     if not Safe() or not Visible(frame) then return end
     local unit=R.Plain(frame.unit,nil,"string")
     if not unit then return end
-    local v=ns.Group.ReadCompetitiveIdentity(unit)
+    local v=ns.Group.ReadCompetitiveIdentity(unit,true)
     if not v or not v.guid or not v.fullName then return end
     local me=ns.Group.ReadPlayerIdentity("player")
     if not me or not me.guid or v.guid==me.guid then return end
     return v
 end
 local function OwnIdentity()
-    if not Safe() or not I.CharacterVisible() then return end
+    if not Safe() then return end
+    if not selected or not I.CharacterVisible() then return end
     return ns.Group.ReadCompetitiveIdentity("player")
 end
 local function Valid(s,id)
@@ -172,16 +299,90 @@ local function Click()
     local owner=ns.PublicProfile
     local profile,cached,waiting=Snapshot(v)
     if profile then
-        ns.CompetitiveUI.OpenContextProfile(v.guid)
+        if cached then ns.CompetitiveUI.OpenCachedProfile(v.guid)
+        else ns.CompetitiveUI.OpenContextProfile(v.guid) end
     elseif not waiting and owner.CanRequest(v.guid,v) then
-        requestedGuid=v.guid
-        owner.RequestFor(v.guid,v)
+        local ok,why=owner.RequestFor(v.guid,v)
+        if not ok and why=="Please wait before sending again." then
+            if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then DEFAULT_CHAT_FRAME:AddMessage(L(why)) end
+        else requestedGuid=v.guid end
     end
     lastKey=nil;dataElapsed=1
 end
-local function Ensure()
-    if panel then return end
-    panel=CreateFrame("Frame",nil,UIParent)
+local function BuildSlots(panel,x,y,spacing)
+    panel.slots={}
+    for i=1,3 do
+        local slot=ns.PersonalRecordsUI.ProfileSkin.Surface(panel,"row")
+        Place(slot,panel,x+(i-1)*spacing,y,41,38)
+        slot.icon=slot:CreateTexture(nil,"ARTWORK");slot.icon:SetPoint("CENTER");slot.icon:SetSize(30,30)
+        slot.laurel=S.ProfileMark(slot,4)
+        slot.laurel:SetPoint("CENTER");slot.laurel:SetSize(32,32)
+        slot.number=Text(slot,12,C.pale,0,0,41,38,"CENTER")
+        slot.number:SetText(tostring(i))
+        slot:EnableMouse(true)
+        if ns.Tooltips then ns.Tooltips.Bind(slot,function()
+            local row=slot.row
+            if row then return {title=L(row.title),detail=L(activeMode=="own" and (row.description or "Local data") or "Reported by player; completion not independently verified.")} end
+        end)end
+        panel.slots[i]=slot
+    end
+end
+local function Stripe(parent,x,y,w,h,r,g,b,a,layer)
+    local t=parent:CreateTexture(nil,layer or "BORDER")
+    t:SetColorTexture(r,g,b,a);Place(t,parent,x,y,w,h)
+    return t
+end
+local function Heading(parent,y)
+    local bar=CreateFrame("Frame",nil,parent)
+    Place(bar,parent,7,y,204,26)
+    S.Fill(bar,{.18,.105,.055,1})
+    S.Plate(bar,"profilePanel",{corner=9,center=false,layer="BORDER"})
+    return Text(bar,14,C.text,9,0,186,26,"CENTER")
+end
+local function BuildSidebar(sheet)
+    -- Cover the stats and scrollbar together. The underlying pane stays
+    -- intact, including the player's selection and scroll position.
+    local cover=CreateFrame("Frame",nil,sheet)
+    cover:Hide();cover:SetFrameStrata("HIGH");cover:SetFrameLevel(sheet:GetFrameLevel()+30)
+    cover:EnableMouse(true);cover:EnableMouseWheel(true);cover:SetScript("OnMouseWheel",function()end)
+    S.Fill(cover,{.075,.052,.036,1})
+    S.Plate(cover,"profileShell",{corner=11,center=false,layer="BORDER"})
+    local body=CreateFrame("Frame",nil,cover)
+    cover.body=body;body:SetSize(218,380);body:SetPoint("CENTER")
+    Stripe(body,4,4,210,29,.28,.16,.07,.27)
+    body.title=Text(body,18,C.gold,8,4,202,29,"CENTER")
+    Stripe(body,6,33,206,1,.65,.43,.20,.45)
+    body.rank=ns.CompetitiveUI.CreateRankEmblem(body,74,true,true)
+    Place(body.rank,body,9,42,74,74)
+    body.rankName=Text(body,16,C.gold,88,49,121,23)
+    body.name=Text(body,14,C.text,88,73,121,20)
+    body.track=Stripe(body,88,101,110,5,.24,.21,.18,1)
+    body.progress=Stripe(body,88,101,110,5,.98,.69,.16,1,"ARTWORK")
+    body.record=Heading(body,123)
+    body.metrics={}
+    for i,label in ipairs({"Wins","Losses","Win rate"})do
+        local y=150+(i-1)*25
+        local color=i==1 and {.4,1,.18,1} or i==2 and {1,.26,.16,1} or C.pale
+        body.metrics[i]={label=label,caption=Text(body,14,C.text,21,y,110,24),
+            value=Text(body,15,color,132,y,65,24,"RIGHT")}
+        Stripe(body,14,y+24,190,1,.6,.4,.19,.3)
+    end
+    body.achievementTitle=Heading(body,233)
+    BuildSlots(body,32,271,56)
+    body.action=Action(body,"Open My Profile",Click)
+    Place(body.action,body,10,331,198,30)
+    if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Character profile pane",cover) end
+    return cover
+end
+local function ShowProgress(body,p)
+    local xp,span=p and p.levelXP,p and p.nextLevelXP
+    local known=Finite(xp) and Finite(span) and span>0 and xp>=0 and xp<=span
+    body.track:SetShown(known)
+    body.progress:SetShown(known and xp>0)
+    if known and xp>0 then body.progress:SetWidth(110*xp/span) end
+end
+local function BuildPanel(parent)
+    local panel=CreateFrame("Frame",nil,parent)
     panel:SetSize(W,H);panel:SetFrameStrata("HIGH");panel:EnableMouse(true);panel:Hide()
     S.Skin(panel,C.body,{corner=12,depth=false,shine=0,shade=0,rim=0})
     S.Plate(panel,"profileShell",{corner=12,center=false,layer="OVERLAY",sublevel=2})
@@ -203,24 +404,14 @@ local function Ensure()
         box.label=label;panel.metrics[i]=box
     end
     panel.achievementTitle=Text(panel,12,C.muted,10,210,222,18,"CENTER")
-    panel.slots={}
-    for i=1,3 do
-        local slot=ns.PersonalRecordsUI.ProfileSkin.Surface(panel,"row")
-        Place(slot,panel,55+(i-1)*45,230,41,38)
-        slot.icon=slot:CreateTexture(nil,"ARTWORK");slot.icon:SetPoint("CENTER");slot.icon:SetSize(30,30)
-        slot.laurel=S.ProfileMark(slot,4)
-        slot.laurel:SetPoint("CENTER");slot.laurel:SetSize(32,32)
-        slot.number=Text(slot,12,C.pale,0,0,41,38,"CENTER")
-        slot.number:SetText(tostring(i))
-        slot:EnableMouse(true)
-        if ns.Tooltips then ns.Tooltips.Bind(slot,function()
-            local row=slot.row
-            if row then return {title=L(row.title),detail=L(activeMode=="own" and (row.description or "Local data") or "Reported by player; completion not independently verified.")} end
-        end)end
-        panel.slots[i]=slot
-    end
+    BuildSlots(panel,55,230,45)
     panel.action=Action(panel,"View Duelist Profile",Click)
     Place(panel.action,panel,10,274,222,26)
+    return panel
+end
+local function Ensure()
+    if panel then return end
+    panel=BuildPanel(UIParent)
     compactButton=Action(UIParent,"View Duelist Profile",Click)
     compactButton:SetFrameStrata("HIGH");compactButton:SetSize(CW,CH);compactButton:Hide()
     if ns.DiagnosticAudit then
@@ -228,7 +419,7 @@ local function Ensure()
         ns.DiagnosticAudit.RegisterUIRoot("Inspect companion button",compactButton)
     end
 end
-local function Paint(v,mode)
+local function Paint(v,mode,panel)
     local own=mode=="own"
     local p,cached,waiting
     if own then p=LocalProfile(v) else p,cached,waiting=Snapshot(v) end
@@ -241,13 +432,22 @@ local function Paint(v,mode)
         or waiting and "Requesting profile..." or requestedGuid==v.guid and "Profile unavailable" or "Duelist Profile"
     local action=own and "Open My Profile" or p and "View Duelist Profile" or waiting and "Waiting" or "Request profile"
     local key=table.concat({mode,v.guid,v.name or "",L(state),L(action),tostring(canRequest),
-        tostring(p and p.duelLevel),tostring(unranked),tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
+        tostring(p and p.duelLevel),tostring(p and p.levelXP),tostring(p and p.nextLevelXP),
+        tostring(unranked),tostring(report and report.season),tostring(report and report.rating),tostring(report and report.placed),
         tostring(report and report.peak),tostring(stats and stats.wins),tostring(stats and stats.losses),
         tostring(stats and stats.winRate),table.concat(pins,",")},"|")
     if key==lastKey then return end
     lastKey=key
-    Set(panel.title,L("Duelist Profile"));Set(panel.name,(v.name or v.fullName)..(p and p.duelLevel and "  •  "..F("Duel Level %d",p.duelLevel) or ""))
-    Set(panel.source,L(state))
+    Set(panel.title,L("Duelist Profile"))
+    local level=p and p.duelLevel and F("Duel Level %d",p.duelLevel)
+    if own then
+        Set(panel.name,level or L("Local data unavailable"))
+        Set(panel.record,L("Duel Record"))
+        ShowProgress(panel,p)
+    else
+        Set(panel.name,(v.name or v.fullName)..(level and "  •  "..level or ""))
+        Set(panel.source,L(state))
+    end
     local rank=ns.PublicProfile.DisplayRank(p)
     panel.rank.Paint(rank,report and report.rating,report and report.season,own and "LOCAL" or "PUBLIC_PROFILE")
     -- The default crest is neutral art if no rank was shared. Do not expose
@@ -257,10 +457,12 @@ local function Paint(v,mode)
     if rank then
         Set(panel.rankName,rank.division and F("%s %s",L(rank.name),({"I","II","III","IV"})[rank.division]) or L(rank.name))
     else Set(panel.rankName,L("Rating unavailable")) end
-    Set(panel.rating,report and report.rating);Set(panel.season,report and F("Season %d",report.season))
+    if not own then
+        Set(panel.rating,report and report.rating);Set(panel.season,report and F("Season %d",report.season))
+    end
     local values={stats and stats.wins,stats and stats.losses,stats and stats.winRate and string.format("%.1f%%",stats.winRate*100)}
     for i,m in ipairs(panel.metrics)do Set(m.caption,L(m.label));Set(m.value,values[i])end
-    Set(panel.achievementTitle,L("Achievement Showcase"))
+    Set(panel.achievementTitle,L(own and "Achievements" or "Achievement Showcase"))
     local model=p and (own and p.showcase or not own and ns.AchievementShowcase.PeerModel(pins))
     for i,slot in ipairs(panel.slots)do
         local pin=pins[i];slot.row=pin and model and model.byId[pin] or nil
@@ -268,8 +470,9 @@ local function Paint(v,mode)
         slot.laurel:SetShown(slot.row==nil);slot.number:SetShown(slot.row==nil)
         if slot.row then ns.AchievementUI.PaintAchievementIcon(slot.icon,pin,false,slot) end
     end
-    for _,button in ipairs({panel.action,compactButton})do
-        Set(button.label,L(action));button:SetEnabled(own or p~=nil or canRequest==true)
+    for _,button in ipairs({panel.action,not own and compactButton or nil})do
+        if own then button.label:SetText(L(action)) else Set(button.label,L(action)) end
+        button:SetEnabled(own or p~=nil or canRequest==true)
     end
 end
 local function Tick(dt)
@@ -280,8 +483,25 @@ local function Tick(dt)
     if mode~=activeMode then
         Hide();activeMode=mode;localSummary=nil;localDirty=true
     end
+    if mode~="own" or not LayoutTab(frame) then
+        CloseTab()
+        if tab then tab:Hide() end
+    end
+    if mode=="own" and not selected then return end
     local v=mode=="own" and OwnIdentity() or mode=="inspect" and Identity(hooked)
     if not v or (mode=="inspect" and v.guid~=boundGuid) or ns.CompetitiveUI.IsPlayerCardOpen() then Hide();return end
+    if mode=="own" then
+        if not embedded then embedded=BuildSidebar(frame) end
+        local key=string.format("%.2f:%.2f:%.2f:%.2f",tab.x,tab.y,tab.width,tab.height)
+        if lastDock~=key then
+            Place(embedded,frame,tab.x,tab.y,tab.width,tab.height)
+            embedded.body:SetScale(math.min(tab.width/218,tab.height/380))
+            lastDock=key
+        end
+        if not lastKey or localDirty then Paint(v,mode,embedded.body) end
+        embedded:Show()
+        return
+    end
     local area,anchor,obstacles=I.Bounds(frame)
     if not area then Hide();return end
     local x,y=I.FindDock(area,anchor,obstacles,W,H)
@@ -298,8 +518,8 @@ local function Tick(dt)
     end
     f:Show()
     dataElapsed=(dataElapsed or 0)+(dt or 0)
-    if not lastKey or mode=="own" and localDirty or mode=="inspect" and dataElapsed>=.75 then
-        dataElapsed=0;Paint(v,mode)
+    if not lastKey or dataElapsed>=.75 then
+        dataElapsed=0;Paint(v,mode,panel)
     end
 end
 function I.Refresh()
@@ -312,7 +532,8 @@ function I.Refresh()
     -- bounds can change without a WoW event. Local content is invalidated on change.
     driver:SetScript("OnUpdate",function(_,dt)
         elapsed=elapsed+dt
-        if elapsed>=.2 then local step=elapsed;elapsed=0;Tick(step) end
+        local interval=activeMode=="own" and .4 or .2
+        if elapsed>=interval then local step=elapsed;elapsed=0;Tick(step) end
     end)
     Tick(0)
 end
@@ -345,7 +566,7 @@ local function HookCharacter()
         if frame and not characterHooks[frame] and type(frame.HookScript)=="function" then
             characterHooks[frame]=true
             frame:HookScript("OnShow",function()I.Refresh() end)
-            frame:HookScript("OnHide",function()I.Refresh() end)
+            frame:HookScript("OnHide",function()CloseTab();I.Refresh() end)
         end
     end
 end
@@ -365,7 +586,7 @@ driver:SetScript("OnEvent",function(_,event,arg)
         -- A background inspect reply must not silently retarget an open card.
         if v and guid==v.guid and (not boundGuid or boundGuid==guid) then BindIdentity(v) end
     elseif event=="PLAYER_REGEN_ENABLED" then I.Refresh()
-    elseif event=="PLAYER_LOGIN" or arg=="Blizzard_InspectUI" or arg=="Blizzard_CharacterUI" then
+    elseif event=="PLAYER_LOGIN" or arg=="Blizzard_InspectUI" or arg=="Blizzard_CharacterUI" or arg=="Blizzard_CharacterFrame" then
         HookInspect();HookCharacter();I.Refresh()
     end
 end)

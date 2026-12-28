@@ -90,7 +90,13 @@ class LiveOptionsPreviewTests(unittest.TestCase):
         self.assertIn("hudNotificationsCard:Hide();boundaryCard:Hide()",o)
         self.assertIn("local notificationSounds={E(notifySoundRow)}",o)
         self.assertIn("notificationSounds[#notificationSounds+1]=E(row)",o)
-        self.assertIn("notification={visual={E(notifyRow),E(notifyBoundaryRow)},sound=notificationSounds}",o)
+        self.assertIn("notification={visual={E(notifyRow),E(notifyBoundaryRow),E(hudNotificationsCard.reading)},sound=notificationSounds}",o)
+        self.assertIn("local resultVisuals={E(resultVisual),E(resultVignette),E(countdownCard.reading)}",o)
+        for label in ("records","achievements","invite","totals"):
+            self.assertIn("E(hudCard."+label+")",groups)
+        for card in ("hudNotificationsCard","countdownCard"):
+            self.assertNotIn("E("+card+".reading)",groups)
+            self.assertEqual(o.count("E("+card+".reading)"),1)
         self.assertIn('AddToggle(hudNotificationsCard,"widget","notificationOutOfBounds"',o)
         self.assertEqual(o.count("E(notifyBoundaryRow)"),1)
         self.assertEqual(o.count("E(notifySoundRow)"),1)

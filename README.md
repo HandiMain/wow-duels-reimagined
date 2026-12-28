@@ -1,16 +1,100 @@
 # Duels Reimagined ⚔️
 
-**A new way to enjoy duels in World of Warcraft.**
+## Ranked 1v1 duels for WoW Retail and Forever
 
-Duels Reimagined is an upcoming in-game companion built around memorable duels, clear results, and a clean interface that feels at home in Azeroth.
+**Duels Reimagined gives outdoor duels their own seasonal Ranked ladder.** Drop a flag outside Stormwind or Orgrimmar, fight through placements and see how far you can climb from Aspirant to Grandmaster.
 
-We're designing it with **World of Warcraft: Forever** and **Retail** in mind.
+![The six Ranked tiers from Aspirant to Grandmaster and the seasonal leaderboard](https://media.forgecdn.net/attachments/2520/568/06-ranked-jpg.jpg)
 
-**Current status:** Pre-release development and private player testing. There is no public release package yet.
+**One win away from Veteran?** You can put points on the line against the rogue who beat you last night, or practice the matchup in Unranked until you’re ready. Your Blizzard PvP rating stays untouched either way.
 
-The project targets World of Warcraft: Forever and Retail. War Games are Retail-only. Local duel history, Combat Review, and the ranked and multiplayer systems are implemented; live verification and release checks are still in progress.
+## Your first Ranked duel
 
-The first public release is targeted for December 25, 2026, subject to successful final testing. Development builds are not public releases.
+1. **Earn Duel XP.** Type **/duels** or click the minimap icon. Start in Unranked. Even a knockout loss earns XP, so you can learn the matchup while you level up.
+1. **Unlock Ranked at Duel Level 3.** Both players need the addon, compatible versions and Duel Level 3 during an open season.
+1. **Agree to fight for rating.** Choose Ranked in the Duel Widget. Wait for **Ranked ready** before accepting the normal WoW duel. Start too early and it stays Unranked.
+1. **Reveal your rank.** Earn five full placement credits to see your badge and rating in a full-screen reveal. Both addons must agree on the result for rating to change.
+
+**Only one friend has the addon?** You can complete placements against the same person. Repeated matches can earn partial or no credit, and daily and weekly limits apply. Five credits can take more than five duels.
+
+![The Hall showing a Contender 72 points away from Veteran](https://media.forgecdn.net/attachments/2520/564/02-the-hall-jpg.jpg)
+
+## How far to the next rank?
+
+**Aspirant** under 1,400 • **Contender** 1,400 • **Veteran** 1,800<br>
+**Duelist** 2,200 • **Master** 2,600 • **Grandmaster** 3,000+
+
+Open **The Hall** to check your streak, replay your rank reveal and see exactly how many points you need. A new season brings returning ratings closer to 1,000. Your past seasons stay in your profile under Career.
+
+**Community leaderboard** — Compare your rating and win rate with other duelists. Standings come from shared Ranked results, so two players may see different lists.
+
+## How did the rematch go?
+
+**Match History** groups repeat fights into encounters. Search by opponent, filter by class or look back at a whole session. Reset tonight’s score whenever you want and keep your career history.
+
+## Who’s your toughest rival?
+
+Check your head-to-head record, class matchups, favorite dueling spots, fastest victory and longest winning streak. Show off your character and pin three achievements to your **Duelist Profile**.
+
+Complete daily and weekly challenges, chase milestones and collect addon titles, borders and victory effects. Your first title, **The Challenger**, comes from finishing your first duel. Yes, even if you lose.
+
+**Inspect a rival.** Choose View Duelist Profile from a supported player menu to request their public look and stats. Your full match history stays private.
+
+![Showdown countdown for a best-of-three or best-of-five series](https://media.forgecdn.net/attachments/2520/565/03-showdown-jpg.jpg)
+
+## From the flag drop to the rematch
+
+- **Before the duel** — Check health, spot missing buffs and choose Ranked or Unranked from the Duel Widget.
+- **During the fight** — Chasing a mage halfway across Elwynn? The Boundary Assistant gives you a compass, distance estimate and warnings to help you stay near the flag.
+- **After the fight** — See the result, duration and any visible rating change. On Retail, the banner also shows damage dealt, damage taken and healing when WoW provides those totals.
+- **Still tied?** Ask for a rematch or start a best-of-three or best-of-five Showdown. The countdown and scoreboard keep both players on the same round.
+
+![Tournament browser, registration, hosting and Hall of Champions](https://media.forgecdn.net/attachments/2520/571/09-tournaments-jpg.jpg)
+
+## Settle it on guild night
+
+**1v1 tournaments** — Host an event, set the rules and share an invite. Players can browse events, register, check in and follow the bracket. Tournament chat and an in-game match panel help everyone find their next fight. Spectate between matches and visit the Hall of Champions afterward. Tournament results leave your Ranked rating alone.
+
+**War Games · Retail only** — Bring two teams, choose an arena and challenge the other captain to a private 2v2, 3v3 or 5v5. A neutral host can arrange the match and watch from the sidelines.
+
+---
+
+## Make it feel like your UI
+
+- **Studio** — Preview countdowns, Showdowns, victory and defeat banners, sounds, notifications and the Ranked reveal. Try the full duel flow before you fight.
+- **Edit Mode &amp; Options** — Move the widgets, adjust scale and text size, change rematch prompts or turn on Reduce Motion.
+- **Action Wheel** — Pick six shortcuts and bind the wheel in WoW’s Key Bindings. Hold, point and release. Search and Quick Actions are there too.
+
+## Before you drop the flag
+
+**Does my opponent need the addon?**<br>
+Ordinary duels work without it. You can still track results, build rivalries and earn Duel XP. For Ranked, shared profiles, Showdowns and organized tournaments, use Share Addon to invite your friends.
+
+**Can I practice without losing points?**<br>
+Yes. Choose Unranked or use **/duel**. Your WoW character level can affect XP, but it never changes your rating.
+
+**Does my progress carry over between sessions?**<br>
+Yes. Your history and progression are saved locally. Resetting a practice session clears tonight’s score and leaves your career intact.
+
+**What’s different on Forever?**<br>
+Ranked duels are available on both clients. War Games and automatic damage and healing totals are Retail only.
+
+---
+
+## 🍻 Handi’s Tavern
+
+Looking for a placement partner, a guild tournament or someone who believes your trinket really was on cooldown? Come say hello. Bring your suggestions, too.
+
+[**Join us on Discord**](https://discord.gg/8uCBydNasK) • [Report a bug](https://github.com/HandiMain/wow-duels-reimagined/issues) • [Optional support on Ko-fi](https://ko-fi.com/handimain)
+
+For a walkthrough, open the Duelist’s Handbook. For diagnostics or layout recovery, open Addon Status. If you report a bug, tell us whether you play Retail or Forever.
+
+_Every rivalry starts with one flag. See you outside the gates._
+
+
+## Release status
+
+Pre-release testing is underway. Follow the [CurseForge project](https://www.curseforge.com/wow/addons/duels-reimagined) for downloads once approved and released.
 
 ## License
 

@@ -11,13 +11,13 @@ local TOURNAMENT_TEST_ENABLED=false
 local TOURNAMENT_ENABLED=true
 function P.TournamentTestEnabled() return TOURNAMENT_TEST_ENABLED end
 function P.TournamentEnabled() return TOURNAMENT_ENABLED end
--- Temporary develop-only ranked rehearsal, approved for ordinary installation.
--- Restore 2026-12-25 00:00 UTC before release; never import rehearsal evidence.
-local PEER_TEST_ENABLED=true
-local PEER_EPOCH=1797292800 -- 2026-12-15 00:00 UTC (rehearsal)
+-- Season 1 uses server UTC on both clients. Never mix test results with standings.
+local RANKED_ENABLED=true
+local PEER_EPOCH=1798416000 -- 2026-12-28 00:00 UTC
+local REHEARSAL_EPOCH=1797292800
 function P.LocalRecordingEnabled() return LOCAL_RECORDING_ENABLED end
 function P.PeerEpoch()
-    if LOCAL_RECORDING_ENABLED and PEER_TEST_ENABLED and ns.CompetitiveScope and ns.CompetitiveScope.RankedReady() then return PEER_EPOCH end
+    if LOCAL_RECORDING_ENABLED and RANKED_ENABLED and ns.CompetitiveScope and ns.CompetitiveScope.RankedReady() then return PEER_EPOCH end
 end
 -- One calendar contract for read, write and transport. A configured
 -- epoch is not permission to exchange evidence before the season starts.
@@ -101,17 +101,30 @@ local function SeasonNode(client,ledger,season)
         rule=ns.CompetitiveRules.ID,ledger=ledger,clocks=season.clocks})
 end
 -- Exact, compact peer evidence. No simulation ledger is allowed here.
-local function OpenPeerEvidence(client,raw,population)
+local PACK_AT=512
+local function OpenPeerEvidence(client,raw,population,validateOnly)
     if population~=nil and not (ns.CompetitiveScope and ns.CompetitiveScope.Code(population,client)) then return nil end
     if type(raw)~="table" or raw.population~=population or raw.scope~="PEER" or
         not ns.SeasonRules.Schedule(raw.epoch,raw.epoch) then return nil end
-    local derived=population~=nil and (raw.version==3 or raw.version==4)
+    local derived=population~=nil and (raw.version==3 or raw.version==4 or raw.version==5)
     if not derived and (raw.version~=(population and 2 or 1) or type(raw.clocks)~="table") then return nil end
     for k in pairs(raw) do
         if k~="version" and k~="scope" and k~="epoch" and k~="ledger" and k~="population"
             and not (k=="clocks" and not derived) then return nil end
     end
-    if derived then return ns.LeaderboardSync.OpenCompactSeasonPeer(client,raw.epoch,raw.ledger,population,raw.version==4) end
+    if validateOnly and raw.version==5 then
+        local segments={}
+        local ok=ns.MatchLedger.VisitPackedPeer(client,raw.ledger,population,function(id,v)
+            local g=ns.MatchLedger.SegmentForID(id)
+            segments[g]=segments[g] or {}
+            segments[g][id]=ns.ResultConfirmation.PackPeer(v)
+            return true
+        end)
+        if not ok then return nil end
+        return {version=5,scope="PEER",epoch=raw.epoch,population=population,
+            ledger={version=4,scope="PEER",client=client,count=raw.ledger.count,segments=segments}}
+    end
+    if derived then return ns.LeaderboardSync.OpenCompactSeasonPeer(client,raw.epoch,raw.ledger,population,raw.version>=4,nil,raw.version==5) end
     local ledger=ns.MatchLedger.OpenCompactPeer(client,raw.ledger)
     if not ledger then return nil end
     return ns.LeaderboardSync.OpenSeasonPeer(client,raw.epoch,{version=1,scope="PEER",client=client,
@@ -121,26 +134,26 @@ end
 -- segmented ledger decoder; older compact envelopes have flat entries.
 local function PeerEvidenceCount(raw)
     if not raw then return 0 end
-    if raw.version==4 then return raw.ledger.count end
+    if raw.version>=4 then return raw.ledger.count end
     local n=0
     for _ in pairs(raw.ledger.entries) do n=n+1 end
     return n
 end
 local function SavePeerEvidence(client,node,population,version,validated)
     if not node or node.GetScope()~="PEER" or node.GetPopulation()~=population then return nil end
-    -- Explicit writes to a scoped population use v4. Validated reads of older
+    -- Larger scoped ledgers use v5 lossless rows. Validated reads of older
     -- envelopes retain their encoding, including unrelated population data.
-    version=version or (population and 4 or 1)
-    if version~=(population and 2 or 1) and not (population and (version==3 or version==4)) then return nil end
+    version=version or (population and (node.Count and node.Count()>=PACK_AT and 5 or 4) or 1)
+    if version~=(population and 2 or 1) and not (population and (version==3 or version==4 or version==5)) then return nil end
     local packed,clocks
     if validated then
         -- Only Root supplies this flag, immediately after successful Open.
-        packed,clocks=node.SaveDiskEvidence(version==4,version<=2)
+        packed,clocks=node.SaveDiskEvidence(version>=4,version<=2,version==5)
     else
         local data=node.Save()
         local ledger=ns.MatchLedger.OpenPeer(client,data.ledger)
         if not ledger then return nil end
-        packed=version==4 and ledger.SaveSegmented() or ledger.SaveCompact()
+        packed=version>=4 and ledger.SaveSegmented(version==5) or ledger.SaveCompact()
         if version<=2 then clocks=data.clocks end
     end
     if not packed then return nil end
@@ -198,7 +211,7 @@ local function LocalHistoryCount(raw)
     if not raw then return 0 end
     return raw.version==3 and raw.count or #raw.observations
 end
-local function Root(raw,kind,owner,scope,validator)
+local function Root(raw,kind,owner,scope,validator,opened,reuse)
     local clean={version=VERSION,kind=kind,owner=owner,scope=scope,clients={}}
     if raw==nil then return clean end
     -- Fixed diagnostic tokens only. Validation and preservation rules are unchanged.
@@ -224,7 +237,7 @@ local function Root(raw,kind,owner,scope,validator)
                 and not (not legacy and scope=="SIMULATED" and ((kind=="account" and (field=="ledger" or field=="season" or field=="identities"))
                     or (kind=="character" and (field=="history" or field=="tournamentJournal"))))
                 and not (not legacy and scope=="LOCAL" and kind=="character" and (field=="localHistory" or field=="levelOverflow" or field=="legacyLevelCount" or field=="sessionStartIndex" or field=="tournamentTestJournal" or field=="tournamentLiveJournal" or field=="showdownHistory"))
-                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="challengeProgress")) then return nil,"unexpected_client_field" end
+                and not (not legacy and scope=="LOCAL" and kind=="account" and (field=="peerEvidence" or field=="peerPopulations" or field=="rehearsalPopulations" or field=="challengeProgress")) then return nil,"unexpected_client_field" end
         end
         if scope=="SIMULATED" and not legacy and kind=="character" and v.tournamentJournal~=nil then
             part.tournamentJournal=TournamentJournal(k,owner,v.tournamentJournal)
@@ -265,6 +278,9 @@ local function Root(raw,kind,owner,scope,validator)
         if scope=="LOCAL" and not legacy and kind=="character" and v.localHistory~=nil then
             local history=ns.PersonalHistory.OpenLocal(k,owner,v.localHistory)
             if not history then return nil,"invalid_local_history" end
+            -- A transaction may reuse this detached, validated history once.
+            -- It never becomes a long-lived alias to the stored data.
+            if opened and opened.client==k then opened.history=history end
             -- Keep the original encoding during ordinary validation; only
             -- an explicit new observation writes the compact representation.
             if v.localHistory.version==3 then part.localHistory=history.SavePaged()
@@ -285,20 +301,21 @@ local function Root(raw,kind,owner,scope,validator)
         if scope=="LOCAL" and not legacy and kind=="character" and v.levelOverflow~=nil then
             local x=v.levelOverflow
             local function Whole(n)return type(n)=="number" and n>=0 and n<=90071992547409 and n==math.floor(n) end
-            if LocalHistoryCount(part.localHistory)~=ns.PersonalHistory.GetCapacity()
+            if LocalHistoryCount(part.localHistory)<ns.PersonalHistory.LegacyOverflowBoundary()
                 or type(x)~="table" or not Whole(x.wins) or not Whole(x.losses)
+                or (x.winXP~=nil and (not Whole(x.winXP) or not ns.PersonalHistory.PossibleTotal(x.wins,x.winXP)))
                 or (x.defeats~=nil and not Whole(x.defeats)) or (x.retreatWins~=nil and not Whole(x.retreatWins))
                 or not Count(x.run) or x.run<1 or x.run>part.runCounter
                 or not Count(x.cycle) or x.cycle<1 then return nil,"invalid_level_overflow" end
             local count=x.wins+x.losses+(x.defeats or 0)+(x.retreatWins or 0)
             if count<1 or count>(x.run-1)*MAX+x.cycle
-                or not ns.PersonalHistory.ProjectDuelLevel(ns.PersonalHistory.OverflowXP(x)+ns.PersonalHistory.GetCapacity()*125)
+                or not ns.PersonalHistory.ProjectDuelLevel(ns.PersonalHistory.OverflowXP(x)+LocalHistoryCount(part.localHistory)*150)
                 then return nil,"invalid_level_overflow" end
             for key in pairs(x) do
-                if key~="wins" and key~="losses" and key~="defeats" and key~="retreatWins"
+                if key~="winXP" and key~="wins" and key~="losses" and key~="defeats" and key~="retreatWins"
                     and key~="run" and key~="cycle" then return nil,"invalid_level_overflow" end
             end
-            part.levelOverflow={wins=x.wins,losses=x.losses,defeats=x.defeats,retreatWins=x.retreatWins,run=x.run,cycle=x.cycle}
+            part.levelOverflow={winXP=x.winXP,wins=x.wins,losses=x.losses,defeats=x.defeats,retreatWins=x.retreatWins,run=x.run,cycle=x.cycle}
         end
         if scope=="LOCAL" and not legacy and kind=="character" and v.showdownHistory~=nil then
             part.showdownHistory=ShowdownArchive(v.showdownHistory,owner,part.runCounter)
@@ -318,14 +335,32 @@ local function Root(raw,kind,owner,scope,validator)
             part.peerEvidence=SavePeerEvidence(k,node,nil,1,true)
             if not part.peerEvidence then return nil,"invalid_peer_encoding" end
         end
-        if scope=="LOCAL" and not legacy and kind=="account" and v.peerPopulations~=nil then
-            if type(v.peerPopulations)~="table" then return nil,"invalid_peer_populations" end
-            part.peerPopulations={}
-            for key,rawEvidence in pairs(v.peerPopulations) do
-                local node=OpenPeerEvidence(k,rawEvidence,key)
-                if not node then return nil,"invalid_peer_population" end
-                part.peerPopulations[key]=SavePeerEvidence(k,node,key,rawEvidence.version,true)
-                if not part.peerPopulations[key] then return nil,"invalid_peer_encoding" end
+        -- Normalize into detached roots. Old results are retained on the next
+        -- ordinary write but never supplied to live ranking, sync or capacity.
+        if scope=="LOCAL" and not legacy and kind=="account" then
+            local function Import(map,archive)
+                if map==nil then return true end
+                if type(map)~="table" then return false end
+                for key,raw in pairs(map) do
+                    if type(raw)~="table" then return false end
+                    local test=raw.epoch==REHEARSAL_EPOCH
+                    if archive and not test then return false end
+                    local field=test and "rehearsalPopulations" or "peerPopulations"
+                    local dest=part[field] or {}
+                    if dest[key] then return false end
+                    if raw.version==5 then
+                        dest[key]=(not test and reuse and reuse(k,key,raw)) or OpenPeerEvidence(k,raw,key,true)
+                    else
+                        local node=OpenPeerEvidence(k,raw,key)
+                        if node then dest[key]=SavePeerEvidence(k,node,key,raw.version,true) end
+                    end
+                    if not dest[key] then return false end
+                    part[field]=dest
+                end
+                return true
+            end
+            if not Import(v.peerPopulations,false) or not Import(v.rehearsalPopulations,true) then
+                return nil,"invalid_peer_population"
             end
         end
         if scope=="SIMULATED" and not legacy and kind=="account" and v.season~=nil then
@@ -354,14 +389,50 @@ end
 local function SameEvidence(a,b)
     if type(a)~=type(b) then return false end
     if type(a)~="table" then return a==b end
-    for k,v in pairs(a) do if not SameEvidence(v,b[k]) then return false end end
+    for k,v in pairs(a) do
+        local other=b[k]
+        if type(v)=="table" then
+            if not SameEvidence(v,other) then return false end
+        elseif v~=other then return false end
+    end
     for k in pairs(b) do if a[k]==nil then return false end end
     return true
 end
 -- Injected storage access for isolated tests. Never retain SavedVariables aliases.
-local BuildCompetitiveView
+local BuildCompetitiveView,IndexReplay
 -- Project only the existing, append-only personal history. The session
 -- boundary is a character-local row index, never a second match database.
+-- Only a previously placed duelist has a public delta. The qualifying
+-- duel itself stays a placement in history even after later promotions.
+local function PlacementRow(row,won)
+    if won then return row.winnerRankBefore=="Unranked" or row.winnerRankAfter=="Unranked" end
+    return row.loserRankBefore=="Unranked" or row.loserRankAfter=="Unranked"
+end
+function P.DisplayChange(row,me,skipEvent)
+    if not row or (row.winner~=me and row.loser~=me) then return end
+    local won=row.winner==me
+    local before,after,old,new
+    if won then before,after,old,new=row.winnerBefore,row.winnerAfter,row.winnerRankBefore,row.winnerRankAfter
+    else before,after,old,new=row.loserBefore,row.loserAfter,row.loserRankBefore,row.loserRankAfter end
+    local placement=PlacementRow(row,won)
+    if row.weight==0 or new=="Unranked" then return placement end
+    if not old or not new or type(after)~="number" or type(before)~="number" then return placement end
+    if skipEvent then
+        if placement then return true end
+        return false,before,after
+    end
+    local rules=ns.SeasonRules
+    local a=rules.Rank(before,placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+    local b=rules.Rank(after,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+    local event
+    if a.name==old and b.name==new and a.label~=b.label then
+        local kind=placement and "placement" or after<before and "demotion"
+            or old==new and "division" or "promotion"
+        event={id=row.id,season=row.season,kind=kind,oldRank=a,newRank=b,rating=after}
+    end
+    if placement then return true,nil,nil,event end
+    return false,before,after,event
+end
 local function SessionStats(history,start,replay,evidence)
     if type(history)~="table" or history.scope~="LOCAL" or type(history.history)~="table"
         or not Count(start) or start>#history.history then return nil end
@@ -390,11 +461,15 @@ local function SessionStats(history,start,replay,evidence)
         for _,row in ipairs(replay.changes or {}) do
             if matched[row.id] and not seen[row.id] and type(row.weight)=="number" and row.weight>0 then
                 local delta=row.winner==history.character and row.gain or row.loser==history.character and -row.loss
-                if type(delta)=="number" then out.rating=(out.rating or 0)+delta;seen[row.id]=true end
+                if type(delta)=="number" and not PlacementRow(row,row.winner==history.character) then out.rating=(out.rating or 0)+delta;seen[row.id]=true end
             end
         end
     end
     return out
+end
+local function CopyView(v)
+    if type(v)~="table" then return v end
+    local out={};for k,x in pairs(v) do out[k]=CopyView(x) end;return out
 end
 local function Build(read,write,client,identity,scope,privateFixture)
     scope=scope or "LOCAL"
@@ -406,10 +481,31 @@ local function Build(read,write,client,identity,scope,privateFixture)
     end
     -- One detached read-only validation memo per storage owner. Exact
     -- equality detects even in-place edits; no hash, TTL or reference-only
-    -- trust. Transactions and explicit diagnostics always validate afresh.
-    local readMemo
-    function D.MarkLoaded() loaded=true;readMemo=nil end
-    local function Pair(readOnly)
+    -- trust. Transactions revalidate roots, reusing a packed envelope
+    -- only on exact equality with its independently checked snapshot.
+    local readMemo,packedMemo,tracker,projection,job,warm
+    local function Reuse(k,key,raw)
+        if packedMemo and packedMemo.ledger.client==k and packedMemo.population==key and SameEvidence(packedMemo,raw) then
+            return CopyView(packedMemo)
+        end
+        -- Retain one fully decoded cold load. Opening the first challenge
+        -- must not parse every statement again. Never retain a saved alias.
+        if not packedMemo and k==client() then
+            local node=OpenPeerEvidence(k,raw,key)
+            if node then
+                local encoded=SavePeerEvidence(k,node,key,5,true)
+                if encoded and SameEvidence(encoded,raw) then
+                    packedMemo=CopyView(encoded)
+                    warm={node=node,base=packedMemo}
+                    return encoded
+                end
+            end
+        end
+    end
+    function D.MarkLoaded()
+        loaded=true;readMemo,packedMemo,tracker,projection,job,warm=nil,nil,nil,nil,nil,nil
+    end
+    local function Pair(readOnly,opened)
         if not loaded then readMemo=nil;return nil,nil,nil,"not_loaded" end
         local k=client();if not Client(k) then readMemo=nil;return nil,nil,nil,"unsupported_client" end
         local owner=identity();if not Guid(owner) then readMemo=nil;return nil,nil,nil,"identity_unavailable" end
@@ -422,8 +518,9 @@ local function Build(read,write,client,identity,scope,privateFixture)
             return memo.account,memo.character,k,nil,prepared
         end
         readMemo=nil
-        local okA,aa,whyA=pcall(Root,a,"account",nil,scope)
-        local okC,cc,whyC=pcall(Root,c,"character",owner,scope,ValidateArchive)
+        local okA,aa,whyA=pcall(Root,a,"account",nil,scope,nil,nil,Reuse)
+        if opened then opened.client=k end
+        local okC,cc,whyC=pcall(Root,c,"character",owner,scope,ValidateArchive,opened)
         local function State(ok,clean,why,raw)
             if not ok then return "validation_exception" end
             if not clean then return why or "validation_rejected" end
@@ -442,6 +539,14 @@ local function Build(read,write,client,identity,scope,privateFixture)
             if not okAA or not okCC or not aa2 or not cc2 or not SameEvidence(aa,aa2) or not SameEvidence(cc,cc2) then
                 return nil,nil,nil,"migration_validation_failed",nil,
                     accountState,characterState,"roundtrip_failed"
+            end
+        end
+        if scope=="LOCAL" and aa.clients[k] and aa.clients[k].peerPopulations then
+            for _,raw in pairs(aa.clients[k].peerPopulations) do
+                if raw.version==5 and (not packedMemo or packedMemo.population==raw.population) then
+                    if not packedMemo or not SameEvidence(packedMemo,raw) then packedMemo=CopyView(raw) end
+                    break
+                end
             end
         end
         -- Noncanonical/legacy input is still readable when Root accepts it,
@@ -564,19 +669,31 @@ local function Build(read,write,client,identity,scope,privateFixture)
     end
     -- Reuse the validated character owner
     -- and exact-root memo; no extra write, SavedVariables, event or rank gate.
-    function D.ReadDuelProgression()
+    local function CapacityFor(a,c,k)
+        local ap,cp=a.clients[k] or {},c.clients[k] or {}
+        local raw=ScopedEvidence(ap,CurrentPopulation(k))
+        local n=PeerEvidenceCount(raw)
+        local function Cap(used,limit)
+            return {used=used,limit=limit,state=used>=limit and "full" or used>=limit*.9 and "near_capacity" or "available"}
+        end
+        return {scope="LOCAL",policy="preserve_exact_evidence",history=Cap(LocalHistoryCount(cp.localHistory),ns.PersonalHistory.GetCapacity()),
+            ledger=Cap(n,ns.MatchLedger.GetCapacity()),peerEpoch=raw and raw.epoch}
+    end
+    function D.ReadDuelProgression(withCapacity)
         if scope~="LOCAL" then return nil,"wrong_scope" end
-        local a,c,k,why=Pair(true);if not a then return nil,why end
+        local opened={}
+        local a,c,k,why=Pair(true,opened);if not a then return nil,why end
         local memo=readMemo
         local view=memo and memo.character==c and memo.progression or nil
         if not view then
             local cp=c.clients[k] or {}
-            local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
+            local h=opened.history or ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
             if not h then return nil,"invalid_history" end
             view=h.ReadDuelProgression(cp.levelOverflow,cp.legacyLevelCount or h.GetCount())
             if memo and memo.character==c then memo.progression=view end
         end
         local copy={};for key,value in pairs(view) do copy[key]=value end
+        if withCapacity then return copy,nil,CapacityFor(a,c,k) end
         return copy
     end
     function D.ReadShowdownHistory()
@@ -648,7 +765,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if not cp or cp.sessionStartIndex==nil then return {scope="LOCAL",state="unavailable"} end
         local history=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
         if not history then return {scope="LOCAL",state="unavailable"} end
-        local peer=P.PeerEpoch() and asOf and D.ReadPeerView(asOf)
+        local peer=P.PeerEpoch() and asOf and D.ReadPeerView(asOf,true)
         return SessionStats(history.Snapshot(),cp.sessionStartIndex,peer and peer.replay,peer and peer.evidence)
             or {scope="LOCAL",state="unavailable"}
     end
@@ -671,11 +788,17 @@ local function Build(read,write,client,identity,scope,privateFixture)
     function D.RecordLocalObservation(run,r,agreement)
         if scope~="LOCAL" or not LOCAL_RECORDING_ENABLED then return false,"disabled" end
         if agreement~=nil and not P.PeerEpoch() then return false,"peer_disabled" end
-        local a,c,k,why=Pair();if not a then return false,why end
+        local opened={}
+        local a,c,k,why=Pair(false,opened);if not a then return false,why end
         local cp=c.clients[k]
         if not cp or cp.runCounter==0 or run~="run-"..cp.runCounter then return false,"stale_run" end
-        local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
+        local h=opened.history or ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
         if not h then return false,"invalid_history" end
+        -- Upgraded saves may have XP-only cycles after their last exact
+        -- observation. Never append a previously credited cycle on reopening.
+        local overflow=cp.levelOverflow
+        if overflow and overflow.run==cp.runCounter and type(r)=="table"
+            and type(r.id)=="number" and r.id<=overflow.cycle then return false,"duplicate" end
         local ok,reason=h.Observe(run,r,agreement)
         if not ok and reason=="capacity" and not agreement then
             -- Preserve all exact evidence. Reuse the normal result validator
@@ -686,7 +809,11 @@ local function Build(read,write,client,identity,scope,privateFixture)
             local one=ns.PersonalHistory.OpenLocal(k,c.owner,nil,1)
             if not one.Observe(run,r) then return false,reason end
             local outcome=one.ReadLocalRow(1).outcome
-            if outcome=="won" then x.wins=x.wins+1
+            if outcome=="won" then
+                if x.winXP or r.levelGap then
+                    x.winXP=(x.winXP or x.wins*125)+ns.PersonalHistory.WinXP(r.levelGap)
+                end
+                x.wins=x.wins+1
             -- losses is the immutable count of old 100 XP losses.
             elseif outcome=="lost" then x.defeats=(x.defeats or 0)+1
             elseif outcome=="they_fled" then x.retreatWins=(x.retreatWins or 0)+1
@@ -712,6 +839,152 @@ local function Build(read,write,client,identity,scope,privateFixture)
         if progress then ap.challengeProgress=progress;a.clients[k]=ap end
         write(a,clean);return true
     end
+    -- Optional, isolated character data. Older builds can still open the
+    -- unchanged strict history/Ranked roots. No migration from ordinary rows.
+    local function PracticeContext()
+        if scope~="LOCAL" or privateFixture then return nil,"disabled" end
+        local schedule=P.CurrentPeerSchedule()
+        if not schedule then return nil,"season_unavailable" end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
+        local key=CurrentPopulation(k)
+        if not key then return nil,"population_unavailable" end
+        local cp=c.clients[k] or {}
+        local h=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
+        if not h then return nil,"invalid_history" end
+        local ctx={client=k,owner=c.owner,population=key,epoch=schedule.epoch,history=h,asOf=schedule.asOf}
+        -- Only a matched Ranked pair linked to our own exact observation
+        -- freezes the cutoff. Neither rank reveal nor positive credit is required.
+        local raw=ScopedEvidence(a.clients[k],key)
+        if raw then
+            if raw.epoch~=schedule.epoch then return nil,"schedule_mismatch" end
+            local own={}
+            if raw.version~=5 then
+                local ranked=OpenPeerEvidence(k,raw,key)
+                if not ranked then return nil,"invalid_evidence" end
+                local ledger,clocks=ranked.ReadEvidence()
+                for _,r in ipairs(ledger.matched) do
+                    local clock=clocks[r.id]
+                    if clock and not clock[2] and (r.player1==c.owner or r.player2==c.owner) then own[r.id]=r end
+                end
+            end
+            if raw.version==5 or next(own) then
+                for i=1,h.GetCount() do
+                    local row=h.ReadLocalRow(i)
+                    local r=own[row.matchID]
+                    if raw.version==5 and row.matchID then
+                        local bucket=raw.ledger.segments[ns.MatchLedger.SegmentForID(row.matchID)]
+                        local body=bucket and bucket[row.matchID]
+                        local v=body and ns.ResultConfirmation.UnpackPeer(k,row.matchID,body)
+                        if v and not v[2] and (v[1].player1==c.owner or v[1].player2==c.owner) then r=v[1] end
+                    end
+                    if r and row.statement==(r.player1==c.owner and r.statement1 or r.statement2) then
+                        local t=math.max(r.time1,r.time2)
+                        if not ctx.cutoff or t<ctx.cutoff or t==ctx.cutoff and r.id<ctx.first then
+                            ctx.cutoff,ctx.first=t,r.id
+                        end
+                    end
+                end
+            end
+        end
+        return ctx
+    end
+    local function PracticeEntry(ctx,r,id)
+        if not r or r.client~=ctx.client or r.player1~=ctx.owner and r.player2~=ctx.owner
+            or not ns.CompetitiveScope.SessionMatches(ctx.population,ctx.client,r.session)
+            or r.time1<ctx.epoch or r.time2<ctx.epoch or #r.statement1>237 or #r.statement2>237 then return end
+        local row=ctx.history.FindLocalRow(id)
+        local first=r.player1==ctx.owner
+        local peer=first and r.player2 or r.player1
+        local cycle=(first and r.statement1 or r.statement2):match("|(%d+)|%d+$")
+        if not row or row.matchID or row.duelMode~="practice" or row.opponent~=peer
+            or row.rankReason~="practice_agreed" and row.rankReason~="native_unranked"
+            or row.cycle~=tonumber(cycle) or row.time~=(first and r.time1 or r.time2)
+            or row.outcome~=(r.winner==ctx.owner and "won" or "lost") then return end
+        return {record=r,historyID=id,opponent=peer,time=math.max(r.time1,r.time2)}
+    end
+    local function PackPractice(ctx,rows)
+        local db={version=1,scope="PRACTICE",owner=ctx.owner,client=ctx.client,
+            population=ctx.population,epoch=ctx.epoch,entries={},rehearsal=ctx.rehearsal}
+        for i,v in ipairs(rows) do db.entries[i]={v.historyID,v.record.statement1,v.record.statement2} end
+        return db
+    end
+    local function OpenPractice(ctx,raw)
+        local rows,ids,links={}, {},{}
+        if raw==nil then return rows,ids,links end
+        if type(raw)~="table" or type(raw.entries)~="table" or #raw.entries>20 then return end
+        if ctx.epoch==PEER_EPOCH then
+            local old=raw.epoch==REHEARSAL_EPOCH and raw or raw.rehearsal
+            if old~=nil then
+                -- Validate the old envelope and its exact history links once.
+                -- A nested archive or a different calendar fails closed.
+                local previous={client=ctx.client,owner=ctx.owner,population=ctx.population,
+                    epoch=REHEARSAL_EPOCH,history=ctx.history}
+                local archived=OpenPractice(previous,old)
+                if not archived then return end
+                ctx.rehearsal=PackPractice(previous,archived)
+                if raw==old then return rows,ids,links end
+            end
+        end
+        for i=1,#raw.entries do
+            local v=raw.entries[i]
+            if type(v)~="table" then return end
+            local r=ns.ResultConfirmation.DecodePracticeStatements(ctx.client,v[2],v[3])
+            local row=PracticeEntry(ctx,r,v[1])
+            if not row or ids[r.id] or links[v[1]] then return end
+            rows[i]=row;ids[r.id]=row;links[v[1]]=true
+        end
+        if SameEvidence(PackPractice(ctx,rows),raw) then return rows,ids,links end
+    end
+    local function SelectPractice(ctx,rows)
+        table.sort(rows,function(a,b)
+            if a.time~=b.time then return a.time>b.time end
+            return a.record.id>b.record.id
+        end)
+        local selected,counts={},{}
+        for _,v in ipairs(rows) do
+            -- Compare the shared time/ID keys without the practice type prefix.
+            local before=not ctx.cutoff or v.time<ctx.cutoff or v.time==ctx.cutoff and v.record.id:sub(3)<ctx.first
+            local days=math.floor(((ctx.cutoff or ctx.asOf)-v.time)/86400)
+            local count=counts[v.opponent] or 0
+            if before and days<=120 and count<2 then
+                counts[v.opponent]=count+1
+                v.agePercent=ns.SeasonRules.PracticeAge(days)
+                selected[#selected+1]=v
+                if #selected==20 then break end
+            end
+        end
+        return selected
+    end
+    function D.ReadPractice()
+        local ctx,why=PracticeContext();if not ctx then return nil,why end
+        local rows=OpenPractice(ctx,_G.DuelsReimaginedPracticeDB)
+        if not rows then return nil,"invalid_practice" end
+        return {scope="PRACTICE",rankEligible=false,cutoff=ctx.cutoff,first=ctx.first,
+            entries=SelectPractice(ctx,rows)}
+    end
+    function D.CommitPractice(record,id,owner,population)
+        local ctx,why=PracticeContext();if not ctx then return false,why end
+        if owner~=ctx.owner or population~=ctx.population then return false,"context" end
+        local r=ns.ResultConfirmation.ValidatePracticeRecord(record)
+        local row=PracticeEntry(ctx,r,id)
+        if not row or row.time>ctx.asOf+5 then return false,"invalid_practice_link" end
+        local rows,ids,links=OpenPractice(ctx,_G.DuelsReimaginedPracticeDB)
+        if not rows then return false,"invalid_practice" end
+        if ids[r.id] then
+            if SameEvidence(row,ids[r.id]) then return true,"duplicate" end
+            return false,"conflicting_practice"
+        end
+        if links[id] then return false,"duplicate_observation" end
+        rows[#rows+1]=row
+        local selected=SelectPractice(ctx,rows)
+        local kept=false
+        for _,v in ipairs(selected) do if v==row then kept=true end end
+        if not kept then return true,"outside_window" end
+        local packed=PackPractice(ctx,selected)
+        if not OpenPractice(ctx,packed) then return false,"invalid_practice" end
+        _G.DuelsReimaginedPracticeDB=packed
+        return true,"saved"
+    end
     -- Single live owner obtains a detached node, then commits only its
     -- validated compact source. No derived rating is written to SavedVariables.
     function D.OpenPeerNode()
@@ -719,13 +992,63 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local schedule,reason=P.CurrentPeerSchedule()
         if not schedule then return nil,reason end
         local epoch=schedule.epoch
-        local a,c,k,why=Pair();if not a then return nil,why end
+        local a,c,k,why=Pair(true);if not a then return nil,why end
         local key=CurrentPopulation(k)
         if not key then return nil,"population_unavailable" end
         local raw=ScopedEvidence(a.clients[k],key)
         if raw and raw.epoch~=epoch then return nil,"schedule_mismatch" end
-        if raw then return OpenPeerEvidence(k,raw,key) end
-        return ns.LeaderboardSync.OpenSeasonPeer(k,epoch,nil,key)
+        local node,err
+        if raw and warm and warm.base.ledger.client==k and warm.base.population==key and SameEvidence(warm.base,raw) then
+            node=warm.node
+        elseif raw and raw.version==5 and tracker and tracker.client==k and tracker.key==key
+            and tracker.revision()==tracker.at and SameEvidence(tracker.base,raw) then
+            node=tracker.fork()
+        elseif raw then node,err=OpenPeerEvidence(k,raw,key)
+        else node,err=ns.LeaderboardSync.OpenSeasonPeer(k,epoch,nil,key) end
+        warm=nil
+        if node and node.TrackWrites then
+            tracker={node=node,changes=node.TrackWrites(),key=key,client=k,base=CopyView(raw),modern=true,
+                fork=node.Fork,revision=node.GetEvidenceRevision,at=node.GetEvidenceRevision()}
+            if raw and raw.version==5 then
+                packedMemo=tracker.base
+                for _,bucket in pairs(raw.ledger.segments) do
+                    for _,body in pairs(bucket) do
+                        if body:sub(1,2)~="4," and not body:find(";",1,true) then tracker.modern=false end
+                    end
+                end
+            end
+        end
+        return node,err
+    end
+    -- Only a node opened here can use this path. Its canonical merge
+    -- cannot remove IDs. Check the entire base against the detached copy,
+    -- then independently decode every changed variant before one write.
+    local function CommitTracked(node,existing,k,key,epoch)
+        local extend=existing and existing.version==5
+        local updates,count,accept=tracker.changes(not extend)
+        local raw=extend and existing or {version=5,scope="PEER",epoch=epoch,population=key,
+            ledger={version=4,scope="PEER",client=k,count=0,segments={}}}
+        local ledger=raw.ledger
+        local modern=tracker.modern
+        for id,variants in pairs(updates) do
+            local g=ns.MatchLedger.SegmentForID(id)
+            local bucket=ledger.segments[g] or {}
+            ledger.segments[g]=bucket
+            local body=ns.ResultConfirmation.PackPeer(variants)
+            local decoded=ns.ResultConfirmation.UnpackPeer(k,id,body)
+            if not SameEvidence(variants,decoded) or not ns.CompetitiveScope.SessionMatches(key,k,variants[1].session) then
+                return nil,"evidence_roundtrip_mismatch"
+            end
+            if not variants[2] and variants[1].version~="4" then modern=false end
+            if not bucket[id] then ledger.count=ledger.count+1 end
+            bucket[id]=body
+        end
+        if count~=ledger.count or count>ns.MatchLedger.GetCapacity("PEER") then return nil,"invalid_evidence" end
+        if not modern and not ns.RatingEngine.ValidRuleOrder(node.Save().ledger.entries) then return nil,"rule_regression" end
+        tracker.modern=modern;tracker.at=tracker.revision()
+        tracker.base=CopyView(raw);packedMemo=tracker.base
+        accept()
+        return raw
     end
     function D.CommitPeerNode(node)
         if scope~="LOCAL" then return false,"disabled" end
@@ -738,6 +1061,15 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local ap=a.clients[k] or {probe=0}
         local existing=ScopedEvidence(ap,key)
         if existing and existing.epoch~=epoch then return false,"schedule_mismatch" end
+        local tracked=tracker and tracker.node==node and tracker.key==key and tracker.client==k
+            and SameEvidence(tracker.base,existing)
+        if tracked and node.Count()>=PACK_AT then
+            local raw,err=CommitTracked(node,existing,k,key,epoch)
+            if not raw then return false,err end
+            ap.peerPopulations=ap.peerPopulations or {};ap.peerPopulations[key]=raw;a.clients[k]=ap
+            write(a,c);readMemo,projection,job=nil,nil,nil
+            return true
+        end
         local proposed=node.Save()
         local raw=SavePeerEvidence(k,node,key)
         local reopened=raw and OpenPeerEvidence(k,raw,key)
@@ -745,6 +1077,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         -- Exact canonical evidence, including clocks, must survive the disk
         -- encoding. Counts and advertised hashes alone cannot establish this.
         if not SameEvidence(reopened.Save(),proposed) then return false,"evidence_roundtrip_mismatch" end
+        if not ns.RatingEngine.ValidRuleOrder(proposed.ledger.entries) then return false,"rule_regression" end
         if existing then
             local prior=OpenPeerEvidence(k,existing,key)
             if not prior or not prior.MergeSaved(proposed) or not SameEvidence(prior.Save(),proposed) then
@@ -754,7 +1087,12 @@ local function Build(read,write,client,identity,scope,privateFixture)
         ap.peerPopulations=ap.peerPopulations or {};ap.peerPopulations[key]=raw;a.clients[k]=ap
         local clean=Root(a,"account",nil,scope)
         if not clean then return false,"invalid_evidence" end
-        write(clean,c);return true
+        if tracked then
+            tracker.base=CopyView(raw)
+            local _,_,accept=tracker.changes(false);accept()
+        end
+        if raw.version==5 then packedMemo=CopyView(raw);warm=nil end
+        write(clean,c);readMemo,projection,job=nil,nil,nil;return true
     end
     -- Explicit read-only integrity check. Reuse the canonical ledger,
     -- existing digest summary and rating replay; never request peer data here.
@@ -795,16 +1133,83 @@ local function Build(read,write,client,identity,scope,privateFixture)
     function D.ReadLocalCapacity()
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local a,c,k,why=Pair(true);if not a then return nil,why end
-        local ap,cp=a.clients[k] or {},c.clients[k] or {}
-        local raw=ScopedEvidence(ap,CurrentPopulation(k))
-        local n=PeerEvidenceCount(raw)
-        local function Cap(used,limit)
-            return {used=used,limit=limit,state=used>=limit and "full" or used>=limit*.9 and "near_capacity" or "available"}
-        end
-        return {scope="LOCAL",policy="preserve_exact_evidence",history=Cap(LocalHistoryCount(cp.localHistory),ns.PersonalHistory.GetCapacity()),
-            ledger=Cap(n,ns.MatchLedger.GetCapacity()),peerEpoch=raw and raw.epoch}
+        return CapacityFor(a,c,k)
     end
-    function D.ReadPeerView(asOf)
+    -- Rebuild a detached copy in small slices. Never expose a partial
+    -- leaderboard or write derived ratings to either saved root.
+    local function SameJob(j,raw,s,owner)
+        return j and j.owner==owner and j.season==s.season and s.asOf>=j.asOf
+            and (j.raw==raw or SameEvidence(j.raw,raw))
+    end
+    local function Rebuild(k,key,owner,raw,s,ready)
+        if SameJob(job,raw,s,owner) then
+            if ready then job.ready=ready end
+            return
+        end
+        local pending={raw=raw,season=s.season,owner=owner,asOf=s.asOf,ready=ready}
+        projection=nil;job=pending
+        local function Run()
+            local units,start=0,nil
+            local function Step()
+                units=units+1
+                if units%64==0 and (not start or units>=2048 or debugprofilestop()-start>=2) then
+                    coroutine.yield()
+                    units=0;start=type(debugprofilestop)=="function" and debugprofilestop()
+                end
+            end
+            local replay,evidence,clocks=ns.RatingEngine.ReplayPackedPeer(k,raw.ledger,key,s,Step)
+            if not replay then return nil end
+            local mine={evidence={scope="PEER",client=k,matched={},disputed={}},clocks={},
+                replay={client=k,season=s.season,history={},changes={},schedule=s,scope="PEER"}}
+            local untilTime=math.huge
+            for _,r in ipairs(evidence.matched) do
+                Step()
+                local t=math.max(r.time1,r.time2)
+                if t>s.asOf then untilTime=math.min(untilTime,t) end
+                if r.player1==owner or r.player2==owner then
+                    mine.evidence.matched[#mine.evidence.matched+1]=r;mine.clocks[r.id]=clocks[r.id]
+                end
+            end
+            for _,r in ipairs(evidence.disputed) do
+                Step()
+                if r.evidence[1].player1==owner or r.evidence[1].player2==owner then
+                    mine.evidence.disputed[#mine.evidence.disputed+1]=r;mine.clocks[r.id]=clocks[r.id]
+                end
+            end
+            for _,r in ipairs(replay.changes) do
+                Step()
+                if r.winner==owner or r.loser==owner then mine.replay.changes[#mine.replay.changes+1]=r end
+            end
+            for n,archive in pairs(replay.history) do mine.replay.history[n]={players={[owner]=archive.players[owner]}} end
+            pending.index=IndexReplay(replay,Step)
+            pending.replay,pending.evidence,pending.clocks=replay,evidence,clocks
+            pending.mine,pending.untilTime=mine,untilTime
+            return true
+        end
+        local worker=coroutine.create(Run)
+        local function Tick()
+            if job~=pending then return end
+            if InCombatLockdown and InCombatLockdown() then C_Timer.After(.5,Tick);return end
+            local ok,done=coroutine.resume(worker)
+            if ok and coroutine.status(worker)~="dead" then C_Timer.After(0,Tick);return end
+            job=nil
+            if not ok or not done then
+                pending.failed=true;projection=pending;pending.ready=nil;return
+            end
+            local a,c,current=Pair(true)
+            local now=P.CurrentPeerSchedule()
+            if not a or current~=k or CurrentPopulation(k)~=key or not now or
+                not SameJob(pending,ScopedEvidence(a.clients[k],key),now,c.owner) then return end
+            local notify=pending.ready;pending.ready=nil
+            if now.asOf>=pending.untilTime then Rebuild(k,key,owner,raw,now,notify);return end
+            projection=pending
+            if notify then notify()
+            elseif ns.CompetitiveUI and ns.CompetitiveUI.RequestRefresh then ns.CompetitiveUI.RequestRefresh() end
+        end
+        C_Timer.After(0,Tick)
+    end
+    function D.ReplayPending() return job~=nil end
+    function D.ReadPeerView(asOf,personalOnly,ready)
         if scope~="LOCAL" then return nil,"wrong_scope" end
         local schedule,reason=P.ActivePeerSchedule(asOf)
         if not schedule then return nil,reason end
@@ -814,10 +1219,35 @@ local function Build(read,write,client,identity,scope,privateFixture)
         local raw=ScopedEvidence(a.clients[k],key)
         if not raw then return nil,"no_evidence",schedule end
         if raw.epoch~=schedule.epoch then return nil,"schedule_mismatch" end
-        local node=OpenPeerEvidence(k,raw,key)
-        if not node then return nil,"invalid_evidence" end
-        local replay,err=node.ReplaySeasonPeer(schedule)
-        if not replay then return nil,err end
+        -- Reuse one detached projection only while Pair still proves exact
+        -- root equality. Never skip future rows, clock rollback or rollover.
+        local cached=readMemo and readMemo.projection
+        local replay,evidence,clocks,index,full
+        if raw.version==5 and C_Timer and type(C_Timer.After)=="function" then
+            if SameJob(projection,raw,schedule,c.owner) and projection.failed then return nil,"invalid_evidence" end
+            if not SameJob(projection,raw,schedule,c.owner) or asOf>=projection.untilTime then
+                Rebuild(k,key,c.owner,raw,schedule,ready)
+                return nil,"rebuilding"
+            end
+            local source=personalOnly and projection.mine or projection
+            replay=CopyView(source.replay);replay.schedule.asOf=asOf
+            evidence,clocks=CopyView(source.evidence),CopyView(source.clocks)
+            index,full=projection.index,projection.replay
+        elseif cached and cached.key==key and cached.season==schedule.season and asOf>=cached.asOf then
+            replay=CopyView(cached.replay);replay.schedule.asOf=asOf
+            evidence,clocks=CopyView(cached.evidence),CopyView(cached.clocks)
+        else
+            local node=OpenPeerEvidence(k,raw,key)
+            if not node then return nil,"invalid_evidence" end
+            local err
+            replay,err=node.ReplaySeasonPeer(schedule)
+            if not replay then return nil,err end
+            evidence,clocks=node.ReadEvidence()
+            if readMemo and replay.knownMatched==replay.matched then
+                readMemo.projection={key=key,season=schedule.season,asOf=asOf,
+                    replay=CopyView(replay),evidence=CopyView(evidence),clocks=CopyView(clocks)}
+            end
+        end
         local cp=c.clients[k] or {}
         local history=ns.PersonalHistory.OpenLocal(k,c.owner,cp.localHistory)
         if not history then return nil,"invalid_history" end
@@ -832,8 +1262,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
         end
         local me=ns.Group.ReadCompetitiveIdentity and ns.Group.ReadCompetitiveIdentity("player")
         if me and me.guid==c.owner then identities[c.owner]=me end
-        local view=BuildCompetitiveView(k,c.owner,personal,replay,asOf,identities,"PEER")
-        local evidence,clocks=node.ReadEvidence()
+        local view=BuildCompetitiveView(k,c.owner,personal,full or replay,asOf,identities,"PEER",index)
         return {view=view,replay=replay,epoch=raw.epoch,population=key,identities=identities,evidence=evidence,
             clocks=clocks}
     end
@@ -952,7 +1381,7 @@ local function Build(read,write,client,identity,scope,privateFixture)
             return {used=used,limit=limit,remaining=limit-used,state=used>=limit and "full" or used>=limit*0.9 and "near_capacity" or "available"}
         end
         return {scope="SIMULATED",client=k,rankEligible=false,policy="preserve_evidence",
-            ledger=Capacity(n,ns.MatchLedger.GetCapacity()),history=Capacity(h,ns.PersonalHistory.GetCapacity()),
+            ledger=Capacity(n,ns.MatchLedger.GetCapacity("SIMULATED")),history=Capacity(h,ns.PersonalHistory.GetCapacity()),
             ledgerEncoding=ap.ledger and ap.ledger.version==2 and "compact" or "expanded"}
     end
     function D.ReadSeasonArchive(asOf)
@@ -982,15 +1411,14 @@ local function Build(read,write,client,identity,scope,privateFixture)
 end
 -- Read model uses authoritative replay changes, not a second rating formula.
 -- Private: called only with validated snapshots from the storage owner.
-local function CopyView(v)
-    if type(v)~="table" then return v end
-    local out={};for k,x in pairs(v) do out[k]=CopyView(x) end;return out
-end
 local function Stat()
     return {wins=0,losses=0,games=0,practiceWins=0,practiceLosses=0,
         currentStreak=0,bestStreak=0,worstStreak=0,opponents={},progression={}}
 end
 local function TallyCompetitive(s,peer,won,row,rating)
+    -- Only settled Ranked changes enter this index. Even a repeat with
+    -- zero rating weight proves participation. Practice has a separate log.
+    if type(row.time)=="number" and row.time>(s.lastRanked or 0) then s.lastRanked=row.time end
     local o=s.opponents[peer] or {wins=0,losses=0,practiceWins=0,practiceLosses=0}
     s.opponents[peer]=o
     if row.weight>0 then
@@ -999,8 +1427,10 @@ local function TallyCompetitive(s,peer,won,row,rating)
         s.currentStreak=won and math.max(0,s.currentStreak)+1 or math.min(0,s.currentStreak)-1
         s.bestStreak=math.max(s.bestStreak,s.currentStreak)
         s.worstStreak=math.max(s.worstStreak,-s.currentStreak)
-        s.progression[#s.progression+1]={id=row.id,time=row.time,rating=rating,season=row.season,
-            delta=won and row.gain or -row.loss}
+        local point={id=row.id,time=row.time,season=row.season}
+        if PlacementRow(row,won) then point.placement=true
+        else point.rating=rating;point.delta=won and row.gain or -row.loss end
+        s.progression[#s.progression+1]=point
     else
         local field=won and "practiceWins" or "practiceLosses"
         s[field]=s[field]+1;o[field]=o[field]+1
@@ -1012,14 +1442,8 @@ local function FinishStat(s)
         if o.wins+o.losses>0 then o.winRate=o.wins/(o.wins+o.losses) end
     end
 end
-BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScope)
-    viewScope=viewScope or "SIMULATED"
-    local D,bySeason,byPlayer,boards={},{},{},{}
-    local current=replay and replay.season
-    if not Count(asOf) or asOf==0 then
-        -- Replay permits UTC through 2100, beyond the run-counter bound.
-        if type(asOf)~="number" or asOf<1 or asOf>4102444800 or asOf~=math.floor(asOf) then return nil,"invalid_time" end
-    end
+IndexReplay=function(replay,step)
+    local bySeason,byPlayer={},{}
     local function Stats(id,season)
         local rows=bySeason[season] or {};bySeason[season]=rows
         local s=rows[id]
@@ -1031,11 +1455,26 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
     end
     if replay then
         for _,row in ipairs(replay.changes) do
+            if step then step() end
             TallyCompetitive(Stats(row.winner,row.season),row.loser,true,row,row.winnerAfter)
             TallyCompetitive(Stats(row.loser,row.season),row.winner,false,row,row.loserAfter)
         end
-        for _,seasons in pairs(byPlayer) do for _,s in pairs(seasons) do FinishStat(s) end end
+        for _,seasons in pairs(byPlayer) do
+            if step then step() end
+            for _,s in pairs(seasons) do FinishStat(s) end
+        end
     end
+    return byPlayer
+end
+BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScope,index)
+    viewScope=viewScope or "SIMULATED"
+    local D,boards={},{}
+    local current=replay and replay.season
+    if not Count(asOf) or asOf==0 then
+        -- Replay permits UTC through 2100, beyond the run-counter bound.
+        if type(asOf)~="number" or asOf<1 or asOf>4102444800 or asOf~=math.floor(asOf) then return nil,"invalid_time" end
+    end
+    local byPlayer=index or IndexReplay(replay)
     local function Players(season)
         if not replay then return nil end
         if season==current then return replay.players end
@@ -1044,6 +1483,13 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
     local function ValidSeason(season)
         return current and type(season)=="number" and season>=1 and season<=current and season==math.floor(season)
     end
+    local function PublicPeak(p)
+        if not p.rank or p.rank.provisional then return nil end
+        -- Replays track a separate peak beginning at placement completion.
+        -- Older ranked display rows carry only their public peak.
+        if p.peakRankRating~=nil then return p.peakRankRating end
+        if p.rank.provisional==nil then return p.peakRating end
+    end
     local function Board(season)
         if boards[season] then return boards[season] end
         local rows={}
@@ -1051,7 +1497,7 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
             if p.rank and not p.rank.provisional and p.credit>0 then
                 rows[#rows+1]={id=id,rating=p.rating,rank=CopyView(p.rank),games=p.games,wins=p.wins,
                     losses=p.losses,winRate=p.games>0 and p.wins/p.games or nil,
-                    peakRating=p.peakRating,credit=p.credit}
+                    peakRating=PublicPeak(p),credit=p.credit}
             end
         end
         table.sort(rows,function(a,b) if a.rating~=b.rating then return a.rating>b.rating end;return a.id<b.id end)
@@ -1081,17 +1527,21 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
             state=p and p.credit>0 and "observed" or "inactive",stats={},seasons={},
             identity=CopyView(identities[id])}
         for k,v in pairs(s or Stat()) do
-            if not summaryOnly or (k~="opponents" and k~="progression") then out.stats[k]=CopyView(v) end
+            if k~="lastRanked" and (not summaryOnly or (k~="opponents" and k~="progression")) then out.stats[k]=CopyView(v) end
         end
         if p and p.credit>0 then
-            out.rating=p.rating;out.peakRating=p.peakRating;out.rank=CopyView(p.rank);out.peakRank=CopyView(p.peakRank)
+            out.rank=CopyView(p.rank)
+            if p.rank and not p.rank.provisional then
+                out.rating=p.rating;out.peakRating=PublicPeak(p);out.peakRank=CopyView(p.peakRank)
+            end
             out.credit=p.credit;out.rivalCount=p.rivalCount
             out.position=Board(season).positions[id]
         end
         for n=1,current do
             local prior=(Players(n) or {})[id]
             if prior and prior.credit>0 then
-                out.seasons[#out.seasons+1]={season=n,rating=prior.rating,peakRating=prior.peakRating,
+                out.seasons[#out.seasons+1]={season=n,rating=prior.rank and not prior.rank.provisional and prior.rating or nil,
+                    peakRating=PublicPeak(prior),
                     rank=CopyView(prior.rank),games=prior.games,wins=prior.wins,losses=prior.losses}
             end
         end
@@ -1110,12 +1560,49 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
         for i=offset+1,math.min(offset+limit,#rows) do out.rows[#out.rows+1]=CopyView(rows[i]) end
         return out
     end
-    function D.Leaderboard(season,offset,limit,query,sort)
+    -- One cached subset per immutable snapshot. The canonical board, rating,
+    -- archive and profile positions stay untouched. Unknown ages stay visible.
+    local function Days(id,season)
+        local stats=byPlayer[id] and byPlayer[id][season]
+        local t=stats and stats.lastRanked
+        if t and t<=asOf then return math.floor((asOf-t)/86400) end
+    end
+    local function DisplayBoard(season,filter)
+        local full=Board(season)
+        if filter~="active" or season~=current then return full end
+        if not full.active then
+            local rows,positions={},{}
+            for _,row in ipairs(full.rows) do
+                local days=Days(row.id,season)
+                if not days or days<30 then
+                    rows[#rows+1]=row;positions[row.id]=#rows
+                end
+            end
+            full.active={rows=rows,positions=positions,sorts={rating=rows}}
+        end
+        return full.active
+    end
+    local function DisplayRow(board,row,season,filter)
+        local result=CopyView(row)
+        if filter and season==current then
+            result.position=board.positions[row.id]
+            result.daysAgo=Days(row.id,season)
+        end
+        return result
+    end
+    function D.BoardStanding(season,filter)
+        if not ValidSeason(season) then return end
+        local board=DisplayBoard(season,filter)
+        local i=board.positions[me]
+        if i then return DisplayRow(board,board.rows[i],season,filter) end
+    end
+    function D.Leaderboard(season,offset,limit,query,sort,filter)
         season=season or current;offset=offset or 0;limit=limit or 25;query=query or "";sort=sort or "rating"
         if not ValidSeason(season) then return nil,"no_season" end
         if not Count(offset) or not Count(limit) or limit<1 or limit>100 or type(query)~="string" or #query>128
             or query:find("%c") or (sort~="rating" and sort~="wins" and sort~="winRate" and sort~="games") then return nil,"invalid_query" end
-        local board=Board(season)
+        if filter~=nil and filter~="active" and filter~="all" then return nil,"invalid_query" end
+        local board=DisplayBoard(season,filter)
         local ordered=board.sorts[sort]
         if not ordered then
             ordered={};for i,row in ipairs(board.rows) do ordered[i]=row end
@@ -1127,7 +1614,7 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
         end
         query=query:lower()
         local out={scope=viewScope,client=client,season=season,rankEligible=false,completeness="unknown",
-            total=0,knownRanked=#board.rows,offset=offset,rows={}}
+            total=0,knownRanked=#Board(season).rows,offset=offset,rows={}}
         -- This view owns immutable board rows for one evidence snapshot.
         -- Empty queries need only a slice; retain one filtered ordering per
         -- season for scrolling. A fresh view cannot inherit stale matches.
@@ -1153,7 +1640,7 @@ BuildCompetitiveView=function(client,me,personal,replay,asOf,identities,viewScop
         end
         out.total=#matches
         for i=offset+1,math.min(offset+limit,#matches) do
-            out.rows[#out.rows+1]=CopyView(matches[i])
+            out.rows[#out.rows+1]=DisplayRow(board,matches[i],season,filter)
         end
         return out
     end
@@ -1189,11 +1676,18 @@ P.ReadTournamentLiveJournal=live.ReadTournamentLiveJournal
 P.CommitTournamentLiveJournal=live.CommitTournamentLiveJournal
 P.BeginLocalRun=live.BeginLocalRun
 P.RecordLocalObservation=live.RecordLocalObservation
+P.CommitPractice=live.CommitPractice
+P.ReadPractice=live.ReadPractice
 P.OpenPeerNode=live.OpenPeerNode
 P.CommitPeerNode=live.CommitPeerNode
 P.ReadLocalCapacity=live.ReadLocalCapacity
 P.CheckPeerIntegrity=live.CheckPeerIntegrity
 P.ReadPeerView=live.ReadPeerView
+P.ReplayPending=live.ReplayPending
+function P.ReadPlayerPeerView(asOf) return live.ReadPeerView(asOf,true) end
+function P.UsesBackgroundReplay(node)
+    return node and node.Count and node.Count()>=PACK_AT and C_Timer and type(C_Timer.After)=="function"
+end
 local ownerRecovery="not_attempted"
 function P.GetOwnerRecoveryState()return ownerRecovery end
 -- A reused character name can load a deleted character's saved file.
@@ -1266,4 +1760,7 @@ function P.StartSession(reset)
     return recovered,reason
 end
 P.ReadSessionStats=live.ReadSessionStats
-function P.GetDiagnosticResources() return {pending=0,subscriptions=0,timers=0} end
+function P.GetDiagnosticResources()
+    local n=live.ReplayPending() and 1 or 0
+    return {pending=n,subscriptions=0,timers=n}
+end

@@ -152,8 +152,8 @@ local palettes={
     thunder={.24,.63,1}, cinematic={1,.65,.79}, shatter={.49,.94,1},
     pulse={1,.22,.26}, minimal={.98,.98,.98},
 }
-local function MoveGlyph(x,y,scale,alpha)
-    glyph:ClearAllPoints();glyph:SetPoint("CENTER",root,"CENTER",x,y)
+local function MoveGlyph(x,y,scale,alpha,halo)
+    glyph:ClearAllPoints();glyph:SetPoint("CENTER",halo or root,"CENTER",x,y)
     glyph:SetScale(scale);glyph:SetAlpha(alpha)
 end
 local function ResetLayers(style,value,config,context)
@@ -186,7 +186,7 @@ local function ResetLayers(style,value,config,context)
         ring:SetVertexColor(effectColor[1],effectColor[2],effectColor[3],1)
     else glow:SetVertexColor(1,.44,.12,1);ring:SetVertexColor(1,.69,.27,1) end
     glow:ClearAllPoints();glow:SetPoint("CENTER",root,"CENTER")
-    ring:ClearAllPoints();ring:SetPoint("CENTER",root,"CENTER")
+    ring:ClearAllPoints();ring:SetPoint("CENTER",glyph,"CENTER",0,0)
     for _,t in ipairs(sparks) do
         if effectColor then t:SetColorTexture(effectColor[1],effectColor[2],effectColor[3],1)
         else t:SetColorTexture(1,.72,.32,1) end
@@ -214,7 +214,7 @@ local function RenderPreset(p,fight,value)
         local a=math.max(0,Envelope(p,.14,.76))
         local burst=fight and 1.35 or 1
         local radius=54+math.min(1,p/.45)*56*burst
-        MoveGlyph(0,-12,(.91+.12*Ease(p/.18))*burst,a)
+        MoveGlyph(0,0,(.91+.12*Ease(p/.18))*burst,a)
         Ring(p,2*radius,.8*(1-p));Flare(330*burst,130*burst,(1-p)*.6)
         for i,t in ipairs(sparks)do
             local theta=i*math.pi/6+p*1.6
@@ -496,7 +496,7 @@ local function SampleData(scenario,livePlayer)
     end
     local ranked=scenario=="ranked" or scenario=="placement" or scenario=="rivalry" or scenario=="rematch"
     if ranked then
-        a.rating="1840";b.rating="1865"
+        if scenario~="placement" then a.rating="1840" end;b.rating="1865"
         a.rank=RankSample(1840,scenario=="placement");b.rank=RankSample(1865,false)
     end
     local data={a,b,title=SCENARIOS[scenario]}
@@ -551,7 +551,9 @@ local function PresentationData()
         if activeContext=="ranked" then
             data=RankedData()
             if not data then return nil end
-        elseif activeContext=="showdown" and a.kind=="standard" and a.duelMode=="showdown" then
+        elseif activeContext=="showdown" and a.duelMode=="showdown" and
+            (a.kind=="standard" or (a.kind=="unclassified" and a.direction=="outgoing"
+                and a.widgetChallenge and a.showdownSession and a.showdownRound==showdownRound)) then
             data={Side(a.player,"You",false),Side(a.opponent,"Opponent",false),title="SHOWDOWN"}
         else return nil end
         if data[1].rank and data[1].rank.provisional then data.title="PLACEMENT MATCH" end
@@ -987,7 +989,7 @@ function V.CreateEmbeddedRanked(parent)
                 numberRenderer.Font(value,visible,context);numberRenderer.ResetLayers(visible and "showdownArcane" or style or "impact",value,config,context)
                 lastValue,lastStyle,lastConfig,lastFont,lastMotion,lastContext=value,style,config,font,motion,context
             end
-            numberRenderer.MoveGlyph(0,-72*(1-release),.84+.16*release,1)
+            numberRenderer.MoveGlyph(0,0,.84+.16*release,1,visible and result.numberHalo or nil)
             numberRenderer.glow:SetAlpha(0);numberRenderer.ring:SetAlpha(0)
             for _,spark in ipairs(numberRenderer.sparks)do spark:Hide()end
         else
@@ -1037,7 +1039,7 @@ local function ShowStage(value,seconds)
             local now=Now()
             local elapsed=now and deadline and math.max(0,3-(deadline-now)) or 3-(tonumber(value) or 3)
             local release,entry,impact=versus.Draw(elapsed,data.short,Settings.Get("reduceMotion")==true)
-            MoveGlyph(0,-72*(1-release),.84+.16*release+.035*impact,1)
+            MoveGlyph(0,0,.84+.16*release+.035*impact,1,versus.numberHalo)
         end
         Draw()
         if not Settings.Get("reduceMotion") then

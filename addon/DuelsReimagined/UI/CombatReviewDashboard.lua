@@ -28,9 +28,6 @@ local function TextHeight(l,width)
     return math.max(40,math.ceil(#(l:GetText() or "")/math.max(12,width/8))*20)
 end
 local function Lines(t)return table.concat(t,"\n")end
-local function Description(r)
-    return F("%s | %s | %s including countdown",L(outcomes[r.outcome] or "Unknown"),r.client=="retail" and "Retail" or "Forever",Time(r.elapsed))
-end
 
 -- Read-only historical loadout view. The recorder owns every saved value.
 local function NewLoadout(parent,changed)
@@ -645,32 +642,6 @@ function D.New(parent,onLayout)
         At(p.track,p,56,47,w-70,3);At(p.fill,p,56,47,math.max(1,(w-70)*(ratio or 0)),3)
         p.track:SetShown(ratio~=nil);p.fill:SetShown(ratio~=nil and ratio>0);p:Show();return y+59
     end
-    local function SequenceRow(i,chain,y,w)
-        local p=sequenceRows[i]
-        if not p then
-            p=Panel(page);p.label=Label(p,"",13,C.pale);p.icons={}
-            for n=1,7 do
-                local b=CreateFrame("Frame",nil,p);b:EnableMouse(true)
-                b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetAllPoints(b);ns.Chrome.Sharp(b.icon)
-                if ns.Tooltips.BindReviewSpell then ns.Tooltips.BindReviewSpell(b,function(owner)
-                    if owner.row and record then return owner.row,record.client,F("%s | Observed activation",Time(owner.row.ms)) end
-                end) else ns.Tooltips.Bind(b,function(owner)
-                    if owner.row then local name=Spell(owner.row);return {title=name,detail=F("%s | Observed activation",Time(owner.row.ms))} end
-                end) end
-                p.icons[n]=b
-            end
-            p.tail=Label(p,"",11,C.muted);sequenceRows[i]=p
-        end
-        p.label:SetText(F("%s  -  %d observed offensive activations",Time(chain[1].ms),#chain))
-        At(p,page,0,y,w,77);At(p.label,p,12,7,w-24,20)
-        local size=math.min(34,math.max(20,(w-90)/7-7))
-        for n,b in ipairs(p.icons) do
-            b.row=chain[n];b:SetShown(b.row~=nil)
-            if b.row then local _,icon=Spell(b.row);b.icon:SetTexture(icon);At(b,p,12+(n-1)*(size+7),33,size,size) end
-        end
-        p.tail:SetText(#chain>7 and ("+"..(#chain-7)) or "")
-        At(p.tail,p,12+7*(size+7),37,40,22);p:Show();return y+82
-    end
     local roleTitle=Label(page,"Observed ability roles",16,C.pale)
     local momentTitle=Label(page,"Key moments • click to inspect",16,C.pale)
     local momentButtons={}
@@ -1172,9 +1143,6 @@ function D.New(parent,onLayout)
         page:Show()
         local y,i,rowIndex=0,0,0
         local function Add(title,body)i=i+1;y=PlaceCard(i,title,body,y,width) end
-        local function Row(r,meta,value,ratio)
-            rowIndex=rowIndex+1;y=PaintRow(rowIndex,r,meta,value,ratio,y,width)
-        end
         if tab==2 then
             y=DrawBreakdown(width)
         elseif tab==3 then

@@ -22,7 +22,11 @@ function R.ArchiveUsage(journal,private)
     local reserved=private==true and lock and lock.role=="participant"
         and not results[lock.id] and not receipts[lock.id] and 1 or 0
     local used=Count(results)+Count(receipts)
-    return {hosted=Count(journal.completed),hostLimit=hostLimit,
+    local hosted=Count(journal.completed)
+    for _,v in pairs(journal.cancelled or {}) do
+        if type(v)=="table" and v.unresolved then hosted=hosted+1 end
+    end
+    return {hosted=hosted,hostLimit=hostLimit,
         cancelled=Count(journal.cancelled),cancelLimit=cancelLimit,
         participantUsed=used,participantReserved=reserved,participantLimit=participantLimit,
         participantAvailable=math.max(0,participantLimit-used-reserved)}
@@ -120,6 +124,11 @@ function R.FinalRecord(client,owner,bracket,control,now,copies)
     if not engine then return nil end
     local v=engine.Snapshot()
     if v.state~="completed" then return nil end
+    -- Retain old archives, but never newly finalize an unfinished game
+    -- that a pre-fix organizer advanced by forfeit.
+    for _,round in ipairs(v.rounds) do for _,m in ipairs(round) do
+        if m.forfeit and domain.PendingResult(m) then return nil end
+    end end
     -- Earlier rounds already require bilateral evidence or a canonical
     -- forfeit. Eliminated players need not remain online for the final.
     local eligible={}
@@ -132,12 +141,16 @@ function R.FinalRecord(client,owner,bracket,control,now,copies)
     return FinalRecord(client,owner,{bracket=engine.Save(),champion=v.champion,term=c.term,finishedAt=now,
         population=P.Key(a),revision=a.revision+1})
 end
-local function ArchiveReceipt(client,id,v)
+local function ValidEvent(client,id,v)
     if type(id)~="string" or #id>96 or type(v)~="table" or not Guid(v.owner)
-        or not P.Code(v.population,client) or not Whole(v.revision,2,2147483647) then return nil end
+        or not P.Code(v.population,client) then return nil end
     local who,stamp,serial=id:match("^(Player%-%w[%w%-]*):(%d+):(%d+)$")
     if who~=v.owner or not Whole(tonumber(stamp),1,4102444800) or not Whole(tonumber(serial),1,2147483647)
         or tostring(tonumber(stamp))~=stamp or tostring(tonumber(serial))~=serial then return nil end
+    return true
+end
+local function ArchiveReceipt(client,id,v)
+    if not ValidEvent(client,id,v) or not Whole(v.revision,2,2147483647) then return nil end
     local clean={owner=v.owner,population=v.population,revision=v.revision}
     if Equal(clean,v) then return clean end
 end
@@ -178,7 +191,7 @@ end
 -- simulated fixture token. The bracket remains the only result owner.
 local function MatchID(v) return type(v)=="string" and #v<=8 and v:match("^R%d+M%d+$")~=nil end
 local function SeatIdentity(a)
-    return type(a)=="table" and MatchID(a.match) and Whole(a.game,1,5) and Whole(a.attempt,0,1)
+    return type(a)=="table" and MatchID(a.match) and Whole(a.game,1,5) and Whole(a.attempt,0,2)
         and Whole(a.term,1,2147483647) and Whole(a.serial,1,2147483647)
 end
 function R.PrivateSession(a)
@@ -193,7 +206,7 @@ function R.PrivateAssignment(view,control,raw,revision)
     for _,round in ipairs(view.rounds) do for _,m in ipairs(round) do if m.id==raw.match then row=m end end end
     if not row or row.state~="ready" or not Guid(row.a) or not Guid(row.b)
         or raw.player1~=row.a or raw.player2~=row.b or raw.game~=row.wins[1]+row.wins[2]+1
-        or raw.attempt~=(row.replayedGame==raw.game and 1 or 0) then return nil end
+        or raw.attempt~=ns.TournamentBracket.Attempt(row,raw.game) then return nil end
     local game=row.games[raw.game]
     if game then
         if not raw.ready1 or not raw.ready2 then return nil end
@@ -292,6 +305,25 @@ local function Validate(client,character,raw,private,previous,nextMemo)
         out.privateSeat=R.PrivateSeat(character,l,raw.privateSeat)
         if not out.privateSeat then return nil end
     end
+    -- A stranded player may locally retire a commitment. This is not a
+    -- remote cancellation. Keep the saved observation, never publish a result.
+    if raw.detached~=nil then
+        if not private or type(raw.detached)~="table" then return nil end
+        local n=0;out.detached={}
+        for id,d in pairs(raw.detached) do
+            n=n+1
+            if n>participantLimit or type(id)~="string" or type(d)~="table"
+                or not ValidEvent(client,id,d)
+                or d.owner==character or l and l.id==id or not Whole(d.since,1,4102443000)
+                or not Whole(d.at,d.since+1800,4102444800) then return nil end
+            local seat=R.PrivateSeat(character,{role="participant",owner=d.owner,id=id,status="checked"},d.seat)
+            local clean={owner=d.owner,population=d.population,since=d.since,at=d.at,seat=seat}
+            if not Equal(clean,d) then return nil end
+            out.detached[id]=clean
+        end
+    end
+    -- Full logs retained on a no-champion close use hosted history capacity.
+    local closedCount=0
     -- Compact terminal evidence is never evicted to make room for a new cup.
     if raw.cancelled~=nil then
         if type(raw.cancelled)~="table" then return nil end
@@ -305,12 +337,37 @@ local function Validate(client,character,raw,private,previous,nextMemo)
             local a,b=tonumber(stamp),tonumber(serial)
             if who~=character or not Whole(a,1,4102444800) or tostring(a)~=stamp
                 or not Whole(b,1,2147483647) or tostring(b)~=serial then return nil end
-            for k in pairs(v) do if k~="population" and k~="revision" then return nil end end
+            for k in pairs(v) do if k~="population" and k~="revision" and k~="unresolved" and k~="unconfirmed" then return nil end end
+            if v.unresolved~=nil then
+                closedCount=closedCount+1
+                if closedCount>hostLimit then return nil end
+                local b=v.unresolved
+                local ad=type(b)=="table" and type(b.checkpoint)=="table" and b.checkpoint.ad
+                if type(ad)~="table" or ad.client~=client or ad.id~=id or P.Key(ad)~=v.population then return nil end
+                local memoKey="u:"..id
+                local prior=previous and previous[memoKey]
+                local state
+                if prior and Equal(prior,v) then
+                    state=v.unconfirmed and "completed" or "unresolved"
+                else
+                    local engine=ns.TournamentBracket.OpenSimulated(ad,character,b)
+                    if not engine then return nil end
+                    state=engine.Snapshot().state
+                end
+                if private~=true or ad.revision+1~=v.revision then return nil end
+                local t=v.unconfirmed
+                if t~=nil then
+                    if type(t)~="table" or not Whole(t.since,b.startedAt,4102443000)
+                        or not Whole(t.at,t.since+1800,4102444800) or not Equal(t,{since=t.since,at=t.at})
+                        or state~="completed" then return nil end
+                elseif state~="unresolved" then return nil end
+                if nextMemo then nextMemo[memoKey]=Copy(v) end
+            elseif v.unconfirmed~=nil then return nil end
             if out.checkpoint and out.checkpoint.host.ad.id==id then
                 local ad=out.checkpoint.host.ad
                 if ad.state~="cancelled" or ad.revision~=v.revision or P.Key(ad)~=v.population then return nil end
             end
-            archive[id]={population=v.population,revision=v.revision}
+            archive[id]={population=v.population,revision=v.revision,unresolved=Copy(v.unresolved),unconfirmed=Copy(v.unconfirmed)}
         end
         out.cancelled=archive
     end
@@ -319,7 +376,7 @@ local function Validate(client,character,raw,private,previous,nextMemo)
         local archive,n={},0
         for id,record in pairs(raw.completed) do
             n=n+1
-            if n>hostLimit or type(id)~="string" or #id>96 or (out.cancelled and out.cancelled[id]) then return nil end
+            if n+closedCount>hostLimit or type(id)~="string" or #id>96 or (out.cancelled and out.cancelled[id]) then return nil end
             local clean=Checked(id,record,false)
             if not clean or clean.bracket.checkpoint.ad.id~=id then return nil end
             if out.checkpoint and out.checkpoint.host.ad.id==id and not CompletedCheckpoint(clean,out.checkpoint) then return nil end
@@ -436,6 +493,19 @@ end
 -- Storage checks transitions but cannot establish sender authenticity.
 function R.Transition(old,new,action,private)
     if new.revision~=old.revision+1 then return false end
+    if action=="detach" then
+        local l=old.commitment
+        if not private or not l or l.role~="participant" or not new.detached then return false end
+        local d=new.detached[l.id]
+        if not d or old.detached and old.detached[l.id] then return false end
+        local expected=Copy(old)
+        expected.revision=new.revision
+        expected.detached=expected.detached or {}
+        expected.detached[l.id]={owner=l.owner,population=l.population,since=d.since,at=d.at,seat=old.privateSeat}
+        expected.commitment=nil;expected.pending=nil;expected.privateSeat=nil
+        return Equal(expected,new)
+    end
+    if not Equal(old.detached,new.detached) then return false end
     local beforeResults,afterResults=old.participantCompleted or {},new.participantCompleted or {}
     local beforeReceipts,afterReceipts=old.archiveReceipts or {},new.archiveReceipts or {}
     if action=="archive_terminal" or action=="archive_query" or action=="archive_save" then
@@ -531,10 +601,12 @@ function R.Transition(old,new,action,private)
     for id,v in pairs(old.cancelled or {}) do expected[id]=v end
     if action=="host_cancel" and y then
         local a=y.host.ad
-        expected[a.id]={population=P.Key(a),revision=a.revision}
+        expected[a.id]={population=P.Key(a),revision=a.revision,
+            unresolved=private and old.bracket or nil,
+            unconfirmed=new.cancelled and new.cancelled[a.id] and new.cancelled[a.id].unconfirmed}
     elseif action=="host_open" and x and x.host.ad.state=="cancelled" then
         local a=x.host.ad
-        expected[a.id]={population=P.Key(a),revision=a.revision}
+        expected[a.id]=expected[a.id] or {population=P.Key(a),revision=a.revision}
     end
     if not Equal(expected,new.cancelled or {}) then return false end
     local before,after=old.bracket,new.bracket

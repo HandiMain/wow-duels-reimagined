@@ -238,12 +238,12 @@ function T.RunPopulationSelfTest(emit)
             assert(#messages==1)
         end)
     end
-    Case("local recording and temporary rehearsal calendar configured",function()
-        assert(P.LocalRecordingEnabled() and P.PeerEpoch()==1797292800 and S.RankedReady())
-        assert(not P.ActivePeerSchedule(1797292799))
-        assert(P.ActivePeerSchedule(1797292800).season==1)
-        assert(P.ActivePeerSchedule(1797292801).season==1)
-        assert(P.ActivePeerSchedule(1798156800).season==1)
+    Case("local recording and launch calendar configured",function()
+        assert(P.LocalRecordingEnabled() and P.PeerEpoch()==1798416000 and S.RankedReady())
+        assert(not P.ActivePeerSchedule(1798415999))
+        assert(P.ActivePeerSchedule(1798416000).season==1)
+        assert(P.ActivePeerSchedule(1798416001).season==1)
+        assert(P.ActivePeerSchedule(1798416000+84*86400-1).season==1)
     end)
     return pass,fail
 end
@@ -255,6 +255,13 @@ function T.RunSessionSelfTest()
         {id="b",player2=h.character,statement2="own-b"},{id="unlinked",player1=h.character,statement1="other"}}}
     local v=assert(SessionStats(h,1,replay,evidence));assert(v.total==4 and v.wins==2 and v.losses==1 and v.unknown==1 and math.abs(v.winRate-2/3)<.001 and v.rating==15)
     assert(SessionStats(h,1,replay).rating==nil)
+    replay.changes[1].loserRankBefore="Unranked"
+    replay.changes[1].loserRankAfter="Aspirant"
+    assert(SessionStats(h,1,replay,evidence).rating==30)
+    for i=2,3 do replay.changes[i].winnerRankAfter="Unranked" end
+    assert(SessionStats(h,1,replay,evidence).rating==nil)
+    for i=2,3 do replay.changes[i].winnerRankAfter=nil end
+    replay.changes[1].loserRankBefore=nil;replay.changes[1].loserRankAfter=nil
     evidence.matched[2].statement2="foreign";assert(SessionStats(h,1,replay,evidence).rating==-15)
     evidence.matched[1].statement1="foreign";assert(SessionStats(h,1,replay,evidence).rating==nil)
     evidence.matched[1].statement1="own-a";evidence.matched[2].statement2="own-b"
@@ -647,9 +654,18 @@ function T.RunCompetitiveViewSelfTest(emit,checkpoint)
             local before=assert(f.open().OpenCompetitiveView(boundary))
             local old=assert(before.Profile(me,1));assert(old.stats.games==5 and not old.rank.provisional)
             assert(before.Profile(me,2).rank.provisional and #before.Profile(me,2).seasons==2)
+            for _,point in ipairs(old.stats.progression) do
+                assert(point.placement and not point.rating and not point.delta)
+            end
+            local fresh=before.ProfileSummary(me,2)
+            assert(fresh.credit>0 and fresh.rivalCount==1 and not fresh.rating and not fresh.peakRating)
+            assert(not fresh.seasons[2].rating and not fresh.seasons[2].peakRating)
+            assert(fresh.seasons[1].rating==old.rating and old.rating>0)
             Add(f,1,b,me,epoch+1)
             local after=assert(f.open().OpenCompetitiveView(boundary))
             assert(after.Profile(me,1).stats.games==4 and after.Profile(me,1).rank.provisional)
+            assert(not after.Profile(me,1).rating and not after.Profile(me,1).peakRating)
+            assert(not after.Profile(me,2).seasons[1].rating)
             assert(before.Profile(me,1).stats.games==5 and after.Status().evidence.disputed==1)
             assert(after.Personal().overall.wins==1 and after.Leaderboard(1).total==0)
             local writes=f.writes;after.Profile(me,1);after.Personal();assert(f.writes==writes)

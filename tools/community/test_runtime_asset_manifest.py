@@ -209,10 +209,6 @@ class RuntimeAssetManifestTests(unittest.TestCase):
             elif relative == "UI/Options.lua":
                 # The explicit integration status label is not product branding.
                 body = body.replace('"Narcissus — Talents"', '"Provider — Talents"')
-            elif relative == "Core/AbilityKnowledge.lua":
-                # Preserve exact provenance metadata used to date researched spell IDs.
-                body = body.replace('"Polestar 0.4.5 ClassSpells.lua; Forever rank research"', '"Spell source"')
-                body = body.replace('source:find("Polestar 0.4.5",1,true)', 'source:find("Spell source",1,true)')
             for obsolete in ("Polestar", "BurstFX", "Narcissus", "Horizon",
                              "First Concept", "CommunityConcept"):
                 if obsolete == "Horizon":

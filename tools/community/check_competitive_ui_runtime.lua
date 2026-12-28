@@ -252,7 +252,7 @@ local function HasText(t)
     for _,f in ipairs(frames) do if f.text==t and f:IsVisible() then return true end end
 end
 assert(HasText("0 / 5 placement matches"))
-assert(HasText("Unique opponents: 0 / 3"))
+assert(HasText("Rematches may count less"))
 do
     -- The real page and real queue share one owner. Only timer/frames are mocks.
     local savedTimer,savedCombat=C_Timer,InCombatLockdown
@@ -470,6 +470,32 @@ assert(P.Get().current==0 and #P.Get().matches==0)
 -- observations. This scope override exists ONLY in this external mock harness;
 -- no SavedVariables or installed simulation paths are created.
 local realLocal=P.Local
+do
+    U.Show("standings");U.Refresh()
+    assert(HasText("Leaderboard unavailable"))
+    local sample=realLocal()
+    sample.storageReason=nil;sample.peerReason="season_unavailable"
+    P.Local=function()
+        local snapshot={}
+        for key,value in pairs(sample) do snapshot[key]=value end
+        return snapshot
+    end
+    U.Refresh();assert(HasText("No active season"))
+    local known,seen=0,nil
+    sample.view.Leaderboard=function(season)
+        seen=season;return {rows={},total=0,knownRanked=known}
+    end
+    sample.current=1;sample.peerReason="no_evidence"
+    sample.duelLevel=ns.PersonalHistory.ProjectDuelLevel(850)
+    U.Refresh();assert(HasText("No players have placed yet.\n\nRanked unlocks at Duel Level 3"))
+    sample.duelLevel=ns.PersonalHistory.ProjectDuelLevel(2700)
+    sample.view.ProfileSummary=function()return {credit=16,rivalCount=1} end
+    U.Refresh();assert(HasText("No players have placed yet.\n\n4 / 5 placement matches\nRematches may count less"))
+    known=3;U.Refresh();assert(HasText("No matching active players\n\nTry All players to include older results."))
+    known=0;sample.current=2;U.Refresh()
+    assert(seen==2 and HasText("Based on shared Ranked results. Other players may see different standings."))
+    P.Local=realLocal;U.Show("overview");U.Refresh()
+end
 local levelXP=850
 P.Local=function()
     local copy={}
@@ -747,7 +773,22 @@ profileCard.scripts.OnEvent(profileCard,"PLAYER_REGEN_DISABLED")
 assert(not U.IsPlayerCardOpen() and subscriber==nil,"combat closes standalone profile")
 ns.PlayerShowcase.Race=oldShowcaseRace
 assert(#frames==savedCount,"cached preview reuses profile shell")
-U.ClosePlayerCard();ns.PublicProfile=nil;C_Timer=oldTimer
+U.ClosePlayerCard()
+do
+    local observed={guid="Player-2-PARTY",fullName="Friend-SecondRealm"}
+    local sent=0
+    ns.PublicProfile.CanRequest=function(id,known)return known==observed and observed.guid==id end
+    ns.PublicProfile.RequestFor=function(id,known)
+        assert(id==observed.guid and known==observed)
+        sent=sent+1;testPeer={guid=id,route=known.fullName};testState="checking";return true
+    end
+    assert(U.OpenContextProfile(observed.guid,observed) and HasText("Friend-SecondRealm") and sent==1)
+    U.ClosePlayerCard()
+    assert(not subscriber and expiry.cancelled and not U.IsPlayerCardOpen())
+    assert(not U.OpenContextProfile("Player-2-CHANGED",observed) and sent==1)
+    testPeer=nil;testState="off"
+end
+ns.PublicProfile=nil;C_Timer=oldTimer
 print("Private profile cache preview: PASS (offline lookup, expired/cleared receipt, no live model, failed refresh, reuse)")
 print("Automatic private profile request: PASS (one click, no render send, timeout, late close, tournament and target cleanup)")
 -- Native menu adapter: no profile work while generating the menu; only a
@@ -762,7 +803,7 @@ do
         Client={IsSupported=function()return supported end},
         Group={ReadPlayerIdentity=function(unit)
             if unit=="target" then return {guid=target} end
-            if unit=="party1" then return {guid="Player-1-PARTY"} end
+            if unit=="party1" then return {guid="Player-1-PARTY",fullName="Friend-SecondRealm"} end
         end},
         EditMode={IsActive=function()return editing end},
         CompetitivePreview={IsActive=function()return simulated end},
@@ -800,7 +841,14 @@ do
     assert(#opens==2 and #messages==2)
     click=assert(Build("PARTY",{unit="party1"}));combat=true
     assert(not Build("PLAYER",{unit="target"}));click();assert(#opens==2)
-    combat=false;editing=true;assert(not Build("PLAYER",{unit="target"}))
+    combat=false
+    fake.CompetitiveUI.OpenContextProfile=function(id,observed)
+        assert(id=="Player-1-PARTY" and observed.guid==id and observed.fullName=="Friend-SecondRealm")
+        opens[#opens+1]=id;return true
+    end
+    click();assert(#opens==3)
+    assert(not Build("PLAYER",setmetatable({},{__index=function()error("restricted menu")end})))
+    editing=true;assert(not Build("PLAYER",{unit="target"}))
     editing=false;simulated=true;assert(not Build("PLAYER",{unit="target"}))
     simulated=false;supported=false;assert(not Build("PLAYER",{unit="target"}))
     supported=true;Menu=nil;fake.ProfileMenu.Register()
@@ -898,7 +946,7 @@ do
     assert(T.Register("ltLT",{
         ["The Hall"]="Bandomoji salė",
         ["%s placement matches"]="Bandomosios dvikovos: %s",
-        ["Unique opponents: %d / %d"]="Varžovai: %d / %d",
+        ["Rematches may count less"]="Pakartotinės dvikovos gali būti vertos mažiau",
         ["Ranked"]="Reitinginė",
         ["All duels"]="Visos dvikovos",
         ["Player"]="Žaidėjas",
@@ -909,7 +957,7 @@ do
     assert(P.Command("start"))
     U.Show("overview")
     assert(HasText("Bandomoji salė") and HasText("Bandomosios dvikovos: 0 / 5"))
-    assert(HasText("Varžovai: 0 / 3"))
+    assert(HasText("Pakartotinės dvikovos gali būti vertos mažiau"))
     assert(P.Command("win"))
     U.Show("history")
     -- Select the individual-duel tab, so group captions cannot obscure the

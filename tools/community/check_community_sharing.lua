@@ -46,6 +46,21 @@ end
 local longAddon=assert(S.Build(S.Addon(),"addon","chat",""))
 local shortAddon=assert(S.Build(S.Addon(),"addon","short",""))
 local richAddon=assert(S.Build(S.Addon(),"addon","discord",""))
+do
+    assert(S.DiscordInvite()=="https://discord.gg/8uCBydNasK")
+    assert(S.ProjectPage()=="https://github.com/HandiMain/wow-duels-reimagined")
+    assert(S.DownloadPage()=="https://www.curseforge.com/wow/addons/duels-reimagined")
+    local promo=assert(S.Build(m,"registration","addon",string.rep("x",80)))
+    for _,text in ipairs({longAddon,shortAddon,richAddon,rich,promo}) do
+        for _,url in ipairs({S.DownloadPage(),S.ProjectPage(),S.DiscordInvite()}) do
+            local _,last=assert(text:find(url,1,true))
+            assert(not text:find(url,last+1,true))
+        end
+    end
+    assert(not longAddon:find("Combat Review",1,true) and not richAddon:find("Combat Review",1,true))
+    assert(#shortAddon<=175 and #richAddon<2000 and #rich<2000)
+    assert(a:find(S.DownloadPage(),1,true))
+end
 assert(#longAddon>=195 and #longAddon<=S.CHAT_BYTES and #longAddon>#shortAddon)
 assert(#richAddon>850 and richAddon:find("🏆",1,true) and richAddon:find("**Competitive duels**",1,true))
 for _,format in ipairs({"chat","short","discord","addon"}) do

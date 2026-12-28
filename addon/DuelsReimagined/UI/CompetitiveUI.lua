@@ -93,6 +93,12 @@ local function Rank(parent,size,division,inspect)
             return {title=RankLabel(rank),detail=body,rankBadge=0}
         end
         Line(F("%d Rating",d.rating))
+        local days=inspect=="row" and parent.item and parent.item.daysAgo
+        if days then
+            if days>=15 then Line(L("Inactive")) end
+            Line(days==0 and L("Last known Ranked duel within 24 hours")
+                or days==1 and L("Last known Ranked duel yesterday") or F("Last known Ranked duel %d days ago",days))
+        end
         local progress=ns.SeasonRules.RankProgress(d.rating,rank)
         if progress then
             local nextRank=ns.SeasonRules.Rank(progress.nextRating,ns.SeasonRules.PLACEMENT_CREDIT,ns.SeasonRules.MIN_RIVALS)
@@ -139,6 +145,7 @@ local function Identity(row,v,id)
 end
 local function Rate(v) return v and string.format("%.1f%%",v*100) or "—" end
 local function Number(v) return v and tostring(v):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","") or "—" end
+U.RatingNumber,U.RankLabel=Number,RankLabel
 local function Delta(v) return v and string.format("%+d",v) or "—" end
 local function Streak(n) return n and n~=0 and F(n>0 and "%dW" or "%dL",math.abs(n)) or "—" end
 local function Outcome(x)
@@ -254,7 +261,14 @@ local function Row(parent,kind,click)
         ns.Tooltips.Bind(f.profileHit,function()return {title=L("Opponent profile"),detail=L("Open the existing Duelist Profile."),anchor="LEFT"}end)
     end
     for i=1,count do f.cols[i]=Text(f,13,C.text,"CENTER") end
-    if kind=="board" then f.rank=Rank(f,30,false,"row") end
+    if kind=="board" then
+        f.rank=Rank(f,30,false,"row")
+        f.clock=f:CreateTexture(nil,"OVERLAY")
+        f.clock:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+        f.clock:SetTexCoord(.07,.93,.07,.93)
+        if f.clock.SetDesaturated then f.clock:SetDesaturated(true) end
+        f.clock:Hide()
+    end
     function f.Mark(on) f.marked=on;M.Stop(hover,on and .33 or 0) end
     function f.ResetForReuse()
         f.item=nil;f.Mark(false)
@@ -292,7 +306,10 @@ local function BoardRow(f,item,w,h,season,scope)
     for i,v in ipairs(boardWidths) do col[i]=x;x=x+v*w end
     Set(f.cols[1],item.position,item.position==1 and C.gold or item.position==2 and C.text or item.position==3 and C.goldDim or C.text)
     Place(f.cols[1],f,0,0,col[2],h)
-    Identity(f,item.identity,item.id);FitIdentity(f,col[2]+4,w*boardWidths[2]-8,h,false)
+    local inactive=item.daysAgo and item.daysAgo>=15
+    f.clock:SetShown(inactive==true)
+    if inactive then Place(f.clock,f,col[3]-21,(h-16)/2,16,16) end
+    Identity(f,item.identity);FitIdentity(f,col[2]+4,w*boardWidths[2]-(inactive and 29 or 8),h,false)
     local size=math.min(30,h-3);Place(f.rank,f,col[3]+2,(h-size)/2,size,size);f.rank.Paint(item.rank,item.rating,season,scope)
     Place(f.cols[2],f,col[3]+size+5,0,w*boardWidths[3]-size-7,h);f.cols[2]:SetJustifyH("LEFT")
     Set(f.cols[2],item.rank,C.pale,"rank")
@@ -351,7 +368,10 @@ local function List(parent,kind,rowHeight,click)
         if index<=offset then f.SetOffset(index-1)
         elseif index>offset+visible then f.SetOffset(index-visible) end
     end
-    function f.SetEmptyText(value)empty:SetText(L(value or "No matching results"))end
+    function f.SetEmptyText(value,detail)
+        local title=L(value or "No matching results")
+        empty:SetText(detail and title.."\n\n"..detail or title)
+    end
     function f.Configure(provider,painter,extra)
         fetch,paint,expanded=provider,painter,extra
     end
@@ -615,8 +635,7 @@ local function Placement(d,p,season,showRequirements)
     if season<1 and not showRequirements then return nil end
     local rules=ns.SeasonRules
     local credit=math.max(0,math.min(rules.PLACEMENT_CREDIT,p and p.credit or 0))
-    local rivals=math.max(0,math.min(rules.MIN_RIVALS,p and p.rivalCount or 0))
-    return {credit=credit,total=rules.PLACEMENT_CREDIT,rivals=rivals,required=rules.MIN_RIVALS}
+    return {credit=credit,total=rules.PLACEMENT_CREDIT}
 end
 local function CreditText(p)
     local n=string.format("%.2f",p.credit/4):gsub("0+$",""):gsub("%.$","")
@@ -640,7 +659,7 @@ local function Points(id,season,filter)
             local page=d.view.Progression(id,n,offset,100)
             if not page then break end
             for _,r in ipairs(page.rows) do
-                if filter~="Last 30 days" or r.time>=d.asOf-30*86400 then out[#out+1]=r end
+                if r.rating and (filter~="Last 30 days" or r.time>=d.asOf-30*86400) then out[#out+1]=r end
             end
             offset=offset+#page.rows
             if #page.rows==0 or offset>=page.total then break end
@@ -739,6 +758,10 @@ end
 local titleL=Art(hall,"TitleLeft");local titleR=Art(hall,"TitleRight")
 local hero=CreateFrame("Frame",nil,hall)
 local levelBar=S.DuelLevelBar(hall)
+local replayRank=Action(hall,"Replay Rank Reveal",function(self)
+    local ok,why=ns.RankReveal.Replay()
+    if not ok and ns.Feedback then ns.Feedback.Toast(L(why or "Preview unavailable"),self) end
+end)
 local emblem=Rank(hero,240,true,true)
 if ns.LivingSurfaces then ns.LivingSurfaces.Accent(emblem,emblem,{strength=.7}) end
 local ratingLabel=T(hero,"Rating",13,C.pale,"CENTER")
@@ -883,6 +906,9 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     local progress=d.duelLevel
     local localView=d.scope=="LOCAL"
     local locked=localView and not (progress and progress.meetsUnlockLevel)
+    replayRank:SetShown(localView and not locked and d.rankReveal~=nil)
+    Place(replayRank,hall,w-g.rightW,h*.075,g.rightW,math.min(30,h*.065))
+    if S.ConstrainText then S.ConstrainText(replayRank.label,g.rightW-14,math.min(30,h*.065)-4,9) end
     levelBar:SetShown(localView)
     sub:SetShown(not localView or locked)
     if localView then
@@ -922,7 +948,7 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     rivals:SetShown(placement~=nil);rivalsIcon:SetShown(placement~=nil)
     if placement then
         Set(placementText,"%s placement matches",nil,"format",CreditText(placement))
-        Set(rivals,"Unique opponents: %d / %d",nil,"format",placement.rivals,placement.required)
+        Set(rivals,"Rematches may count less",nil,"source")
     end
     lastCredit=placement and placement.credit or nil
     ratingLabel:SetShown(showRating);rating:SetShown(showRating);progressText:SetShown(showRating);progressFill:SetShown(showRating)
@@ -946,7 +972,7 @@ local function RenderSeason(d,p,w,g)
     seasonEmpty:SetShown(not hasSeason);seasonEmptyIcon:SetShown(not hasSeason)
     Place(seasonEmptyIcon,season.Body,4,math.max(0,(bh-20)/2),20,20)
     Place(seasonEmpty,season.Body,32,0,math.max(1,bw-34),bh)
-    Set(seasonEmpty,d.storageReason and "Local history unavailable" or d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active",nil,"source")
+    Set(seasonEmpty,d.peerReason=="rebuilding" and "Calculating results..." or d.storageReason and "Local history unavailable" or d.peerReason=="schedule_mismatch" and "Ranked history belongs to another calendar" or "Ranked seasons not active",nil,"source")
     if S.ConstrainText then S.ConstrainText(seasonEmpty,math.max(1,bw-34),bh,8) end
     for i,row in ipairs(seasonRows) do row.f:SetShown(hasSeason);if hasSeason then FitRow(row,season.Body,0,(i-1)*bh/3,bw,bh/3,i==3) end end
     if hasSeason then
@@ -1029,7 +1055,13 @@ local standRank=Rank(standing,44,false,true)
 local standName=Text(standing,17,C.pale)
 local standMetrics=Metrics(standing,{"Rating","Rank"})
 local boardChoice=Choice(board,Seasons(),3,function(v)boardSeason=v;board.Render(true)end)
-local boardSearch=Search(board,"Search player or realm...",function(v)boardQuery=v;board.Render(true)end)
+board.filter="active"
+board.activity=Choice(board,{{key="active",source="Active players"},{key="all",source="All players"}},"active",
+    function(v)board.filter=v;board.Render(true)end)
+if ns.Tooltips then ns.Tooltips.Bind(board.activity,function()
+    return {title=L("Ranked activity"),detail=L("A clock appears after 15 days without a known Ranked duel. After 30 days, select All players to see that player.")}
+end) end
+local boardSearch=Search(board,"Search player or realm...",function(v)boardQuery=v:match("^%s*(.-)%s*$");board.Render(true)end)
 local noSeason=T(board,"No active season",12,C.muted,"CENTER")
 local boardHeader=Panel(board)
 local boardHeaders={}
@@ -1047,7 +1079,29 @@ local boardList=List(board,"board",37,function(item)OpenProfile(item.id)end)
 local pinned=Row(board,"board",function(item)OpenProfile(item.id)end)
 local boardNote=T(board,"Standings reflect known ranked duels.",11,C.muted)
 boardList.Configure(function(offset,limit)
-    local r=Data().view.Leaderboard(boardSeason,offset,limit,boardQuery,boardSort)
+    local d=Data()
+    local r=d.view.Leaderboard(boardSeason,offset,limit,boardQuery,boardSort,board.filter)
+    if not r or r.total==0 then
+        local reason=d.peerReason
+        if reason=="rebuilding" then boardList.SetEmptyText("Calculating results...")
+        elseif d.storageReason or reason and reason~="no_evidence" and reason~="season_unavailable" and reason~="disabled" then
+            boardList.SetEmptyText("Leaderboard unavailable")
+        elseif d.current==0 then boardList.SetEmptyText("No active season")
+        elseif r and (r.knownRanked or 0)>0 and boardSeason==d.current and board.filter=="active" then
+            boardList.SetEmptyText("No matching active players","Try All players to include older results.")
+        elseif not r or (r.knownRanked or 0)>0 then boardList.SetEmptyText("No matching results")
+        elseif boardSeason~=d.current then boardList.SetEmptyText("No ranked standings")
+        else
+            local progress=Placement(d,d.view.ProfileSummary(d.me,boardSeason),boardSeason)
+            local detail
+            if d.duelLevel and not d.duelLevel.meetsUnlockLevel then detail=L("Ranked unlocks at Duel Level 3")
+            elseif progress then
+                detail=F("%s placement matches",CreditText(progress)).."\n"..
+                    L("Rematches may count less")
+            end
+            boardList.SetEmptyText("No players have placed yet.",detail)
+        end
+    end
     return r and r.rows or {},r and r.total or 0
 end,function(row,item,w,h)
     BoardRow(row,item,w,h,boardSeason,Data().scope);row.Mark(item.id==Data().me)
@@ -1064,20 +1118,31 @@ function board.Render(reset)
     if placement then Set(standName,"Placement\n%s",nil,"format",CreditText(placement))
     else Set(standName,p and p.rank,nil,"rank") end
     FitMetrics(standMetrics,standing,strip*.64,3,strip*.36-2,57)
-    Set(standMetrics[1].value,Number(p and p.rank and not p.rank.provisional and p.rating));Set(standMetrics[2].value,p and p.position and "#"..p.position or "—")
+    local mine=d.view.BoardStanding and d.view.BoardStanding(boardSeason,board.filter)
+    local pos=mine and mine.position or not d.view.BoardStanding and p and p.position
+    Set(standMetrics[1].value,Number(p and p.rank and not p.rank.provisional and p.rating));Set(standMetrics[2].value,pos and "#"..pos or "—")
     local choiceW=math.min(142,w*.15)
-    Place(boardChoice,board,strip+16,75,choiceW,30);Place(boardSearch,board,strip+24+choiceW,75,w-strip-24-choiceW,30)
+    local current=d.current>0 and boardSeason==d.current
+    local controls=w-strip-16
+    board.activity:SetShown(current)
+    if current then
+        Place(boardChoice,board,strip+16,58,controls*.46-4,30)
+        Place(board.activity,board,strip+20+controls*.46,58,controls*.54-4,30)
+        Place(boardSearch,board,strip+16,93,controls,30)
+    else
+        Place(boardChoice,board,strip+16,75,choiceW,30);Place(boardSearch,board,strip+24+choiceW,75,w-strip-24-choiceW,30)
+    end
     Place(noSeason,board,strip+16,75,choiceW,30)
     boardChoice:SetShown(d.current>0);noSeason:SetShown(d.current==0)
     Place(boardHeader,board,0,134,w-18,29);FitColumns(boardHeaders,boardHeader,w-18,29,boardWidths)
     Place(boardList,board,0,165,w,math.max(1,h-225))
     if reset then boardList.SetOffset(0) else boardList.Render() end
-    if p and p.position then
-        local item={id=d.me,identity=p.identity,rank=p.rank,position=p.position,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate}
+    if pos then
+        local item=mine or {id=d.me,identity=p.identity,rank=p.rank,position=pos,rating=p.rating,wins=p.stats.wins,losses=p.stats.losses,winRate=p.stats.winRate}
         Place(pinned,board,0,h-57,w-18,39);BoardRow(pinned,item,w-18,39,boardSeason,d.scope);pinned.Mark(true);pinned:Show()
     else pinned:Hide() end
     local note=d.scope=="SIMULATED" and "Standings reflect known ranked duels."
-        or "Peer-reported standings; global completeness and authenticity unverified."
+        or "Based on shared Ranked results. Other players may see different standings."
     if d.scope=="LOCAL" and d.capacity then
         if d.capacity.ledger.state=="full" then note="Evidence limit reached; new competitive matches paused."
         elseif d.capacity.ledger.state=="near_capacity" then note="Competitive evidence is approaching its storage limit." end
@@ -1107,12 +1172,14 @@ end
 -- Use only an already observed GUID and a retained full character address.
 -- No speculative name-to-realm routing, and no new identity store.
 do
-local retainedProfileIndex={}
+local retainedProfileIndex=setmetatable({},{__mode="k"})
 function U.RetainedProfileIdentity(id,onlyPresence)
     local d=Data()
     if not d or d.scope~="LOCAL" or id==d.me or type(id)~="string" then return end
-    if retainedProfileIndex.source~=d then
-        local index={source=d,identities={},observed={}}
+    -- Keep this lookup only for the lifetime of the existing data view.
+    local index=retainedProfileIndex[d]
+    if not index then
+        index={identities={},observed={}}
         for _,m in ipairs(d.matches or {}) do
             local peer=m.peer
             if type(peer)=="string" and peer~=d.me and m.kind=="standard" then
@@ -1126,10 +1193,10 @@ function U.RetainedProfileIdentity(id,onlyPresence)
                 end
             end
         end
-        retainedProfileIndex=index
+        retainedProfileIndex[d]=index
     end
-    if onlyPresence then return not d.storageReason and retainedProfileIndex.observed[id]==true end
-    local v=retainedProfileIndex.identities[id] or d.identities and d.identities[id]
+    if onlyPresence then return not d.storageReason and index.observed[id]==true end
+    local v=index.identities[id] or d.identities and d.identities[id]
     if v and type(v.fullName)=="string" then return {guid=id,fullName=v.fullName,realm=v.realm,name=v.name,class=v.class,faction=v.faction} end
 end
 end -- retained profile address index
@@ -1302,6 +1369,17 @@ if S.ProfileMark then
 end
 end
 
+local function PaintProfileStats(profileView,stat,known,p)
+    Set(profileView.profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileView.profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
+    Set(profileView.profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileView.profileMetrics[4].value,Number(p.peakRating))
+    local streak=stat.signedStreak or stat.currentStreak
+    Set(profileView.profileMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN);Set(profileView.profileMetrics[6].value,Streak(stat.bestStreak))
+end
+local function PaintSeasonRow(row,item,sw,widths,rh)
+    local values={(ns.Localization and ns.Localization.Format or string.format)("Season %d",item.season),Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
+    local xx=0
+    for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
+end
 local function EnsureProfileShell()
     if card then return end
     -- Keep the approved shell and existing renderers together. Construction
@@ -1670,7 +1748,7 @@ function profile.Render()
     local iconX=overview and w-rankW-icon-6 or w-icon-14
     Place(profileView.heroScene,profileView.profileHero,math.max(12,iconX-200),3,220,math.min(137,heroH-6))
     Place(profileView.profileEmblem,profileView.profileHero,iconX,overview and (heroH-icon)/2 or 6,icon,icon)
-    profileView.profileEmblem.Paint(p.rank,p.rating,shared and shared.rating and shared.rating.season or profileSeason,card.inspectionPreview and "SIMULATED" or d.scope)
+    profileView.profileEmblem.Paint(p.rank,p.rating,shared and (p.displaySeason or 0) or profileSeason,card.inspectionPreview and "SIMULATED" or d.scope)
     profileView.profileEmblem:SetShown(not shared or overview and p.rank~=nil)
     local left=overview and 18 or 12
     local identityWidth=overview and math.max(60,iconX-left-8) or w-rankW-20
@@ -1752,10 +1830,7 @@ function profile.Render()
             end
         end
     end
-    Set(profileView.profileMetrics[1].value,known and (stat.wins or 0) or nil,GREEN);Set(profileView.profileMetrics[2].value,known and (stat.losses or 0) or nil,RED)
-    Set(profileView.profileMetrics[3].value,Rate(stat.winRate),C.text);Set(profileView.profileMetrics[4].value,Number(p.peakRating))
-    local streak=stat.signedStreak or stat.currentStreak
-    Set(profileView.profileMetrics[5].value,Streak(streak),streak and streak<0 and RED or GREEN);Set(profileView.profileMetrics[6].value,Streak(stat.bestStreak))
+    PaintProfileStats(profileView,stat,known,p)
     if recordPane then
         Place(recordPane,profile,0,top,w,h-top)
         recordPane.Paint(d,profileId,v,spec,p)
@@ -1866,9 +1941,7 @@ function profile.Render()
             if item then
                 row.season=item.season;row.selected=item.season==profileSeason
                 row.highlight:SetAlpha(row.selected and .30 or 0);Place(row,profileView.seasonsPanel,10,55+(i-1)*rh,sw-20,rh)
-                local values={(ns.Localization and ns.Localization.Format or string.format)("Season %d",item.season),Number(item.rating),Number(item.peakRating),item.wins.." / "..item.losses,Rate(item.games>0 and item.wins/item.games or nil)}
-                local xx=0
-                for j,t in ipairs(row.cells) do local ww=(sw-20)*widths[j];Place(t,row,xx,0,ww,rh);Set(t,values[j],j==5 and GREEN or C.text);xx=xx+ww end
+                PaintSeasonRow(row,item,sw,widths,rh)
             end
         end
     end
@@ -1923,11 +1996,11 @@ local function HasCachedProfile(id)
         and (not preview or preview.scope~="SIMULATED")
         and C_Timer and C_Timer.NewTimer and owner.HasCached(id)==true or false
 end
-local function CanRequestPrivate(id)
+local function CanRequestPrivate(id,observed)
     local owner=ns.PublicProfile
     return id~=nil and owner and owner.CanRequest and not ns.CompetitivePreview.IsActive()
         and (not preview or preview.scope~="SIMULATED")
-        and C_Timer and C_Timer.NewTimer and owner.CanRequest(id,U.RetainedProfileIdentity(id))==true or false
+        and C_Timer and C_Timer.NewTimer and owner.CanRequest(id,observed or U.RetainedProfileIdentity(id))==true or false
 end
 local function CanOpenLocalProfile(id)
     if not preview or not id then return false end
@@ -2055,11 +2128,21 @@ function U.OpenCachedProfile(expectedId)
     if not shared then return false end
     return ShowPrivate(owner,shared.peer.guid,snapshot,false)
 end
-function U.RequestPrivateProfile(id)
-    if not CanRequestPrivate(id) then return false end
+function U.RequestPrivateProfile(id,observed)
+    if not CanRequestPrivate(id,observed) then return false end
     local owner=ns.PublicProfile
     if not owner.RequestFor then return false end
-    owner.RequestFor(id,U.RetainedProfileIdentity(id))
+    local ok,why
+    if observed then ok,why=owner.RequestFor(id,observed)
+    else ok,why=owner.RequestFor(id,U.RetainedProfileIdentity(id)) end
+    if not ok and why=="Please wait before sending again." then
+        if HasCachedProfile(id) then return U.OpenCachedProfile(id) end
+        if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+            DEFAULT_CHAT_FRAME:AddMessage(L("Please wait before sending again."))
+            return true
+        end
+        return false
+    end
     local snapshot=owner.Snapshot()
     if ValidReceipt(snapshot,id) then return ShowPrivate(owner,id,snapshot,false) end
     if not snapshot.enabled or not snapshot.peer or snapshot.peer.guid~=id then return false end
@@ -2076,7 +2159,7 @@ function U.OpenTournamentPlayerCard(member,event,scope)
     -- Simulation IDs must never resolve to competitive fixture or real IDs.
     if (scope~="SIMULATED" and scope~="PRIVATE_TEST" and scope~="TOURNAMENT") or type(member)~="table" or type(member.name)~="string" then return false end
     if scope=="TOURNAMENT" and ((HasPrivateReceipt(member.guid) and U.OpenPrivateProfile(member.guid))
-        or (CanRequestPrivate(member.guid) and U.RequestPrivateProfile(member.guid))
+        or (CanRequestPrivate(member.guid) and U.RequestPrivateProfile(member.guid) and privateCard==member.guid)
         or (HasCachedProfile(member.guid) and U.OpenCachedProfile(member.guid))) then
         privateTournament=true;return true
     end
@@ -2794,6 +2877,8 @@ local function EnsureData(force)
             ns.Diagnostics.Record("Competitive data","Data provider unavailable")
             return false
         end
+        -- Follow rollover only if the player was looking at the current season.
+        if preview and boardSeason==preview.current then boardSeason=result.current end
         preview=result
         if switching then expandedId=nil;boardSeason=preview.current;profileSeason=preview.current end
         if boardSeason<1 or boardSeason>preview.current then boardSeason=preview.current end
@@ -2807,8 +2892,12 @@ end
 -- Native player menus resolve a real GUID before entering this route.
 -- Do not load fixture data, start a request while building a menu, or open the main window
 -- merely to discover that the player is unavailable.
-function U.OpenContextProfile(id)
+function U.OpenContextProfile(id,observed)
     if type(id)~="string" or ns.CompetitivePreview.IsActive() then return false end
+    -- A freshly rechecked party/focus/menu unit can be reached without
+    -- changing targets or recording its address in the history.
+    if observed and observed.guid==id and not HasPrivateReceipt(id)
+        and U.RequestPrivateProfile(id,observed) then return true end
     if HasPrivateReceipt(id) or CanRequestPrivate(id) or HasCachedProfile(id) then
         return OpenProfile(id)
     end

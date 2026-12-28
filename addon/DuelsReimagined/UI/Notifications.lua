@@ -9,7 +9,9 @@ local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\NotificationArt.png"
 local SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\General.mp3"
 local PROMOTION_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\RankPromotion.mp3"
 local PROMOTION_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RankPromotionArt.tga"
--- Original MP3 measured with ffprobe: 8.040 seconds.
+local RECORD_SOUND=SOUND:gsub("General%.mp3$","Record.mp3")
+local TOURNAMENT_SOUND=SOUND:gsub("General%.mp3$","Tournament.mp3")
+-- Keep the existing minimum reading times independent of shorter cues.
 local PROMOTION_SOUND_SECONDS=8.04
 local ACHIEVEMENT_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\Achievement.mp3"
 local ACHIEVEMENT_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\AchievementNotificationArt.png"
@@ -17,7 +19,6 @@ local ACHIEVEMENT_SOUND_SECONDS=6.426094
 local ACH_BODY,ACH_CONNECTOR,ACH_OVERLAP=140,51,19
 local WARNING_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarningNotificationArt.png"
 local WARNING_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\Warning.mp3"
--- Original MP3 measured with ffprobe: 1.227750 seconds.
 local WARNING_SOUND_SECONDS=1.227750
 local WARN_WIDTH,WARN_BODY,WARN_EXTENSION=320,72,14
 local card=CreateFrame("Frame","DuelsReimaginedNotificationCard",UIParent)
@@ -446,6 +447,15 @@ local function PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned
     for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
 end
 
+local function PaintAdvancement(m,content)
+    ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
+    Position(close,panel,WIDTH-29,8,23,23)
+    rankCategory:SetText(content.Text(m.preview and "PREVIEW: Tournament advancement" or "TOURNAMENT ADVANCEMENT"))
+    qualTitle:SetText(content.Text(m.advancement.label))
+    qualRound:SetText(content.Format("Round %d / %d",m.advancement.round,m.advancement.total))
+    rankHalo:SetVertexColor(1,.73,.28,1)
+    if S.ConstrainText then S.ConstrainText(qualTitle,230,54,12,true);S.ConstrainText(qualRound,230,34,10) end
+end
 local function Paint(m)
     local content=ns.NotificationContent
     local record=m.kind=="record"
@@ -457,13 +467,7 @@ local function Paint(m)
     local tournament=m.kind=="tournament"
     PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament or m.kind=="progression")
     if qualified then
-        ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
-        Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Tournament advancement" or "TOURNAMENT ADVANCEMENT"))
-        qualTitle:SetText(content.Text(m.advancement.label))
-        qualRound:SetText(content.Format("Round %d / %d",m.advancement.round,m.advancement.total))
-        rankHalo:SetVertexColor(1,.73,.28,1)
-        if S.ConstrainText then S.ConstrainText(qualTitle,230,54,12,true);S.ConstrainText(qualRound,230,34,10) end
+        PaintAdvancement(m,content)
     elseif record then
         Position(close,panel,WIDTH-29,8,23,23)
         rankCategory:SetText(content.Text(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD"))
@@ -538,6 +542,27 @@ local ready,loginDone=false,false
 local unsubscribePresence,unsubscribeDuel
 local delayCount=0
 local lifetime={total=nil,span=1}
+-- Record and promotion IDs are monotone run/cycle pairs. Remember recent
+-- deliveries plus the retired prefix, so an old replay cannot celebrate again.
+local function Retired(id,delivered)
+    local kind,run,cycle=id:match("^(%a+):run%-(%d+):(%d+)$")
+    if kind~="record" and kind~="promotion" then return false end
+    run,cycle=tonumber(run),tonumber(cycle)
+    local window=lifetime[kind.."IDs"]
+    if not window then
+        if not delivered then return false end
+        window={run=run,low=0,recent={}};lifetime[kind.."IDs"]=window
+    end
+    if run<window.run or run==window.run and cycle<=window.low then return true end
+    if delivered then
+        local low=math.max(run==window.run and window.low or 0,cycle-64)
+        for n,key in pairs(window.recent) do
+            if run~=window.run or n<=low then seen[key]=nil;window.recent[n]=nil end
+        end
+        window.run,window.low,window.recent[cycle]=run,low,id
+    end
+    return false
+end
 -- Shared toast expiry owns the timing; this texture is presentation only.
 lifetime.layer=CreateFrame("Frame",nil,card)
 lifetime.layer:SetAllPoints(panel);lifetime.layer:SetFrameLevel(panel:GetFrameLevel()+5);lifetime.layer:EnableMouse(false)
@@ -573,7 +598,7 @@ local function Blocked()
     return ns.DuelDetection.GetState()~="idle"
 end
 local function ResultHeld()
-    return ns.DuelResult and Plain(ns.DuelResult.BlocksNotifications)==true or false
+    return (ns.RankReveal and ns.RankReveal.Busy()) or (ns.DuelResult and Plain(ns.DuelResult.BlocksNotifications)==true) or false
 end
 local function Later(fn,delay)
     if not C_Timer or type(C_Timer.After)~="function" then return false end
@@ -588,7 +613,9 @@ local function Later(fn,delay)
     if not ok and pending then pending=false;delayCount=delayCount-1 end
     return ok
 end
+local soundRetry
 local function StopAudio()
+    if soundRetry then soundRetry:Cancel();soundRetry=nil end
     Audio.Stop("notification");Audio.Stop("warning");Audio.Stop("notificationPreview")
 end
 -- Match the existing live kinds and sample-state aliases. Each category
@@ -602,16 +629,16 @@ local function NotificationKind(state)
 end
 local function DefaultNotificationSound(kind)
     local path=kind=="promotion" and PROMOTION_SOUND or kind=="achievement" and ACHIEVEMENT_SOUND
-        or kind=="warning" and WARNING_SOUND or SOUND
+        or kind=="warning" and WARNING_SOUND or kind=="tournament" and TOURNAMENT_SOUND or SOUND
     if kind=="record" then
         local selected=Settings.Get("personalRecordNotificationSound")
         if selected=="silent" then return nil end
         path=selected=="promotion" and PROMOTION_SOUND or selected=="update" and SOUND
-            or selected=="achievement" and ACHIEVEMENT_SOUND
+            or selected=="achievement" and RECORD_SOUND
             or ns.CountdownAudio.ResolveRecordNotificationSound(selected)
     end
     local duration=path==PROMOTION_SOUND and PROMOTION_SOUND_SECONDS or path==ACHIEVEMENT_SOUND and ACHIEVEMENT_SOUND_SECONDS
-        or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==SOUND and 4.1 or 7
+        or path==WARNING_SOUND and WARNING_SOUND_SECONDS or path==RECORD_SOUND and 3.6 or path==TOURNAMENT_SOUND and 2.3 or path==SOUND and 1.2 or 7
     return path,duration
 end
 local function NotificationSound(state)
@@ -630,9 +657,8 @@ function N.GetPreviewSoundPath(state)
     if not Settings.Get("notificationSounds") then return nil end
     return NotificationSound(state)
 end
-local function Play()
-    if shownSound or not Settings.Get("notificationSounds") then return end
-    shownSound=true
+local function Play(retried)
+    if shownSound or soundRetry or not Settings.Get("notificationSounds") then return end
     -- The explicit boundary sound already owns this crossing if enabled.
     if current and current.boundaryCycle and Settings.Get("boundarySound")==true then return end
     if current and current.preview and current.previewSound==false then return end
@@ -641,11 +667,31 @@ local function Play()
     local warning=current and current.kind=="warning" and not sample
     -- Samples must not consume the real notice's sound throttle.
     local previous=sample and lastPreviewSound or warning and lastWarning or lastSound
-    if type(now)~="number" or now-previous<(warning and WARNING_SOUND_SECONDS or 4.1) then return end
+    if type(now)~="number" then return end
+    local wait=previous+(warning and WARNING_SOUND_SECONDS or 4.1)-now
+    -- A just-finished duel can still own the audio channel. Try the
+    -- current live card once after it clears, never a stale or muted one.
+    if not sample and not warning and Audio.CanPlay and not Audio.CanPlay("notification") then
+        wait=math.max(wait,.65)
+    end
+    if wait>0 then
+        if not sample and not retried and C_Timer and C_Timer.NewTimer then
+            local message=current
+            local timer
+            timer=C_Timer.NewTimer(wait+.02,function()
+                if timer~=soundRetry then return end
+                soundRetry=nil
+                if current==message and card:IsShown() and not closing and not Blocked() then Play(true) end
+            end)
+            soundRetry=timer
+        end
+        return
+    end
     local path,duration,_,key=NotificationSound(current and current.kind)
     if not path then return end
     local custom=key~="notification:default"
     if Audio.Play(sample and "notificationPreview" or warning and "warning" or "notification",PlaySoundFile,path,"SFX",duration,custom) then
+        shownSound=true
         -- Only an accepted custom cue extends the card's existing reading time.
         -- SharedMedia's duration is a bounded estimate, not measured playback.
         lifetime.soundDuration=custom and duration or nil
@@ -775,18 +821,24 @@ local function Dismiss(snooze,completed)
 end
 liveActions.open=function()
     if Blocked() or not current then return end
-    -- Even preview opens only the real, fixed repository releases page.
+    -- Even preview opens only the real, fixed CurseForge download page.
     if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
     if ns.Footer.ShowReleaseLink() then Dismiss(false) end
 end
 liveActions.dismiss=Dismiss
+local function ReadingTime(m,soundDuration)
+    local base=((m.kind=="tournament" or m.kind=="record") and 7 or m.kind=="warning" and (WARNING_SOUND_SECONDS+2) or m.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
+    if m.studioPreview and not m.kind then base=6.1 end
+    local mode=Settings.Get("noticeDuration")
+    if mode=="extended" then base=base+3
+    elseif mode=="short" and m.kind~="warning" then base=math.max(4,base-2) end
+    return ns.NotificationContent.Duration(m,ns.NotificationContent.AudioBase(base,soundDuration))
+end
 local function StartExpiry()
     if current and current.boundaryCycle then return end -- native return/finish owns lifetime
     if not current or (not current.studioPreview and current.kind~="promotion" and current.kind~="achievement" and current.kind~="warning" and current.kind~="tournament" and current.kind~="progression" and current.kind~="record") or not C_Timer or not C_Timer.NewTimer then return end
     if lifetime.hovered or lifetime.timer or closing then return end
-    local base=((current.kind=="tournament" or current.kind=="record") and 7 or current.kind=="warning" and (WARNING_SOUND_SECONDS+2) or current.kind=="achievement" and ACHIEVEMENT_SOUND_SECONDS+2 or PROMOTION_SOUND_SECONDS+2)
-    if current.studioPreview and not current.kind then base=6.1 end
-    local seconds=lifetime.remaining or ns.NotificationContent.Duration(current,ns.NotificationContent.AudioBase(base,lifetime.soundDuration))
+    local seconds=lifetime.remaining or ReadingTime(current,lifetime.soundDuration)
     local now=Plain(GetTime)
     lifetime.at=type(now)=="number" and now+seconds or nil
     lifetime.total=lifetime.total or seconds
@@ -878,7 +930,7 @@ end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
     Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
-    if not current.preview and not current.boundaryCycle then seen[current.id]=true end
+    if not current.preview and not current.boundaryCycle and not Retired(current.id,true) then seen[current.id]=true end
     local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil or current.kind=="warning"
     local firstAppearance=not promotionCelebrated
     if isPromotion then
@@ -924,9 +976,13 @@ local function PruneReady(projection)
     if stale(current) then Clear();changed=true end
     return changed
 end
+local function WantsNotice(kind)
+    if kind=="record" then return Settings.Get("personalRecordNotifications")==true and Settings.Get("recordFrequency")~="off" end
+    return kind~="achievement" or Settings.Get("achievementNotices")~=false
+end
 local function EligibleMessage(m)
     return (m.preview or not seen[m.id]) and not Snoozed(m)
-        and (m.kind~="record" or Settings.Get("personalRecordNotifications")==true)
+        and WantsNotice(m.kind)
 end
 -- One suspended card belongs to the existing queue, not another renderer.
 -- Preserve the exact remaining lifetime and sound/celebration flags.
@@ -937,7 +993,7 @@ local function HoldCurrent(slot)
 end
 local function RestoreHeld(slot)
     local h=lifetime[slot];lifetime[slot]=nil
-    if h and not Snoozed(h.message) and (h.message.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
+    if h and not Snoozed(h.message) and WantsNotice(h.message.kind) then
         current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
         lifetime.soundDuration=h.soundDuration
         lifetime.remaining=h.remaining;lifetime.total=h.total
@@ -1001,7 +1057,7 @@ Pump=function()
     end
     if not held and lifetime.held then
         local h=lifetime.held;lifetime.held=nil
-        if not Snoozed(h.message) and (h.message.kind~="record" or Settings.Get("personalRecordNotifications")==true) then
+        if not Snoozed(h.message) and WantsNotice(h.message.kind) then
             current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
             lifetime.soundDuration=h.soundDuration
             lifetime.remaining=h.remaining;lifetime.total=h.total
@@ -1042,7 +1098,7 @@ function N.PresentationChanged(hold)
     end
 end
 local function Enqueue(m)
-    if not Enabled() or not ready or seen[m.id] or Snoozed(m) or (m.kind=="record" and Settings.Get("personalRecordNotifications")~=true) then return false end
+    if not Enabled() or not ready or seen[m.id] or Retired(m.id) or Snoozed(m) or not WantsNotice(m.kind) then return false end
     if current and current.id==m.id then return false end
     for _,v in ipairs(queue) do if v.id==m.id then return false end end
     -- Snapshot at enqueue, not when the card eventually becomes visible.
@@ -1073,19 +1129,17 @@ function N.Refresh()
         if current then liveView.Pose(current,1) end
     end
     if not Settings.Get("notificationSounds") then StopAudio() end
-    if Settings.Get("personalRecordNotifications")~=true then
-        for i=#queue,1,-1 do if queue[i].kind=="record" then table.remove(queue,i) end end
-        if current and current.kind=="record" then Clear() end
-        if lifetime.held and lifetime.held.message.kind=="record" then lifetime.held=nil end
-        if lifetime.boundaryHeld and lifetime.boundaryHeld.message.kind=="record" then lifetime.boundaryHeld=nil end
-    end
+    for i=#queue,1,-1 do if not WantsNotice(queue[i].kind) then table.remove(queue,i) end end
+    if current and not WantsNotice(current.kind) then Clear() end
+    if lifetime.held and not WantsNotice(lifetime.held.message.kind) then lifetime.held=nil end
+    if lifetime.boundaryHeld and not WantsNotice(lifetime.boundaryHeld.message.kind) then lifetime.boundaryHeld=nil end
     Pump();Update()
 end
 local PREVIEW_ENABLED=true
 function N.PreviewPersonalRecord()
     if not PREVIEW_ENABLED or not ready or not ns.PersonalRecordsUI then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end
-    if not Settings.Get("notificationEnabled") or not Settings.Get("personalRecordNotifications") then return false,"Personal record notifications are disabled" end
+    if not Settings.Get("notificationEnabled") or not WantsNotice("record") then return false,"Personal record notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:record",kind="record",preview=true,record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4},extra=2})
@@ -1110,6 +1164,7 @@ function N.PrepareRecordNotice(before,after,outcome)
     return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values,rankBefore=before.rank}
 end
 function N.RankedUnlocked()
+    if ns.RankReveal and ns.RankReveal.Unlocked and ns.RankReveal.Unlocked() then return true end
     return Enqueue({id="duel-level-3",kind="progression",title="Ranked unlocked",
         body="Challenge another Level 3 duelist to begin placements."})
 end
@@ -1120,8 +1175,14 @@ function N.EmitRecordNotice(notice,settled)
     local promoted
     if settled then
         local latest=N.CaptureRecordBaseline()
-        local promotion=ns.NotificationContent.Promotion(notice,latest)
-        if promotion then promoted=Enqueue(promotion) end
+        -- The rank presentation owns the entire tier change, including the
+        -- silent card. Do not follow it with a second rating celebration.
+        if ns.RankReveal then
+            promoted=latest and latest.row and latest.row.id==notice.id and latest.row.rankChanged
+        else
+            local promotion=ns.NotificationContent.Promotion(notice,latest)
+            if promotion then promoted=Enqueue(promotion) end
+        end
         local row=latest and latest.row
         if row and row.id==notice.id and latest.me==notice.me and latest.client==notice.client and
             row.confirmed==true and row.after and latest.values.rating==row.after then
@@ -1129,8 +1190,12 @@ function N.EmitRecordNotice(notice,settled)
         end
     end
     local changes=ns.PersonalRecords.Improvements(notice.before,notice.after)
-    if promoted then
-        for i=#changes,1,-1 do if changes[i].key=="rating" then table.remove(changes,i) end end
+    for i=#changes,1,-1 do
+        local key=changes[i].key
+        local frequent=key=="dailyWins" or key=="dailyDuels" or key=="streak" or key=="rival"
+        local skip=frequent and Settings.Get("recordFrequency")~="all"
+            and math.floor(changes[i].new/5)<=math.floor((changes[i].old or 0)/5)
+        if skip or (promoted and key=="rating") then table.remove(changes,i) end
     end
     if #changes==0 then return promoted end
     return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],extra=#changes-1}) or promoted
@@ -1475,7 +1540,7 @@ local function Sample(state)
         local rules=ns.SeasonRules
         m.kind="promotion";m.placement=state=="placement"
         m.oldRank=rules.Rank(m.placement and 1186 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
-        m.rating=m.placement and 1210 or 2212
+        m.rating=m.placement and 1280 or 2212
         m.newRank=rules.Rank(m.rating,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
         m.gain=24;m.rankContext=m.placement and "Rank earned this season!" or "New season rating peak!"
     elseif state=="record" then
@@ -1500,7 +1565,10 @@ function N.PreviewInGame(state,audible)
     if not PREVIEW_ENABLED or not ready or type(state)~="string" then return false,"Preview unavailable" end
     if Blocked() then return false,"Finish your duel or combat first" end
     if not Settings.Get("notificationEnabled") then return false,"Notifications are disabled" end
-    if state=="record" and Settings.Get("personalRecordNotifications")~=true then return false,"Personal record notifications are disabled" end
+    if state=="achievement" or state=="legendary" then
+        if not WantsNotice("achievement") then return false,"Achievement alerts are disabled" end
+    end
+    if state=="record" and not WantsNotice("record") then return false,"Personal record notifications are disabled" end
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     local m=Sample(state)
@@ -1514,6 +1582,11 @@ function N.PreviewInGame(state,audible)
     return false,"Preview unavailable"
 end
 -- Embedded preview runs the exact same entrance and celebration timeline.
+function N.SampleReadingTime(state)
+    if state=="placement" or state=="update" then return end
+    local m=Sample(state)
+    if m then return ReadingTime(m) end
+end
 function N.GetPreviewDuration(state)
     local m=Sample(state)
     if not m then return .7 end
@@ -1561,7 +1634,7 @@ end
 function N.GetDiagnosticBlocked()return not Enabled() or Blocked() end
 function N.GetDiagnosticResources()
     return {subscriptions=(unsubscribePresence and 1 or 0)+(unsubscribeDuel and 1 or 0),
-        timers=delayCount+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0)+(lifetime.boundaryHeld and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
+        timers=delayCount+(soundRetry and 1 or 0)+(instanceTimer and 1 or 0),queued=#queue+(lifetime.held and 1 or 0)+(lifetime.boundaryHeld and 1 or 0),instanceNotice=instanceNotice and instanceNotice:IsShown() and 1 or 0}
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do

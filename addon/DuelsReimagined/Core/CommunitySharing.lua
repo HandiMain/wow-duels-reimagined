@@ -109,6 +109,13 @@ local function Choice(m,key)
 end
 function S.HasChoice(m,key) return m and Choice(m,key)~=nil end
 local project="https://github.com/HandiMain/wow-duels-reimagined"
+local download="https://www.curseforge.com/wow/addons/duels-reimagined"
+local invite="https://discord.gg/8uCBydNasK"
+function S.DiscordInvite() return invite end
+function S.DownloadPage() return download end
+function S.ProjectPage() return project end
+local links=table.concat({download,project,invite}," ")
+local discordLinks=table.concat({"CurseForge: <"..download..">","GitHub: <"..project..">","Handi's Tavern: <"..invite..">"},"\n")
 -- Only our template supplies formatting. Peer and user text is literal.
 local function Markdown(s)
     return (s:gsub("[\\*_~<>#"..string.char(96).."]",function(c)return "\\"..c end))
@@ -130,7 +137,7 @@ local function AddonMessage(format)
             "• Duel for glory without affecting your ranked rating.",
             "",
             "📊 **Learn from every fight**",
-            "• Combat Review, spell timelines, personal records and duel statistics.",
+            "• Match history, class matchups, personal records and duel statistics.",
             "• Explore your duelist profile, achievements, titles and daily or weekly challenges.",
             "",
             "🎨 **Make it your own**",
@@ -140,16 +147,16 @@ local function AddonMessage(format)
             "🌍 **World of Warcraft Retail & Forever**",
             "Some features depend on your client and other players having the addon. Ranked duels require mutual acceptance.",
             "",
-            "📥 **Discover the project**",
-            "Project: "..project,
-            "Check the project for availability. Once installed, type /duels to begin.",
+            "📥 **Project:**",
+            discordLinks,
+            "Once installed, type /duels to begin.",
             "",
             "🔥 Challenge your friends. Improve your game. Build your legacy."
         },"\n")
     elseif format=="short" then
-        return "Duels Reimagined - Ranked duels, tournaments, duelist profiles and Combat Review. Challenge friends and build your legacy! Find us on GitHub."
+        return "Duels Reimagined: "..links
     end
-    return "Love WoW duels? Duels Reimagined brings ranked & unranked duels, tournaments, ratings, Combat Review, duelist profiles, achievements and challenges together. Challenge friends, improve your skills and find us on GitHub!"
+    return "Duels Reimagined - Ranked 1v1 duels, tournaments and rivalries for Retail and Forever. "..links
 end
 local function AppendFit(base,part,budget)
     if part and part~="" and #base+1+#part<=budget then return base.." "..part,true end
@@ -229,8 +236,7 @@ local function DiscordEvent(m,key,c,registration,schedule,intro)
     end
     out[#out+1]=""
     out[#out+1]="🔥 **Hosted through Duels Reimagined**"
-    out[#out+1]="Discover ranked duels, tournaments, combat review, achievements and your own duelist career."
-    out[#out+1]="Project: "..project
+    out[#out+1]=discordLinks
     return table.concat(out,"\n")
 end
 function S.Build(m,key,format,intro)
@@ -291,6 +297,8 @@ function S.Build(m,key,format,intro)
         text=Render(Trim(m.name,room),"","",route);shortened=true
     end
     if #text>budget then return nil end
+    -- Keep the host and event details first, then a whole download link before optional text.
+    if registration then text=AppendFit(text,download,budget) end
     if intro~="" then
         local joined,added=AppendFit(text,intro,budget)
         if added then text=joined
@@ -300,8 +308,8 @@ function S.Build(m,key,format,intro)
             shortened=true
         end
     end
-    if not compact then
-        local extra=registration and "Join the competition!" or key=="champion" and "Well played, duelists!" or key=="final" and "Good luck to both finalists!" or nil
+    if not registration and not compact then
+        local extra=key=="champion" and "Well played, duelists!" or key=="final" and "Good luck to both finalists!" or nil
         local joined=AppendFit(text,extra,budget)
         text=joined
     end

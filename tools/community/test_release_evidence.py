@@ -38,7 +38,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def test_push_covers_installable_component_and_notices(self):
         workflow = (P.ROOT / ".github/workflows/community-credits.yml").read_text(encoding="utf-8")
         push = workflow.split("  push:\n", 1)[1].split("  issues:", 1)[0]
-        self.assertIn("branches: [develop]", push)
+        self.assertIn("branches: [main]", push)
         paths = {line.strip()[2:] for line in push.splitlines()
                  if line.strip().startswith("- ")}
         self.assertTrue({
@@ -51,9 +51,9 @@ class ReleaseEvidenceTests(unittest.TestCase):
         }.issubset(paths))
         self.assertIn("python3 tools/community/preflight.py", workflow)
 
-    def test_credits_candidate_is_verified_before_push(self):
+    def test_credits_candidate_is_verified_before_export(self):
         workflow = (P.ROOT / ".github/workflows/community-credits.yml").read_text(encoding="utf-8")
-        candidate = workflow.split("      - name: Verify and commit changed credits to develop", 1)[1]
+        candidate = workflow.split("      - name: Verify a credits update against main", 1)[1]
         candidate, artifact = candidate.split("      - name: Retain exact-build verification evidence", 1)
         self.assertIn("set -euo pipefail", candidate)
         self.assertIn("git diff --quiet -- addon/DuelsReimagined/Community/Credits.lua", candidate)
@@ -63,12 +63,16 @@ class ReleaseEvidenceTests(unittest.TestCase):
             "python3 tools/community/test_build_identity.py --write",
             "git commit -m",
             'python3 tools/community/preflight.py --baseline-ref "$validated_sha"',
-            "git fetch origin develop",
-            "git push origin HEAD:develop",
+            "git fetch origin main",
+            'git diff --binary "$validated_sha" HEAD -- addon/DuelsReimagined/Community/Credits.lua > "$evidence_dir/credits.patch"',
         )
         offset = 0
         for marker in ordered:
             offset = candidate.index(marker, offset) + len(marker)
-        self.assertEqual(candidate.count("git push"), 1)
+        self.assertNotIn("git push", workflow)
+        self.assertIn("contents: read", workflow)
+        self.assertNotIn("contents: write", workflow)
+        self.assertEqual(candidate.count("git rev-parse origin/main"), 2)
+        self.assertNotIn("develop", workflow)
         self.assertIn("credits-candidate", candidate)
         self.assertIn("always()", artifact)

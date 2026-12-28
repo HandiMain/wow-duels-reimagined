@@ -322,8 +322,7 @@ end
 -- Unlike a stretched bitmap these anchors follow resizing and UI scale.
 -- Shared static depth policy. Keep all existing masks, alpha contracts and
 -- zero-strength opt-outs; artwork-backed/private palettes retain their paint.
--- Reference: Polestar's semantic surface roles and Social Diary's single
--- surface owner. This is our existing skin renderer, not a second theme.
+-- One renderer owns the surface palette.
 local depthProfiles={
     [C.body]={shine=.24,shade=.24,rim=.82},
     [C.nav]={shine=.32,shade=.28,rim=.86},

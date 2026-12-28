@@ -233,6 +233,26 @@ function A.New(parent,onResults)
     end
     local D={}
     function D.Hide() root:Hide();for _,card in ipairs(cards) do card.entry=nil end end
+    local function EmptyLayout(base,contentH,artH,reason,Tr)
+        local ew,eh=base-12,contentH-52
+        At(emptyHeader,shell,6,5,ew,39)
+        At(empty,shell,6,44,ew,eh)
+        At(scene,empty,0,0,ew,artH)
+        At(topFade,empty,0,0,ew,math.min(52,artH*.18))
+        At(fade,empty,0,artH-18,ew,22)
+        Put(emptyTitle,empty,12,artH+8,ew-24,42,Tr(reason and "Tournament history unavailable" or "NO COMPLETED TOURNAMENTS RECORDED"))
+        RuleAt(emptyRule,empty,ew*.24,artH+56,ew*.52)
+        Put(emptyNote,empty,20,artH+65,ew-40,38,Tr(reason and "Your saved archive could not be read." or "Completed tournaments will appear here once they finish."))
+    end
+    local function LayoutHeading(scope,base,count,Tr)
+        At(mark,shell,12,9,35,31)
+        Put(heading,shell,53,5,base-240,42,Tr("Hall of Champions"))
+        Put(scopeText,shell,base-187,5,175,42,Tr(scope=="SIMULATED" and "LOCAL TEST" or scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST" or "Personal Archive"))
+        -- The short, softly lit ornament is not a horizontal panel boundary.
+        RuleAt(rule,shell,count==0 and base*.23 or 12, count==0 and 40 or 48,count==0 and base*.54 or base-24,count==0)
+        emptyHeader:SetShown(count==0)
+        empty:SetShown(count==0);hero:SetShown(count>0);legacy:SetShown(count>0);timelineTitle:SetShown(count>0);rail:SetShown(count>0)
+    end
     function D.Show(rows,scope,reason,width,viewportH)
         local Tr,Fmt=A.PresentationText,A.PresentationFormat
         local base,wide,scale=chrome.LayoutWidth(width,1160)
@@ -247,23 +267,9 @@ function A.New(parent,onResults)
         local legacyY=wide and 58 or contentH+10
         local total=count==0 and contentH or wide and contentH or contentH+sidebarH+22
         root:SetScale(scale);At(root,parent,0,0,base,total);At(shell,root,0,0,base,total);root:Show()
-        At(mark,shell,12,9,35,31)
-        Put(heading,shell,53,5,base-240,42,Tr("Hall of Champions"))
-        Put(scopeText,shell,base-187,5,175,42,Tr(scope=="SIMULATED" and "LOCAL TEST" or scope=="PRIVATE_TEST" and "PRIVATE NETWORK TEST" or "Personal Archive"))
-        -- The short, softly lit ornament is not a horizontal panel boundary.
-        RuleAt(rule,shell,count==0 and base*.23 or 12, count==0 and 40 or 48,count==0 and base*.54 or base-24,count==0)
-        emptyHeader:SetShown(count==0)
-        empty:SetShown(count==0);hero:SetShown(count>0);legacy:SetShown(count>0);timelineTitle:SetShown(count>0);rail:SetShown(count>0)
+        LayoutHeading(scope,base,count,Tr)
         if count==0 then
-            local ew,eh=base-12,contentH-52
-            At(emptyHeader,shell,6,5,ew,39)
-            At(empty,shell,6,44,ew,eh)
-            At(scene,empty,0,0,ew,artH)
-            At(topFade,empty,0,0,ew,math.min(52,artH*.18))
-            At(fade,empty,0,artH-18,ew,22)
-            Put(emptyTitle,empty,12,artH+8,ew-24,42,Tr(reason and "Tournament history unavailable" or "NO COMPLETED TOURNAMENTS RECORDED"))
-            RuleAt(emptyRule,empty,ew*.24,artH+56,ew*.52)
-            Put(emptyNote,empty,20,artH+65,ew-40,38,Tr(reason and "Your saved archive could not be read." or "Completed tournaments will appear here once they finish."))
+            EmptyLayout(base,contentH,artH,reason,Tr)
         else
             At(hero,shell,12,58,leftW,188)
             local artW=math.min(leftW*.43,420)

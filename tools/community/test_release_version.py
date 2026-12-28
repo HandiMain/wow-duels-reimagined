@@ -61,8 +61,8 @@ def verify_release(toc, notes, ledger):
 
 def verify_launch_calendar(version, storage):
     # The first public release must never inherit the temporary rehearsal epoch.
-    if version == "1.0.0" and re.findall(r"^local PEER_EPOCH=(\d+)\b", storage, re.M) != ["1798156800"]:
-        raise ValueError("Restore the December 25 launch season before release")
+    if version == "1.0.0" and re.findall(r"^local PEER_EPOCH=(\d+)\b", storage, re.M) != ["1798416000"]:
+        raise ValueError("Restore the December 28 launch season before release")
 
 def verify_no_meter_probe(toc):
     if "DuelMeterResearch.lua" in toc:
@@ -75,7 +75,11 @@ class ReleaseVersionTests(unittest.TestCase):
             verify_no_meter_probe("Core\\DuelMeterResearch.lua")
 
     def test_launch_calendar_rejects_rehearsal(self):
-        verify_launch_calendar("1.0.0", "local PEER_EPOCH=1798156800")
+        verify_launch_calendar("1.0.0", "local PEER_EPOCH=1798416000")
+        verify_launch_calendar("1.0.0", (ADDON/"Core/CompetitiveStorage.lua").read_text())
+        verify_no_meter_probe((ADDON/"DuelsReimagined.toc").read_text())
+        with self.assertRaises(ValueError):
+            verify_launch_calendar("1.0.0", "local PEER_EPOCH=1798156800")
         with self.assertRaises(ValueError):
             verify_launch_calendar("1.0.0", "local PEER_EPOCH=1797292800")
         with self.assertRaises(ValueError):

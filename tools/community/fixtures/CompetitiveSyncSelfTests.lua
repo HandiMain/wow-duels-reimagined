@@ -614,14 +614,14 @@ function T.SyncProtocol.RunCapacitySelfTest(emit)
     end
     local a,b="Player-1-AAA","Player-2-BBB"
     Case("bounded capacities and page count agree",function()
-        assert(ns.MatchLedger.GetCapacity()==8192 and ns.PersonalHistory.GetCapacity()==8192 and MAX_PAGE==512)
+        assert(ns.MatchLedger.GetCapacity()==131072 and ns.PersonalHistory.GetCapacity()==32768 and MAX_PAGE==8192)
     end)
     for _,client in ipairs({"forever","retail"}) do
         Case(client.." expanded page addressing remains bounded",function()
             local n=assert(ns.LeaderboardSync.OpenSeasonSimulated(client,1000))
             local q=assert(P.NewRequester(client,n,"capacity"))
             assert(not q.Begin(a,MAX_PAGE+1,0) and not q.Begin(a,0,0))
-            local msg=assert(q.Begin(a,MAX_PAGE,0));assert(#msg+3<=240 and msg:find("|512|",1,true))
+            local msg=assert(q.Begin(a,MAX_PAGE,0));assert(#msg+3<=240 and msg:find("|"..MAX_PAGE.."|",1,true))
             local r=assert(P.NewResponder(client,n))
             assert(not r.Begin(msg,b,b,0)) -- no invented page at an empty source
             q.Cancel();assert(q.Begin(a,1,1))
@@ -629,10 +629,12 @@ function T.SyncProtocol.RunCapacitySelfTest(emit)
         Case(client.." invalid capacities refused and prior empty stores reopen",function()
             local l=assert(ns.MatchLedger.OpenSimulated(client))
             local h=assert(ns.PersonalHistory.OpenSimulated(client,a,l))
-            for _,cap in ipairs({0,-1,1.5,8193,math.huge,"8192",false}) do
+            for _,cap in ipairs({0,-1,1.5,32769,math.huge,"8192",false}) do
                 assert(not ns.MatchLedger.OpenSimulated(client,nil,cap))
                 assert(not ns.PersonalHistory.OpenSimulated(client,a,l,nil,cap))
             end
+            assert(not ns.MatchLedger.OpenSimulated(client,nil,8193))
+            assert(not ns.MatchLedger.OpenPeer(client,nil,131073))
             assert(ns.MatchLedger.OpenSimulated(client,l.Save()))
             assert(ns.PersonalHistory.OpenSimulated(client,a,l,h.Save()))
             assert(P.GetSnapshot().state=="disabled" and not P.GetSnapshot().rankEligible)
@@ -708,6 +710,12 @@ function T.SyncProtocol.RunDeltaWireSelfTest(emit)
             assert(x.Observe(r,epoch+1,epoch+1))
             local stale=assert(q.BeginDelta(a,g.group,g.expected,1,t))
             local ok,why=res.Begin(stale,b,b,t);assert(not ok and why=='stale_group')
+            local refusal='N'..stale:sub(2)
+            assert(not q.Receive(refusal,b,t) and not q.Receive(refusal..'1',a,t))
+            assert(q.Status(t)=='waiting' and next(y.Save().ledger.entries)==nil)
+            local exact,reason=q.Receive(refusal,a,t)
+            assert(exact and reason=='delta_changed' and not q.Receive(refusal,a,t))
+            assert(next(y.Save().ledger.entries)==nil)
             q.Cancel();plan,t=Summary(q,res,t+2);g=plan.pulls[1]
             local msg=assert(q.BeginDelta(a,g.group,g.expected,1,t))
             local wrong=msg:gsub('|D|[%d,]+','',1)

@@ -32,6 +32,7 @@ ns.EditMode={IsActive=function()return editing end,Open=function(key)editing=tru
 -- must not be registered, listed or dispatch any preview.
 ns.SpectatorPreview=setmetatable({}, {__index=function()error("retired slash preview accessed")end})
 ns.DuelMeterResearch=setmetatable({}, {__index=function()error("retired meter probe accessed")end})
+ns.UpdateNotices={GetBuild=function()return "1.0.0","beta" end}
 assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
 local run=SlashCmdList.DUELSREIMAGINED
 local function Last()return actions[#actions] end
@@ -64,6 +65,9 @@ run("diagnostics meter");assert(meterCalls==0)
 channel="beta";combat=true;run("diagnostics meter");assert(meterCalls==0)
 combat=false;run("diagnostics meter");assert(meterCalls==1 and active)
 run("diagnostics meter");assert(meterCalls==2 and not active)
+ns.DuelMeter={GetAutomaticStatus=function()return "no eligible session" end,GetReport=function()return "Attempt 1: NEW\nAttempt 2: REUSED" end}
+output={};run("diagnostics meter status")
+assert(output[#output]:find("Attempt 2: REUSED",1,true) and #output==2 and meterCalls==2)
 output={};run("help");assert(not table.concat(output,"\n"):find("/duels diagnostics meter",1,true))
 retail=false;output={};run("help");assert(not table.concat(output,"\n"):find("/duels wargames",1,true))
 run("wargames");assert(not shown and #actions==0)
@@ -183,4 +187,18 @@ do
     dispatch("edit");assert(output[#output]:find("Sąsajos išdėstymas nepasiekiamas",1,true))
     DuelsReimagined_InvokeBinding("HALL");assert(Last()=="page:hall:overview")
     print("Native binding and command localization: PASS (saved override, stable IDs, authored failures)")
+end
+
+-- Load with real public command registration. No beta-only handlers may leak.
+ns.DuelMeterResearch=nil
+ns.UpdateNotices={GetBuild=function()return "1.0.0","release" end}
+assert(loadfile("addon/DuelsReimagined/Core/Commands.lua"))("DuelsReimagined",ns)
+output={};local public=SlashCmdList.DUELSREIMAGINED
+public("help");local publicHelp=table.concat(output,"\n")
+assert(publicHelp:find("/duels spectate tournament",1,true) and publicHelp:find("/duels spectate watch",1,true))
+for _,name in ipairs({"inspect test","spectate test","spectate replay","finale test","finale stop","diagnostics meter","diagnostics meter status"})do
+    assert(not publicHelp:find("/duels "..name.."|r",1,true))
+    local count=#actions
+    public(name)
+    assert(#actions==count and output[#output]:find("Unknown command",1,true),name)
 end

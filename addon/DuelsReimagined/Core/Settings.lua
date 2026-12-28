@@ -67,9 +67,6 @@ local function ValidSharedSound(value)
     return type(value)=="string" and #value>4 and #value<=128 and
         value:sub(1,4)=="lsm:" and not value:find("%c")
 end
-local function ValidRecordSound(value)
-    return value=="achievement" or value=="promotion" or value=="update" or value=="silent" or ValidSharedSound(value)
-end
 local function ValidCountdownPack(value)
     return type(value)=="string" and #value<=128 and
         (value:match("^pack:[%w _%-%/]+$")~=nil or ValidSharedSound(value))
@@ -178,7 +175,13 @@ local fixedPreferences = {
     prepBlessing = true,
     prepShield = true,
 }
+local presentationChoices={
+    recordFrequency={default="five",all=true,five=true,off=true},
+    resultDuration={default="normal",short=true,normal=true,extended=true},
+    noticeDuration={default="normal",short=true,normal=true,extended=true},
+}
 local boolDefaults = {
+    achievementNotices=true,showDuelInvite=true,showCombatTotals=true,
     matchFont = false,
     profileShowModel = true,
     inspectCompanionEnabled = true,
@@ -219,6 +222,7 @@ local boolDefaults = {
     spectatorIntroEnabled = true,
     showTooltips = true,
     playerTooltipEnabled = true,
+    rankCinematic = true,
     notificationEnabled = true,
     notificationOutOfBounds = true,
     notificationSounds = true,
@@ -264,6 +268,7 @@ local function IsMatchPreference(key)
 end
 
 function Settings.GetDefault(key)
+    if presentationChoices[key] then return presentationChoices[key].default end
     if notificationSoundKeys[key] then return "notification:default" end
     local scoped=scopedCountdown[key]
     if scoped then
@@ -345,7 +350,7 @@ for key in pairs(accountKeys)do preferenceScopes[key]="account" end
 local function RegisterCharacter(keys)
     for key in pairs(keys)do if not preferenceScopes[key] then preferenceScopes[key]="character" end end
 end
-RegisterCharacter(boolDefaults);RegisterCharacter(boundaryNumbers);RegisterCharacter(boundaryChoices)
+RegisterCharacter(presentationChoices);RegisterCharacter(boolDefaults);RegisterCharacter(boundaryNumbers);RegisterCharacter(boundaryChoices)
 RegisterCharacter(accessDefaults);RegisterCharacter(notificationSoundKeys);RegisterCharacter(resultSoundKeys)
 RegisterCharacter(resultChannelKeys);RegisterCharacter(scopedCountdown)
 for key in ([[
@@ -473,9 +478,6 @@ local REVIEW_LIMIT=5
 local REVIEW_FAVORITE_LIMIT=100
 local function ReviewID(v)
     return type(v)=="number" and v>=1 and v<=2147483647 and v%1==0
-end
-local function ReviewNote(v)
-    return type(v)=="string" and #v<=2000 and v or ""
 end
 local function HasLegacyReview(db)
     return db.academyRecorderTest~=nil or db.academyRecorderRevision~=nil
@@ -1652,6 +1654,11 @@ function Settings.MigrateCountdownPreferences()
 end
 
 function Settings.Get(key)
+    local choice=presentationChoices[key]
+    if choice then
+        local prefs=ReadDB();local v=prefs and prefs[key]
+        return choice[v]==true and v or choice.default
+    end
     if fixedPreferences[key]~=nil then return fixedPreferences[key] end
     local db = ReadDB()
     if notificationSoundKeys[key] then
@@ -1884,6 +1891,14 @@ function Settings.ResetAccessPositions()
 end
 
 function Settings.Set(key, value)
+    local choice=presentationChoices[key]
+    if choice then
+        if choice[value]~=true or Settings.Get(key)==value then return end
+        local db=WriteDB();db[key]=value
+        if key=="recordFrequency" and ns.Notifications then ns.Notifications.Refresh() end
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        return
+    end
     if fixedPreferences[key]~=nil then return end
     local notificationKind=notificationSoundKeys[key]
     if notificationKind then
@@ -2128,9 +2143,10 @@ function Settings.Set(key, value)
     elseif key == "duelCountdownVisual" or key=="showdownCountdown" then
         if ns.DuelCountdown then ns.DuelCountdown.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" or key=="notificationOutOfBounds" then
+    elseif key=="achievementNotices" or key == "rankCinematic" or key == "notificationEnabled" or key == "notificationSounds" or key=="personalRecordNotifications" or key=="notificationOutOfBounds" then
+        if ns.RankReveal then ns.RankReveal.SettingsChanged(key) end
         if ns.Notifications then ns.Notifications.Refresh() end
-        if key~="notificationSounds" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
+        if key~="achievementNotices" and key~="notificationSounds" and key~="rankCinematic" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     elseif key == "autoPeekMoving" then
         if ns.Header and ns.Header.RefreshAutoPeek then
@@ -2156,7 +2172,7 @@ function Settings.Set(key, value)
     elseif key=="duelHUDGrowUp" then
         if ns.DuelHUD then ns.DuelHUD.ApplyGrowthDirection() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
-    elseif key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" or key=="duelHUDFamiliar" or key=="duelHUDLevels"
+    elseif key=="showDuelInvite" or key=="showCombatTotals" or key == "duelHUDEnabled" or key == "duelHUDLocked" or key == "duelHUDAdaptive" or key == "duelHUDSessionStats" or key=="duelHUDFamiliar" or key=="duelHUDLevels"
         or key:match("^duelHUDHide") or key=="duelHUDAutoExpand" or key=="duelHUDInstanceNotice" or key=="duelHUDRematch" then
         if ns.DuelHUD then ns.DuelHUD.Refresh() end
         if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
@@ -2198,6 +2214,7 @@ function Settings.Set(key, value)
     if key == "reduceMotion" and ns.DuelCountdown then ns.DuelCountdown.Refresh() end
     if key == "reduceMotion" and ns.DuelHUD then ns.DuelHUD.RefreshReactiveAccent() end
     if key == "reduceMotion" and ns.PreparationUI then ns.PreparationUI.RefreshMotion() end
+    if key == "reduceMotion" and ns.RankReveal then ns.RankReveal.SettingsChanged(key) end
     if key == "reduceMotion" and ns.DuelResult then ns.DuelResult.Refresh() end
     if key == "reduceMotion" and ns.DuelBoundary then ns.DuelBoundary.Refresh() end
     if key == "reduceMotion" and ns.PatchNotes and

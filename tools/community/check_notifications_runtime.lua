@@ -51,7 +51,7 @@ _G.C_Timer={After=function(_,fn)timers[#timers+1]=fn end,NewTimer=function(secon
 end}
 local played,stopped,lastPlayedPath=0,0,nil
 _G.PlaySoundFile=function(path,channel)
-    assert((path:find("General.mp3",1,true) or path:find("RankPromotion.mp3",1,true) or path:find("Achievement.mp3",1,true) or path:find("Warning.mp3",1,true)) and channel=="SFX")
+    assert((path:find("General.mp3",1,true) or path:find("RankPromotion.mp3",1,true) or path:find("Achievement.mp3",1,true) or path:find("Warning.mp3",1,true) or path:find("Record.mp3",1,true) or path:find("Tournament.mp3",1,true)) and channel=="SFX")
     lastPlayedPath=path;played=played+1;return true,played
 end
 _G.StopSound=function()stopped=stopped+1 end
@@ -299,7 +299,7 @@ assert(not N.CaptureRecordBaseline(),"locked live recording must stay locked")
 local beforeRecordSound=played
 assert(N.PreviewPersonalRecord() and card:IsShown())
 assert(card:GetWidth()==410 and card:GetHeight()==218 and card.point[2]==hud)
-assert(played==beforeRecordSound+1 and lastPlayedPath:find("Achievement.mp3",1,true))
+assert(played==beforeRecordSound+1 and lastPlayedPath:find("Record.mp3",1,true))
 assert(expiry[#expiry].seconds==7 and not N.PreviewPromotion())
 local icon,arrow,oldValue,newValue,extra
 local function RecordAtlas(f)
@@ -328,7 +328,7 @@ prefs.personalRecordNotifications=true
 prefs.personalRecordNotificationSound="achievement"
 now=350
 local old={me="Player-1-A",client="retail",count=4,values={streak=3,fastest=12.6},row={id="old"}}
-local new={me=old.me,client=old.client,count=5,values={streak=4,fastest=8.4},row={id="new-record",kind="standard",outcome="won"}}
+local new={me=old.me,client=old.client,count=5,values={streak=5,fastest=8.4},row={id="new-record",kind="standard",outcome="won"}}
 assert(not N.PrepareRecordNotice(old,new,"lost"))
 local notice=assert(N.PrepareRecordNotice(old,new,"won"))
 assert(not N.EmitRecordNotice(notice,false),"live recording is locked")
@@ -856,3 +856,54 @@ do
     assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
 end
 print("Duel Level unlock: PASS (one notice, combat hold, shared cleanup)")
+
+-- Retire only old run/cycle IDs. A late repeat cannot start a second popup.
+do
+    prefs.notificationEnabled=true;N.Refresh()
+    assert(not N.EmitRecordNotice({id="quiet",before={streak=3},after={streak=4}},false))
+    prefs.recordFrequency="all";prefs.noticeDuration="short";now=now+10
+    assert(N.EmitRecordNotice({id="low",before={streak=2},after={streak=3}},false))
+    assert(expiry[#expiry].seconds==5 and N.SampleReadingTime("record")==5)
+    assert(N.EmitRecordNotice({id="waiting",before={streak=3},after={streak=4}},false))
+    prefs.recordFrequency="off";N.Refresh()
+    assert(not card:IsShown() and N.GetDiagnosticResources().queued==0)
+    assert(not N.EmitRecordNotice({id="muted",before={streak=4},after={streak=5}},false))
+    prefs.recordFrequency="five";prefs.noticeDuration="extended";now=now+10
+    assert(N.EmitRecordNotice({id="cross",before={dailyDuels=4},after={dailyDuels=6}},false))
+    assert(expiry[#expiry].seconds==10 and N.SampleReadingTime("record")==10)
+    expiry[#expiry].fn();flush()
+    prefs.noticeDuration="normal";prefs.achievementNotices=false
+    assert(not N.PreviewInGame("achievement",false) and not card:IsShown())
+    prefs.achievementNotices=true
+    assert(N.PreviewInGame("achievement",false) and card:IsShown())
+    prefs.achievementNotices=false;N.Refresh();assert(not card:IsShown())
+    prefs.achievementNotices=true
+    local notice={before={streak=4},after={streak=5}}
+    for i=1,130 do
+        now=now+6;notice.id="run-1:"..i
+        assert(N.EmitRecordNotice(notice,false) and card:IsShown())
+        expiry[#expiry].fn();flush()
+    end
+    notice.id="run-1:1";assert(not N.EmitRecordNotice(notice,false))
+    notice.id="run-1:130";assert(not N.EmitRecordNotice(notice,false))
+    -- A second record hits the live sound throttle, then a quick duel
+    -- interrupts it. Only the resumed card may play its delayed cue.
+    prefs.notificationSounds=true;prefs.personalRecordNotificationSound="achievement"
+    now=now+10;notice.id="run-1:131"
+    local before=played
+    assert(N.EmitRecordNotice(notice,false) and played==before+1)
+    notice.id="run-1:132";assert(N.EmitRecordNotice(notice,false))
+    now=now+1;expiry[#expiry].fn();flush()
+    assert(card:IsShown() and played==before+1)
+    local stale=expiry[#expiry-1]
+    assert(stale.seconds>3 and stale.seconds<3.2)
+    duel="accepted";dc()
+    assert(stale.cancelled and not card:IsShown())
+    now=now+1;duel="idle";dc()
+    stale.fn();assert(played==before+1)
+    local resumed=expiry[#expiry-1]
+    now=now+resumed.seconds;resumed.fn()
+    assert(played==before+2 and lastPlayedPath:find("Record.mp3",1,true))
+    expiry[#expiry].fn();flush()
+    assert(not card:IsShown() and N.GetDiagnosticResources().timers==0)
+end

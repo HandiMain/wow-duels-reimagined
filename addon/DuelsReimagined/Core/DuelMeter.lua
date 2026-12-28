@@ -1,13 +1,13 @@
 local _,ns=...
--- Temporary beta-only live diagnosis. This is an opt-in observation
--- instrument, not a damage meter or duel statistics writer. No fake records,
--- SavedVariables, communication, combat queries, CVars or Blizzard resets.
+-- Result estimates and optional detailed diagnosis. No SavedVariables,
+-- communication, in-combat queries, CVars or Blizzard resets.
 local function Build(api,detector,client)
     local R={}
     local active,frame,timer,last,automaticRemove,lastAutomatic
     local automaticStatus="Not initialized"
     local WAIT,ATTEMPTS,RECOVERY=1,5,15
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
+    local totalsOnly={"DamageDone","DamageTaken","HealingDone"}
     local Safety=ns.RuntimeSafety
     local function Plain(v,kind)return Safety.Plain(v,api,kind)end
     local function Read(fn,kind,...)
@@ -43,11 +43,11 @@ local function Build(api,detector,client)
     local function AutomaticShape()
         local m=Plain(api.C_DamageMeter,"table")
         if not m then return false end
-        for _,name in ipairs({"IsDamageMeterAvailable","GetAvailableCombatSessions","GetCombatSessionFromID","GetCombatSessionSourceFromID"}) do
+        for _,name in ipairs({"IsDamageMeterAvailable","GetAvailableCombatSessions","GetCombatSessionFromID"}) do
             if not Field(m,name,"function") then return false end
         end
         local seen={}
-        for _,name in ipairs(kinds) do
+        for _,name in ipairs(totalsOnly) do
             local value=Number(EnumValue(name),2147483647)
             if value==nil or value%1~=0 or seen[value] then return false end
             seen[value]=true
@@ -92,62 +92,8 @@ local function Build(api,detector,client)
     local function Identity(t)
         return Field(t,"guid","string"),Field(t,"display","string")
     end
-    local function TargetCounts(detail,a,counts)
-        if not Plain(detail,"table") then counts.missingDetails=counts.missingDetails+1;return end
-        local function Count(t)
-            local amount=Number(Field(t,"amount","number"),1e15)
-            local name=Field(t,"unitName","string")
-            if amount==nil then counts.unreadableTargets=counts.unreadableTargets+1;return end
-            counts.targets=counts.targets+1
-            if name and name~="" then
-                if a.peerName and name==a.peerName then counts.peerNames=counts.peerNames+1
-                elseif a.meName and name==a.meName then counts.selfNames=counts.selfNames+1
-                else counts.otherNames=counts.otherNames+1 end
-            else counts.unnamed=counts.unnamed+1 end
-            if Field(t,"isPet","boolean")==true then counts.pets=counts.pets+1 end
-            if Field(t,"isMob","boolean")==true then counts.mobs=counts.mobs+1 end
-        end
-        -- Generated documentation describes a target structure; builds
-        -- may expose a list. Probe both readable shapes without guessing.
-        if Field(detail,"amount","number")~=nil or Field(detail,"unitName","string")~=nil then
-            counts.singleDetails=counts.singleDetails+1;Count(detail)
-        else
-            local n=Length(detail,128)
-            if not n or n==0 then counts.missingDetails=counts.missingDetails+1;return end
-            counts.listDetails=counts.listDetails+1
-            for i=1,n do
-                local t=Field(detail,i,"table")
-                if t then Count(t) else counts.unreadableTargets=counts.unreadableTargets+1 end
-            end
-        end
-    end
-    local function SpellDetails(m,id,kind,source,a)
-        if type(m.GetCombatSessionSourceFromID)~="function" then return "spell API unavailable" end
-        local guid=Field(source,"sourceGUID","string")
-        local creature=Field(source,"sourceCreatureID","number")
-        -- Never pass a restricted or guessed identity to the API.
-        if not guid and not creature then return "source identity unavailable" end
-        if not ClearCombat() or not OpenWorld() then return "read canceled" end
-        local info=Read(m.GetCombatSessionSourceFromID,"table",id,kind,guid,creature)
-        local spells=Field(info,"combatSpells","table")
-        local n=Length(spells,256)
-        if n==nil then return "spell rows unavailable" end
-        local counts={readable=0,unreadable=0,targets=0,unreadableTargets=0,peerNames=0,selfNames=0,otherNames=0,unnamed=0,pets=0,mobs=0,
-            singleDetails=0,listDetails=0,missingDetails=0}
-        local sum=0
-        for i=1,n do
-            local row=Field(spells,i,"table")
-            local spellID=Number(Field(row,"spellID","number"),2147483647)
-            local amount=Number(Field(row,"totalAmount","number"),1e15)
-            if spellID and amount then
-                counts.readable=counts.readable+1;sum=sum+amount
-                TargetCounts(Field(row,"combatSpellDetails","table"),a,counts)
-            else counts.unreadable=counts.unreadable+1 end
-        end
-        return string.format("spells %d/%d; readable sum %s; target rows %d (peer name %d, self name %d, other %d, unnamed %d, pet %d, mob %d, unreadable %d); detail shapes single/list/missing %d/%d/%d",
-            counts.readable,n,ShowNumber(sum),counts.targets,counts.peerNames,counts.selfNames,counts.otherNames,counts.unnamed,counts.pets,counts.mobs,counts.unreadableTargets,
-            counts.singleDetails,counts.listDetails,counts.missingDetails),counts
-    end
+    local SpellDetails=ns.MeterDiagnosticAdapter and
+        ns.MeterDiagnosticAdapter(Plain,Field,Number,Length,Read,ShowNumber,ClearCombat,OpenWorld)
     local function Inspect(m,id,name,a)
         local kind=EnumValue(name)
         if kind==nil then return name..": enum unavailable" end
@@ -161,7 +107,8 @@ local function Build(api,detector,client)
             local source=Field(sources,i,"table")
             local mine=Field(source,"isLocalPlayer","boolean")
             local guid=Field(source,"sourceGUID","string")
-            if mine==true and (not a.meGuid or not guid or guid==a.meGuid) then
+            if (mine==true and (not a.meGuid or not guid or guid==a.meGuid))
+                or (mine==nil and guid and guid==a.meGuid) then
                 ownCount=ownCount+1;own=source
             elseif mine==false and a.peerGuid and guid==a.peerGuid then
                 peerCount=peerCount+1;peer=source
@@ -173,18 +120,26 @@ local function Build(api,detector,client)
             else unknown=unknown+1 end
         end
         local ownAmount=ownCount==1 and Number(Field(own,"totalAmount","number"),1e15) or nil
+        local category=Number(Field(data,"totalAmount","number"),1e15)
+        local emptyZero=n==0 and category==0
+        -- A single source cannot exceed the entire same-session category.
+        -- Wait for the next sample, without dropping other readable stats.
+        if a.automatic and ownAmount and category and ownAmount>category then
+            a.mismatch=name.." "..ShowNumber(ownAmount).." > "..ShowNumber(category)
+            ownAmount=nil
+        end
         local peerAmount=peerCount==1 and Number(Field(peer,"totalAmount","number"),1e15) or nil
         local seconds=Number(Field(data,"durationSeconds","number"),86400)
         local line=string.format("%s: sources %d; own %d (%s); peer GUID %d (%s); other %d; unknown %d; duration %s",
             name,n,ownCount,ShowNumber(ownAmount),peerCount,ShowNumber(peerAmount),other,unknown,ShowNumber(seconds))
         if name=="EnemyDamageTaken" then line=line.."; other players "..otherPlayers end
         local counts
-        if ownCount==1 then
+        if not a.automatic and SpellDetails and ownCount==1 then
             local details
             details,counts=SpellDetails(m,id,kind,own,a)
             line=line.."; "..details
         end
-        return line,{own=ownAmount,peer=peerAmount,ownCount=ownCount,peerCount=peerCount,other=other,unknown=unknown,seconds=seconds,
+        return line,{emptyZero=emptyZero,own=ownAmount,peer=peerAmount,ownCount=ownCount,peerCount=peerCount,other=other,unknown=unknown,seconds=seconds,
             peerNames=counts and counts.peerNames or 0,otherPlayers=otherPlayers}
     end
     -- A fresh, stable isolated meter segment is still meter evidence, not
@@ -192,7 +147,7 @@ local function Build(api,detector,client)
     local function Candidate(a,id,kind,duration,rows)
         if kind~="NEW" then return nil,"session not fresh" end
         if a.starts~=1 or a.ends~=1 then return nil,"combat boundary mismatch" end
-        if not a.meGuid or not a.peerGuid then return nil,"identity unavailable" end
+        if not a.meGuid then return nil,"player identity unavailable" end
         -- The native segment ends at combat release, not at DUEL_FINISHED.
         -- Compare with observed boundaries, never an arbitrary duration pad.
         local span=a.combatStarted and a.combatEnded and Number(a.combatEnded-a.combatStarted,86400)
@@ -201,31 +156,33 @@ local function Build(api,detector,client)
             return nil,"combat timing unavailable or outside recovery window"
         end
         if type(duration)~="number" or duration<=0 or duration>span+1 then return nil,"duration outside observed combat window" end
+        -- One local total per category. DamageDone includes all targets.
+        -- Never sum other sources or infer zero from an empty list.
         local function Own(row)
-            if row and row.ownCount==1 and row.peerCount==0 and row.other==0 and row.unknown==0 and row.seconds==duration then return row.own end
+            if not row or row.seconds~=duration then return end
+            if row.ownCount==1 then return row.own end
+            -- Missing rows alone are inconclusive. Require an explicit
+            -- zero for the entire, independently readable meter category.
+            if row.emptyZero then return 0 end
         end
-        local d,e,t=rows.DamageDone,rows.EnemyDamageTaken,rows.DamageTaken
-        local outgoing=Own(d)
-        -- Use only the exact rival recipient's amount, never the local
-        -- all-target total. Both views must be readable, from the same
-        -- duration, with no second player recipient or excess rival amount.
-        -- Additional pet/NPC/unknown recipients are excluded, not assigned.
-        -- This remains an estimate from a fresh local combat segment;
-        -- incoming/healing are local aggregate amounts, not peer-only totals.
-        if e and e.otherPlayers>0 then return nil,"additional player recipient" end
-        local incoming=Own(t)
-        local incomingEvidence=incoming~=nil and t.peerNames>0
-        local outgoingEvidence=outgoing~=nil and e and e.peerCount==1 and e.ownCount==0
-            and e.peer~=nil and e.peer<=outgoing and e.seconds==duration
-        if not outgoingEvidence and not incomingEvidence then return nil,"damage source attribution mismatch" end
-        return {id=id,seconds=duration,damage=outgoingEvidence and e.peer or nil,
-            taken=(incomingEvidence or outgoingEvidence) and incoming or nil,healing=Own(rows.HealingDone),
-            localDamage=outgoing,other=e and e.other,unknown=e and e.unknown}
+        local d,t,h=Own(rows.DamageDone),Own(rows.DamageTaken),Own(rows.HealingDone)
+        if d==nil and t==nil and h==nil then return nil,"no readable local totals" end
+        local mixed=false
+        if a.peerGuid then
+            for _,row in pairs(rows) do if (row.otherPlayers or 0)>0 then mixed=true end end
+        end
+        return {id=id,seconds=duration,damage=d,taken=t,healing=h,mixed=mixed}
     end
-    local function Same(a,b)
-        return a and b and a.id==b.id and a.seconds==b.seconds and a.damage==b.damage
-            and a.taken==b.taken and a.healing==b.healing
-            and a.localDamage==b.localDamage and a.other==b.other and a.unknown==b.unknown
+    local function StableTotals(previous,current)
+        if not previous or not current or previous.id~=current.id or previous.seconds~=current.seconds then return end
+        local totals={}
+        for _,key in ipairs({"damage","taken","healing"}) do
+            if current[key]==previous[key] then totals[key]=current[key] end
+        end
+        if next(totals) then
+            if previous.mixed or current.mixed then totals.mixed=true end
+            return totals
+        end
     end
     local function CancelTimer()
         local t=timer;timer=nil
@@ -245,14 +202,14 @@ local function Build(api,detector,client)
             "Opponent GUID at countdown: "..(a.peerGuid and "readable" or "unavailable").."; player GUID: "..(a.meGuid and "readable" or "unavailable"),
             "Baseline sessions: "..(a.baselineCount or "unavailable").."; attempts "..#a.attempts.."/"..ATTEMPTS}
         for _,v in ipairs(a.attempts)do report[#report+1]=v end
+        if a.mismatch then report[#report+1]="Source above category: "..a.mismatch end
         if a.detail then report[#report+1]="Latest candidate session ONLY (not assigned to the duel):";for _,v in ipairs(a.detail)do report[#report+1]=v end end
         report[#report+1]="No names, GUIDs or spell IDs exported. No saved record changed. Missing rows are not zero."
         last=table.concat(report,"\n")
         if a.done then
             local totals
-            if reason=="Bounded reads finished; attribution not verified" and a.automatic and a.stable and a.candidate then
-                local c=a.candidate
-                totals={damage=c.damage,taken=c.taken,healing=c.healing}
+            if reason=="Bounded reads finished; attribution not verified" and a.automatic then
+                totals=a.stable
             end
             local ok,shown,why=pcall(a.done,reason,a.cycle,totals)
             if a.automatic then
@@ -290,7 +247,7 @@ local function Build(api,detector,client)
             if id then
                 line=line.."; candidate ID "..string.format("%.0f",id).."; duration "..ShowNumber(sessions[id])
                 local rows={}
-                for _,name in ipairs(kinds)do
+                for _,name in ipairs(a.automatic and totalsOnly or kinds)do
                     local text,row=Inspect(m,id,name,a);detail[#detail+1]=text;rows[name]=row
                 end
                 if a.automatic then candidate,rejection=Candidate(a,id,kind,sessions[id],rows) end
@@ -298,31 +255,40 @@ local function Build(api,detector,client)
         else line="Session list unavailable" end
         a.attempts[#a.attempts+1]="Attempt "..(#a.attempts+1)..": "..line
         a.detail=#detail>0 and detail or nil
-        a.stable=Same(a.candidate,candidate);a.candidate=candidate
-        a.stableCount=candidate and (a.stable and (a.stableCount or 1)+1 or 1) or 0
+        a.stable=StableTotals(a.candidate,candidate);a.candidate=candidate
         local early=false
         if a.automatic then
             a.candidateReason=rejection or (not candidate and "no eligible session" or nil)
             a.attempts[#a.attempts]=a.attempts[#a.attempts].."; display gate: "..(a.candidateReason or (a.stable and "stable" or "waiting for stable sample"))
-            -- Retain the full budget for delayed/changing native segments.
-            -- Only a three-read streak close to the observed combat span
-            -- can settle early. A stale/invalid sample resets the streak.
+            -- A missing or zero category can fill in late. Only finish early
+            -- for three complete, positive, identical readings.
+            local settled=a.stable and (a.stable.damage or 0)>0 and (a.stable.taken or 0)>0 and (a.stable.healing or 0)>0
+            a.stableCount=settled and (a.stableCount or 1)+1 or 1
             local span=a.combatStarted and a.combatEnded and Number(a.combatEnded-a.combatStarted,86400)
-            early=candidate~=nil and a.stableCount>=3 and span~=nil and math.abs(candidate.seconds-span)<=1
+            early=settled and a.stableCount>=3 and span~=nil and math.abs(candidate.seconds-span)<=1
             if early and #a.attempts<ATTEMPTS then a.attempts[#a.attempts]=a.attempts[#a.attempts].."; early stable completion" end
         end
         if early or #a.attempts>=ATTEMPTS then Finish("Bounded reads finished; attribution not verified")
-        else Schedule(WAIT,Attempt) end
+        else
+            -- Positive totals can settle by second two. Preserve the final
+            -- reads at seconds four and five for late healing or missing rows.
+            local interval=a.automatic and ({.75,.75,2,1})[#a.attempts] or WAIT
+            Schedule(interval,Attempt)
+        end
     end
-    local function ReadyToRead(regen)
+    local function ReadyToRead()
         local a=active
         if not a or not a.outcome or a.reading then return end
         local now=Clock()
         if not now or not a.recoveryUntil or now>a.recoveryUntil then Finish("Combat did not end in the recovery window");return end
         if ClearCombat() and OpenWorld() then
-            a.reading=true;Schedule(WAIT,Attempt)
-        elseif regen and not a.regenRetried and now<a.recoveryUntil then
-            a.regenRetried=true;Schedule(math.min(.15,a.recoveryUntil-now),ReadyToRead)
+            a.reading=true;Schedule(a.automatic and .5 or WAIT,Attempt)
+        elseif a.ends==1 and now<a.recoveryUntil then
+            -- Combat flags may lag the event or the result. Recheck flags
+            -- only, inside the existing deadline, on the same single timer.
+            local wait=a.flagWait or .15
+            a.flagWait=math.min(1,wait*2)
+            Schedule(math.min(wait,a.recoveryUntil-now),ReadyToRead)
         else Schedule(math.max(0,a.recoveryUntil-now),function()Finish("Combat did not end in the recovery window")end) end
     end
     local function Observe(s)
@@ -368,6 +334,7 @@ local function Build(api,detector,client)
     local function Event(_,event)
         local a=active;if not a then return end
         if event=="DAMAGE_METER_RESET" then Finish("Meter reset during research")
+        elseif event=="PLAYER_DEAD" then Finish("Player died during capture")
         elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LOGOUT" then Finish("World transition")
         elseif event=="GROUP_ROSTER_UPDATE" and not OpenWorld() then Finish("Group state changed")
         elseif event=="PLAYER_REGEN_DISABLED" then
@@ -375,7 +342,7 @@ local function Build(api,detector,client)
             else a.starts=a.starts+1;if a.starts==1 then a.combatStarted=Clock() end end
         elseif event=="PLAYER_REGEN_ENABLED" then
             if a.cycle then a.ends=a.ends+1;if a.ends==1 then a.combatEnded=Clock() end end
-            if a.outcome then ReadyToRead(true) end
+            if a.outcome then ReadyToRead() end
         end
     end
     function R.IsActive()return active~=nil end
@@ -407,7 +374,7 @@ local function Build(api,detector,client)
                 frame=api.CreateFrame("Frame")
                 frame:SetScript("OnEvent",function(...)local good=pcall(Event,...);if not good then Finish("Event read failed safely")end end)
             end
-            for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DAMAGE_METER_RESET","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GROUP_ROSTER_UPDATE"})do frame:RegisterEvent(e) end
+            for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DAMAGE_METER_RESET","PLAYER_DEAD","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","GROUP_ROSTER_UPDATE"})do frame:RegisterEvent(e) end
             if not snapshot then active.remove=detector.Subscribe(function(v)local good=pcall(Observe,v);if not good then Finish("Detector read failed safely")end end) end
         end)
         if not ok then Finish("Probe setup unavailable");return false,"Research event setup unavailable." end
@@ -415,8 +382,8 @@ local function Build(api,detector,client)
         if snapshot then Observe(snapshot) end
         return true,"Research armed for one normal duel. Do not reset the damage meter or enter other combat."
     end
-    function R.Arm(done)return Start(done,nil)end
-    -- Temporary ordinary beta estimates on the observed 12.1.7 API
+    if SpellDetails then function R.Arm(done)return Start(done,nil)end end
+    -- Ordinary estimates on the observed 12.1.7 API
     -- family. Same-patch hotfix builds still require the live read gates;
     -- a changed version/interface requires a new compatibility review.
     -- The explicit diagnostic command still takes precedence.
@@ -433,8 +400,14 @@ local function Build(api,detector,client)
         automaticStatus=AutomaticShape() and "Ready for next eligible duel" or "Waiting for compatible meter APIs"
         automaticRemove=detector.Subscribe(function(v)
             local good=pcall(function()
-                if active then if active.automatic then Observe(v) end;return end
+                if active then
+                    if not active.automatic then return end
+                    Observe(v)
+                    if active then return end
+                end
                 if not v or v.scope~="LOCAL" or v.state~="accepted" or not v.active or v.active.id==lastAutomatic then return end
+                last=nil
+                if ns.Settings and ns.Settings.Get("showCombatTotals")==false then automaticStatus="Combat totals turned off";return end
                 lastAutomatic=v.active.id
                 automaticStatus="Starting automatic meter capture"
                 local started,why=Start(done,v)
@@ -449,5 +422,8 @@ local function Build(api,detector,client)
     end
     return R
 end
-ns.DuelMeterResearch=Build(_G,ns.DuelDetection,ns.Client.Kind)
-ns.DuelMeterResearch.NewProbe=Build
+ns.DuelMeter=Build(_G,ns.DuelDetection,ns.Client.Kind)
+if ns.MeterDiagnosticAdapter then
+    ns.DuelMeterResearch=ns.DuelMeter
+    ns.DuelMeterResearch.NewProbe=Build
+end

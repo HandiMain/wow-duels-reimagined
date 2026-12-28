@@ -50,6 +50,24 @@ local function Draw(id,entrants,size)
     for i,v in ipairs(order) do slots[i]=pool[v] or false end
     return slots
 end
+-- The next game is unresolved until both reports agree. Older confirmed
+-- games in a series must never disable the next game's normal grace timer.
+function B.PendingResult(m)
+    if not m or not m.games or not m.wins then return false end
+    local game=m.games[m.wins[1]+m.wins[2]+1]
+    return game and not game.winner and next(game.reports)~=nil or false
+end
+-- Existing recorded forfeits must remain readable. Only the local log
+-- reader can supply this marker. New forfeits cannot override a report.
+local historical={}
+-- Two replays shared across the series. Attempt numbers belong to a game.
+B.MAX_REPORTS=640
+function B.Attempt(m,game)
+    return m.attempts and m.attempts[game] or 0
+end
+function B.CanReplay(m)
+    return (m.replays or 0)<2
+end
 local function Engine(scope,owner,snapshot,now)
     local cp,entrants=Canonical(scope,owner,snapshot,now)
     if not cp then return nil end
@@ -81,6 +99,9 @@ local function Engine(scope,owner,snapshot,now)
                     if ready then
                         m.a=a;m.b=b
                         if a and b then m.state="ready"
+                        elseif r==#rounds then
+                            -- No champion by an empty final.
+                            m.state="done";m.unresolved=true
                         else m.state="done";m.winner=a or b or false;m.bye=true end
                     end
                 end
@@ -93,7 +114,7 @@ local function Engine(scope,owner,snapshot,now)
         local final=rounds[#rounds][1]
         return {scope="SIMULATED",event=ad.id,owner=owner,sourceRevision=ad.revision,
             capacity=ad.draft.capacity,bestOf=ad.draft.bestOf,slots=Copy(slots),rounds=Copy(rounds),
-            state=paused and "disputed" or final.state=="done" and "completed" or "running",
+            state=paused and "disputed" or final.unresolved and "unresolved" or final.state=="done" and "completed" or "running",
             champion=not paused and final.state=="done" and final.winner or nil,
             revision=#journal,dispute=Copy(dispute)}
     end
@@ -106,7 +127,9 @@ local function Engine(scope,owner,snapshot,now)
         local m=byID[report.match]
         if not m or not m.a or not m.b or (sender~=m.a and sender~=m.b)
             or (report.winner~=m.a and report.winner~=m.b) then return false end
-        local attempt=m.replayedGame==report.game and 1 or nil
+        if m.unresolved then return false end
+        local attempt=B.Attempt(m,report.game)
+        if attempt==0 then attempt=nil end
         if report.attempt~=attempt then return false end
         local record={sender=sender,event=ad.id,match=m.id,game=report.game,winner=report.winner,evidence=report.evidence,attempt=attempt}
         local input={event=ad.id,match=m.id,game=report.game,winner=report.winner,evidence=report.evidence,attempt=attempt}
@@ -138,20 +161,40 @@ local function Engine(scope,owner,snapshot,now)
         if m.wins[side]==needed then m.state="done";m.winner=a.winner;Refresh() end
         return true,"confirmed"
     end
-    -- One mutually agreed replay per series, only for an unconfirmed game.
+    -- Each unconfirmed attempt requires a fresh pair of approvals.
     -- Evidence and consent from the old attempt cannot be reused.
     function D.ConsentReplay(sender,request)
         if not paused or not dispute or dispute.confirmed or type(request)~="table" then return false end
         local m=byID[dispute.match]
-        if not m or m.state~="ready" or m.replayedGame or (sender~=m.a and sender~=m.b)
+        if not m or m.state~="ready" or not B.CanReplay(m) or (sender~=m.a and sender~=m.b)
             or not Equal(request,{event=ad.id,match=m.id,game=dispute.game,revision=dispute.revision}) then return false end
         if dispute.consents[sender] then return true,"duplicate" end
         dispute.consents[sender]=true
         journal[#journal+1]={kind="replay",sender=sender,event=ad.id,match=m.id,game=dispute.game,revision=dispute.revision}
         if not dispute.consents[m.a] or not dispute.consents[m.b] then return true,"pending" end
+        m.replays=(m.replays or 0)+1
+        m.attempts=m.attempts or {}
+        m.attempts[dispute.game]=B.Attempt(m,dispute.game)+1
         m.replayedGame=dispute.game;m.games[dispute.game]=nil
         paused=false;dispute=nil
         return true,"replay"
+    end
+    -- Only a blocked, unconfirmed pairing can end without a winner.
+    -- The host measures the review interval. Playback checks its structure.
+    function D.Unresolved(record)
+        if type(record)~="table" or record.event~=ad.id or record.revision~=#journal
+            or not Whole(record.since,now,4102444800) then return false end
+        local m=byID[record.match]
+        if not m or m.state~="ready" or not B.PendingResult(m) then return false end
+        if paused and (not dispute or dispute.confirmed or dispute.match~=m.id) then return false end
+        local delay=paused and not B.CanReplay(m) and 0 or 300
+        if not Whole(record.at,record.since+delay,4102444800)
+            or not Equal(record,{kind="unresolved",event=ad.id,match=m.id,revision=#journal,
+                since=record.since,at=record.at}) then return false end
+        journal[#journal+1]=Copy(record)
+        m.state="done";m.unresolved=true
+        paused=false;dispute=nil;Refresh()
+        return true
     end
     -- Series forfeits are not played duel results.
     local function Forfeit(m,loser,reason,record)
@@ -160,23 +203,24 @@ local function Engine(scope,owner,snapshot,now)
         m.forfeit={loser=loser,reason=reason};Refresh()
         return true,"forfeited"
     end
-    function D.Withdraw(sender,request)
+    function D.Withdraw(sender,request,source)
         if paused or type(request)~="table" or request.event~=ad.id then return false end
         local m=byID[request.match]
         if not m or not m.a or not m.b or (sender~=m.a and sender~=m.b)
             or not Equal(request,{event=ad.id,match=m.id}) then return false end
         if m.forfeit and m.forfeit.reason=="withdrawn" and m.forfeit.loser==sender then return true,"duplicate" end
-        if m.state~="ready" then return false end
+        if m.state~="ready" or source~=historical and B.PendingResult(m) then return false end
         return Forfeit(m,sender,"withdrawn",{kind="withdraw",sender=sender,event=ad.id,match=m.id})
     end
     -- Only the observation adapter may establish continuous absence.
     -- Replay checks structure, not actual network presence.
-    function D.ForfeitOffline(record)
+    function D.ForfeitOffline(record,source)
         if paused or type(record)~="table" or record.event~=ad.id or record.revision~=#journal
             or not Whole(record.since,now,4102444500) or not Whole(record.at,record.since+300,4102444800) then return false end
         local m=byID[record.match]
         if not m or m.state~="ready" or (record.loser~=m.a and record.loser~=m.b)
             or not Equal(record,{kind="offline",event=ad.id,match=m.id,revision=#journal,loser=record.loser,since=record.since,at=record.at}) then return false end
+        if source~=historical and B.PendingResult(m) then return false end
         return Forfeit(m,record.loser,"offline",Copy(record))
     end
     return D
@@ -189,7 +233,7 @@ function B.OpenSimulated(scope,owner,saved)
     if type(saved)~="table" or saved.version~=1 or saved.scope~="SIMULATED" or type(saved.reports)~="table" then return nil end
     local n=0
     for k in pairs(saved.reports) do
-        n=n+1;if n>497 or not Whole(k,1,497) then return nil end
+        n=n+1;if n>B.MAX_REPORTS or not Whole(k,1,B.MAX_REPORTS) then return nil end
     end
     local d=Engine(scope,owner,saved.checkpoint,saved.startedAt)
     if not d then return nil end
@@ -197,8 +241,9 @@ function B.OpenSimulated(scope,owner,saved)
         local r=saved.reports[i]
         if type(r)~="table" then return nil end
         local ok,why
-        if r.kind=="offline" then ok,why=d.ForfeitOffline(r)
-        elseif r.kind=="withdraw" then ok,why=d.Withdraw(r.sender,{event=r.event,match=r.match})
+        if r.kind=="unresolved" then ok=d.Unresolved(r)
+        elseif r.kind=="offline" then ok,why=d.ForfeitOffline(r,historical)
+        elseif r.kind=="withdraw" then ok,why=d.Withdraw(r.sender,{event=r.event,match=r.match},historical)
         elseif r.kind=="replay" then ok,why=d.ConsentReplay(r.sender,{event=r.event,match=r.match,game=r.game,revision=r.revision})
         else ok,why=d.Report(r.sender,{event=r.event,match=r.match,game=r.game,winner=r.winner,evidence=r.evidence,attempt=r.attempt}) end
         if not ok or why=="duplicate" then return nil end
@@ -390,6 +435,12 @@ function B.RunSelfTest(emit,checkpoint)
             assert(d.ConsentReplay(m.a,q));assert(d.ConsentReplay(m.b,q))
             local p={event=cp.ad.id,match=m.id,game=1,winner=m.a,evidence="new",attempt=1}
             assert(d.Report(m.a,p));p.winner=m.b;assert(d.Report(m.b,p))
+            assert(not d.ConsentReplay(m.a,q)) -- stale vote
+            q.revision=d.Snapshot().dispute.revision
+            assert(d.ConsentReplay(m.a,q));assert(d.ConsentReplay(m.b,q))
+            assert(not d.Report(m.b,p))
+            p.attempt=2;p.evidence="last";assert(d.Report(m.b,p))
+            p.winner=m.a;assert(d.Report(m.a,p))
             q.revision=d.Snapshot().dispute.revision
             assert(not d.ConsentReplay(m.a,q))
             assert(Equal(d.Snapshot(),assert(B.OpenSimulated(s,h,d.Save())).Snapshot()))

@@ -18,19 +18,17 @@ local PEER_TEST_ENABLED=false
 local peer, sequence, lastReply, lastProbe = nil,0,-math.huge,-math.huge
 local refreshPending,refreshTimer
 local REQUEST_WAIT=90
+local function Readable(v)
+    return ns.RuntimeSafety.Accessible(v)
+end
 local function Clock()
     if type(GetTime)~="function" then return nil end
     local ok,t=pcall(GetTime)
-    if not ok then return nil end
-    if type(issecretvalue)=="function" then
-        local safe,secret=pcall(issecretvalue,t)
-        if not safe or secret then return nil end
-    end
+    if not ok or not Readable(t) then return nil end
     if type(t)=="number" and t>=0 and t<math.huge then return t end
 end
 
--- Arena names / unambiguous /wargame keywords verified against the Retail
--- WarGameHelper 1.2.6 map list. Never let a player enter an arbitrary map ID.
+-- Only allow known Retail arena names and unambiguous /wargame keywords.
 WarGames.Maps = {
     { name = "Nagrand Arena", keyword = "nagrand" },
     { name = "Blade's Edge Arena", keyword = "blade's" },
@@ -56,14 +54,6 @@ WarGames.Brackets = { 2, 3, 5 }
 -- Retail's optional War Game type catalogue can expose newer arenas than
 -- any hardcoded reference. Add only entries explicitly categorized as Arena;
 -- preserve existing indices/previous selections throughout this session.
-local function Readable(v)
-    if type(issecretvalue) == "function" then
-        local ok, secret = pcall(issecretvalue, v)
-        if not ok or secret then return false end
-    end
-    return true
-end
-
 local function AddClientArenas()
     if not (Client and Client.IsRetail and Client.IsRetail()) then return end
     if type(GetNumWarGameTypes) ~= "function" or
@@ -126,6 +116,7 @@ end
 local function IsArena()
     if not IsRetail() then return false end
     local inside, kind = Two(IsInInstance)
+    if type(inside)~="boolean" or inside and (type(kind)~="string" or kind=="") then return nil end
     return inside == true and kind == "arena"
 end
 local function Notify()
@@ -305,21 +296,26 @@ local function ReadFriends()
                 -- A BNet green dot is not evidence of a playable Retail character.
                 local wow,route,routeCount=nil,nil,0
                 local routes={}
-                local retailOnline=false
+                local retailOnline,partial=false,false
                 local function Game(game)
                     local connected=SafeField(game,"isOnline")
                     local program=SafeField(game,"clientProgram")
+                    if type(connected)~="boolean" or connected and type(program)~="string" then
+                        partial=true;return
+                    end
                     if connected~=true or program~="WoW" then return end
                     wow=true
                     local project=SafeField(game,"wowProjectID")
                     local name,realm=SafeField(game,"characterName"),SafeField(game,"realmName")
-                    if WOW_PROJECT_MAINLINE~=nil and project==WOW_PROJECT_MAINLINE then retailOnline=true end
+                    if project==nil or WOW_PROJECT_MAINLINE==nil then partial=true
+                    elseif project==WOW_PROJECT_MAINLINE then retailOnline=true end
                     if project==WOW_PROJECT_MAINLINE and WOW_PROJECT_MAINLINE~=nil and
                         type(name)=="string" and type(realm)=="string" and #name>0 and #realm>0
                         and not name:find("[%c|%-]") and not realm:find("[%c|]") then
                         local candidate=name.."-"..realm:gsub("%s+","")
                         local key=candidate:lower()
                         if not routes[key] then routes[key]=true;routeCount=routeCount+1;route=candidate end
+                    elseif project==WOW_PROJECT_MAINLINE then partial=true
                     end
                 end
                 local count=One(C_BattleNet.GetFriendNumGameAccounts,index)
@@ -327,6 +323,10 @@ local function ReadFriends()
                     and type(C_BattleNet.GetFriendGameAccountInfo)=="function" then
                     wow=false
                     for n=1,count do Game(One(C_BattleNet.GetFriendGameAccountInfo,index,n)) end
+                    if partial then
+                        if not wow then wow=nil end
+                        routeCount=0;complete=false
+                    end
                 else
                     Game(SafeField(info,"gameAccountInfo"))
                     -- Single primary account is not proof there is only one route.
@@ -465,7 +465,7 @@ function WarGames.GetReadiness(team)
         allReady=active and team.complete and not team.stale and #rows>0 and ready==#rows}
 end
 function WarGames.GetReadyCheckReason()
-    if not IsRetail() or IsArena() or Combat() then return "Unavailable here." end
+    if not IsRetail() or IsArena()~=false or Combat() then return "Unavailable here." end
     local team=WarGames.GetTeam()
     if not team.complete or team.stale or (team.mode~="party" and team.mode~="raid") then return "Join a group first." end
     if One(UnitIsGroupLeader,"player")~=true then return "Only the group leader can start a ready check." end
@@ -474,15 +474,19 @@ function WarGames.GetReadyCheckReason()
     if type(time)=="number" and time>0 then return "Ready check already active." end
 end
 function WarGames.ReadyCheck()
+    if IsRetail() and Group and Group.Refresh then Group.Refresh() end
     local reason=WarGames.GetReadyCheckReason()
     if reason then return false,reason end
-    local ok=pcall(C_PartyInfo and C_PartyInfo.DoReadyCheck or DoReadyCheck)
+    local ok,result=pcall(C_PartyInfo and C_PartyInfo.DoReadyCheck or DoReadyCheck)
+    ok=ok and Readable(result) and result~=false
     QueueRefresh()
     return ok,ok and "Ready check requested." or "Blizzard refused the ready check."
 end
 function WarGames.GetReason(page)
     if not IsRetail() then return "War Games are available on Retail only." end
-    if IsArena() then return "Match setup is unavailable inside an arena." end
+    local inArena=IsArena()
+    if inArena==nil then return "Wait for WoW to confirm your location." end
+    if inArena then return "Match setup is unavailable inside an arena." end
     if Combat() then return "War Game requests are unavailable during combat." end
     local s = state[page]
     if not s then return "Select a War Games page." end
@@ -528,6 +532,8 @@ function WarGames.GetReason(page)
 end
 
 function WarGames.Request(page)
+    if not state[page] then return false,"Select a War Games page." end
+    if page=="player" and IsRetail() and Group and Group.Refresh then Group.Refresh() end
     -- Re-read BNet before a user-initiated native request, not per widget.
     WarGames.InvalidateFriends()
     local reason = WarGames.GetReason(page)
@@ -690,6 +696,7 @@ driver:SetScript("OnEvent", function(_, event, unit)
         -- A reload starts a fresh session; entering a world does not prove
         -- this request's match. Keep the request timer until entry or expiry.
         arenaCatalogRead=false
+        for _,map in ipairs(WarGames.Maps) do map.clientReported=nil end
     end
     QueueRefresh()
 end)

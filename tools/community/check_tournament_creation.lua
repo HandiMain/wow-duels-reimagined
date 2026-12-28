@@ -275,6 +275,84 @@ do
 end
 
 
+-- Relay load, room isolation, delayed control packets and history bounds.
+do
+    local clock,online,event=100,true,"cup"
+    local members={H={name="Host",host=true},A={name="Alpha"},B={name="Beta"}}
+    local function Model(id,send)
+        return ns.TournamentLobby.New(function()
+            return {members=members,me=id,name=members[id].name,owner="H",online=online,
+                role=id=="H" and "host" or "player",event=event,now=clock,rosterComplete=true}
+        end,send)
+    end
+    local actor,org={guid="A",name="Alpha"},{guid="H",name="Host"}
+    local h=Model("H",function()return true end)
+    local function Submit(id,body)
+        return h.Receive(actor,"Y|cup|S|"..id.."|N|-|"..body)
+    end
+    assert(Submit("100-1","hello"))
+    for i=1,130 do assert(not Submit("100-1","hello")) end
+    assert(h.Pending()==2)
+    h.Draft("urgent");assert(h.Send("A"))
+    clock=103;assert(not Submit("100-1","changed"))
+    clock=105;assert(Submit("105-2","new"))
+    clock=107;assert(not Submit("100-1","hello"))
+    assert(#h.Snapshot().messages==3)
+    assert(not Submit("108-3","line\nbreak") and not Submit("108-3","|cff000000spoof"))
+    local b=Model("B",function()return true end)
+    local function Message(id,name,kind,body)
+        return b.Receive(org,"Y|cup|M|"..id.."|100-1|"..name.."|"..kind.."|-|"..body)
+    end
+    assert(Message("101-1","Host","C","1") and Message("103-2","Host","C","0"))
+    assert(not Message("101-1","Host","C","1") and not b.Snapshot().mode)
+    assert(not Message("104-3","Host","C","maybe"))
+    assert(not Message("104-3","Intruder","N","hello"))
+    assert(not Message("104-4","Alpha","P","false pin"))
+    b.Mute("Alpha");assert(not Message("105-1","Alpha","N","hidden"));b.Mute("Alpha")
+    b.Mute("Host");assert(not Message("105-2","Host","N","hidden"))
+    assert(Message("105-4","Host","P","new pin"))
+    assert(not Message("105-3","Host","P","old pin") and b.Snapshot().pinned.text=="new pin")
+    b.Reply("105-4")
+    for i=1,130 do assert(Message("106-"..i,"Alpha","N","hey")) end
+    local v=b.Snapshot()
+    assert(#v.messages==120 and v.unread==120 and v.firstUnread==v.messages[1].id and not v.reply)
+    b.Draft("unsent");event="cup2";v=b.Snapshot()
+    assert(v.draft=="" and #v.messages==0 and not v.pinned and not next(v.mute))
+    assert(not Message("107-1","Alpha","N","late"))
+    event="cup"
+    local sent={}
+    local full=Model("H",function(_,guid,body)
+        assert(#body<=237);sent[guid]=(sent[guid] or 0)+1;return true
+    end)
+    for i=3,32 do members["p"..i]={name="Name"..i} end
+    for i=3,5 do
+        assert(full.Receive({guid="p"..i,name="Name"..i},"Y|cup|S|107-1|N|-|hello"))
+    end
+    assert(full.Pending()==96)
+    for i=1,96 do clock=clock+.5;full.Tick() end
+    for guid in pairs(members) do if guid~="H" then assert(sent[guid]==3) end end
+    assert(not full.Working())
+    full.Draft("old roster");assert(full.Send("N"))
+    members.A=nil;full.Refresh();members.A={name="Alpha"}
+    for i=1,32 do clock=clock+.5;full.Tick() end
+    assert(sent.A==3 and sent.B==4)
+    local tries=0
+    local a=Model("A",function()
+        tries=tries+1
+        if tries==1 then return false,"refused","AddonMessageThrottle" end
+        return true
+    end)
+    a.Draft("Hello");assert(a.Send("N"));a.Tick();assert(a.Snapshot().pending.status=="queued")
+    a.Tick();local pending=a.Snapshot().pending
+    assert(tries==2 and pending.status=="awaiting organizer")
+    assert(not a.Receive(org,"Y|cup|M|172-1|"..pending.id.."|Alpha|N|-|different"))
+    assert(a.Snapshot().pending)
+    clock=clock+46;a.Tick();a.Discard();assert(not a.Snapshot().pending)
+    a.Draft("Too late");assert(a.Send("N"));online=false;clock=clock+46;a.Tick()
+    online=true;a.Tick();assert(tries==2 and a.Snapshot().pending.status=="failed")
+    print("Tournament chat: PASS (96 deliveries, throttle, history, replay, mute, departure, expiry)")
+end
+
 -- Shared lobby geometry at normal, compact and detached dimensions.
 do
     ns.Style=ns.Style or {color={}}
@@ -408,7 +486,12 @@ do
     end
     assert(originalMessage and translatedPlaceholder,"localized lobby must preserve original message and repaint placeholder")
     ns.Localization=previousLocale
+    ns.TournamentLobby.Live().Draft("not for the next room");U.Refresh()
+    U.HideFull()
     fixture=nil;U.Refresh();assert(not float.shown)
+    for _,node in ipairs(nodes)do
+        assert(node.text~="Offline fixture message" and node.text~="not for the next room","chat retained after closure")
+    end
     print("L02 tournament lobby: PASS (translated role tags and placeholder, raw player and chat text)")
     print("Tournament lobby mocked UI: PASS (full production view under offline mock, validated peer, float above main, raise, collapse, drag, map yield, cleanup)")
 end

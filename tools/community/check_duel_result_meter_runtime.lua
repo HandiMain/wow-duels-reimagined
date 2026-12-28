@@ -43,17 +43,19 @@ local listener,deliver,collecting
 local snapshot={scope="LOCAL",state="idle"}
 local plays,fades=0,{}
 local color=setmetatable({}, {__index=function()return {1,1,1,1}end})
-local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" end},
+local ns={Settings={Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" or k=="showCombatTotals" end},
     Style={color=color,Text=function(p,t)local f=Frame(p);f:SetText(t);return f end,Skin=noop,Plate=noop},
     Chrome={Icon=function(p)return Frame(p)end},
     Client={IsSupported=function()return true end},
     Motion={Stop=noop,Value=function(k,_,to,_,fn)fn(k,to);return true end},
-    UpdateNotices={GetBuild=function()return "1.0.0","beta" end},
+    UpdateNotices={GetBuild=function()return "1.0.0",arg and arg[1]=="release" and "release" or "beta" end},
     CompetitiveLifecycle={GetRematchMode=function(id)if id==1 then return "unranked" end end},
     DuelDetection={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return noop end},
-    DuelMeterResearch={IsCollecting=function(id)return collecting==id end,GetPresentationWaitLimit=function()return 21 end,
+    DuelMeter={IsCollecting=function(id)return collecting==id end,GetPresentationWaitLimit=function()return 21 end,
         EnableAutomatic=function(fn)deliver=fn;return true end},
     CountdownAudio={Stop=function(owner,fade)if fade then fades[#fades+1]={owner=owner,fade=fade,time=now} end end,PlayResult=function()plays=plays+1;return true end}}
+assert(loadfile("addon/DuelsReimagined/Core/ReleaseFeatures.lua"))("DuelsReimagined",ns)
+assert(ns.Client.ReleaseMeterEnabled and ns.Client.CombatReviewEnabled==false)
 assert(loadfile("addon/DuelsReimagined/UI/DuelResult.lua"))("DuelsReimagined",ns)
 for _,f in ipairs(frames)do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f,"PLAYER_LOGIN")end end
 assert(listener and deliver)
@@ -70,9 +72,9 @@ assert(Seen("Unranked duel"))
 assert(R.GetMeterPresentationStatus()=="Banner shown: Collecting... / Collecting... / Collecting...")
 Advance(105);collecting=nil
 assert(deliver("complete",1,{damage=163560,taken=33455})==true)
-assert(R.GetMeterPresentationStatus()=="Banner shown: 163.6K / 33.5K / Not observed")
+assert(R.GetMeterPresentationStatus()=="Banner shown: 163.6K / 33.5K / Not available")
 assert(Seen("Estimated combat totals"),"native estimates must be labeled")
-assert(Seen("Damage to opponent"),"recipient-only metric must be labeled explicitly")
+assert(Seen("Damage dealt") and Seen("Damage taken") and Seen("Healing done"),"label each local total")
 assert(plays==1 and DuelsReimaginedResult:IsShown())
 Advance(109);assert(DuelsReimaginedResult:IsShown(),"full final reading interval")
 assert(#fades==0,"meter extension must not fade the sound on its original deadline")
@@ -83,7 +85,8 @@ assert(R.GetMeterPresentationStatus():find("Collecting",1,true))
 assert(not deliver("stale",1,{damage=999}))
 assert(R.GetMeterPresentationStatus():find("Collecting",1,true))
 collecting=nil;assert(not deliver("unavailable",2,nil))
-assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not available / Not available / Not available")
+assert(not Seen("Locally observed result"),"keep the result banner free of internal status text")
 Advance(120);assert(not DuelsReimaginedResult:IsShown())
 print("Duel result meter handoff: PASS (exact-cycle pending, actual label readback, partial totals, stale callback rejected, no replay, final hold and cleanup)")
 
@@ -108,7 +111,7 @@ Fire("PLAYER_REGEN_ENABLED");busy=false;Advance(136.2)
 assert(DuelsReimaginedResult:IsShown() and plays==before+1,"combat wake must not replay result")
 Advance(141);collecting=nil
 assert(deliver("complete",4,{damage=58294})==true,"meter collected after prolonged combat reaches visible banner")
-assert(R.GetMeterPresentationStatus()=="Banner shown: 58.3K / Not observed / Not observed")
+assert(R.GetMeterPresentationStatus()=="Banner shown: 58.3K / Not available / Not available")
 Advance(147);assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
 busy=true;FinishDuel(5,"lost");Fire("PLAYER_REGEN_ENABLED")
 snapshot={scope="LOCAL",state="idle",challenge={}}
@@ -118,7 +121,7 @@ busy=true;FinishDuel(6,"lost");Advance(175)
 assert(plays==before+3 and DuelsReimaginedResult:IsShown(),"visible throughout bounded recovery")
 busy=false;Fire("PLAYER_REGEN_ENABLED")
 Advance(181.1)
-assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus()=="Banner shown: Not available / Not available / Not available")
 assert(not deliver("too late",6,{damage=999}),"watchdog finalizes exact cycle")
 Advance(187)
 assert(plays==before+3 and not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
@@ -128,7 +131,7 @@ print("Confirmed result separation: PASS (immediate combat banner, late meter ha
 
 -- A fresh result must not need any world-camera or movement API. Even a
 -- stationary/moving distinction that cannot be read in combat is irrelevant.
-ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="duelFinaleCamera" end
+ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="duelFinaleCamera" or k=="showCombatTotals" end
 local forbiddenCalls=0
 local function Forbidden()forbiddenCalls=forbiddenCalls+1;error("retired camera API called")end
 for _,name in ipairs({"GetUnitSpeed","IsMouselooking","IsMouseButtonDown","GetCameraZoom","CameraZoomIn","CameraZoomOut","MoveViewLeftStart","MoveViewLeftStop","MoveViewRightStart","MoveViewRightStop","MoveViewUpStart","MoveViewUpStop","MoveViewDownStart","MoveViewDownStop","hooksecurefunc"})do _G[name]=Forbidden end
@@ -152,7 +155,7 @@ assert(R.CameraAvailable==nil and R.CameraCompatibility==nil and R.GetCameraTrac
 -- Unavailable collectors never show a pending label or extend the banner.
 local noMeter=now
 FinishDuel(8,"won",false)
-assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not available / Not available / Not available")
 Advance(noMeter+5.4)
 assert(not DuelsReimaginedResult:IsShown())
 -- Confirm a late failure resolves visibly without waiting for watchdog.
@@ -160,7 +163,7 @@ local failed=now
 FinishDuel(9,"lost");Advance(failed+12)
 assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus():find("Collecting",1,true))
 collecting=nil;assert(not deliver("unavailable",9,nil))
-assert(R.GetMeterPresentationStatus()=="Banner shown: Not observed / Not observed / Not observed")
+assert(R.GetMeterPresentationStatus()=="Banner shown: Not available / Not available / Not available")
 Advance(failed+16);assert(DuelsReimaginedResult:IsShown())
 Advance(failed+18);assert(not DuelsReimaginedResult:IsShown())
 print("Result meter recovery: PASS (no collector, late failure, watchdog, no stale update)")
@@ -182,10 +185,10 @@ local rankCycle,rankState,rankDeadline=10,"pending",now+12
 ns.CompetitiveLifecycle.GetResultRating=function(id)
     if id==rankCycle then return rankState,rankState=="confirmed" and -91 or nil,909,rankDeadline end
 end
-ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" end
+ns.Settings.Get=function(k)return k=="duelResultVisual" or k=="reduceMotion" or k=="showCombatTotals" end
 start=now;cueCount=plays
 FinishDuel(10,"lost",false)
-assert(Seen("Previous result pending"))
+assert(Seen("Confirming result...") and not Seen("Previous result pending"))
 Advance(start+6)
 assert(DuelsReimaginedResult:IsShown() and R.GetWidgetResultHold(10))
 Advance(start+12);rankState="confirmed";R.Refresh()
@@ -201,7 +204,33 @@ rankCycle,rankState,rankDeadline=12,"pending",now+12
 start=now;FinishDuel(12,"won",false)
 Advance(start+14);assert(not DuelsReimaginedResult:IsShown(),"missing settlement callback is bounded")
 print("Ranked result: PASS (delayed signed delta, one sound, exact-cycle hold, failed confirmation, bounded watchdog)")
+for _,example in ipairs({
+    {13,"lost",{damage=0,taken=73419,healing=0},"0 / 73.4K / 0"},
+    {14,"won",{damage=105000,taken=0,healing=0},"105.0K / 0 / 0"},
+    {15,"lost",{taken=1700000,healing=0},"Not available / 1.7M / 0"},
+    {16,"won",{damage=1,healing=999950},"1 / Not available / 1.0M"},
+}) do
+    FinishDuel(example[1],example[2]);collecting=nil
+    assert(deliver("complete",example[1],example[3]))
+    assert(R.GetMeterPresentationStatus()=="Banner shown: "..example[4])
+    Advance(now+6)
+    assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+end
 
+do
+    local get=ns.Settings.Get
+    ns.Settings.Get=function(k)
+        if k=="showCombatTotals" then return false end
+        if k=="resultDuration" then return "short" end
+        return get(k)
+    end
+    FinishDuel(100,"won")
+    assert(DuelsReimaginedResult:IsShown() and R.GetMeterPresentationStatus()=="Damage report disabled")
+    assert(not deliver("complete",100,{damage=500}))
+    Advance(now+4)
+    assert(not DuelsReimaginedResult:IsShown() and R.GetDiagnosticResources().timers==0)
+    ns.Settings.Get=get
+end
 -- Exercise the production lifecycle's commit-to-presentation boundary with
 -- isolated mock replay rows. This is not peer exchange or a rating formula.
 do
@@ -243,6 +272,20 @@ do
     assert(state=="confirmed" and delta==-91 and rating==909)
     row.loserRankAfter="Unranked"
     assert(commit())
+    state,delta,rating=L.GetResultRating(17)
+    assert(state=="placement" and not delta and not rating)
+    local projection={}
+    for _,file in ipairs({"SeasonRules","CompetitiveStorage"})do
+        assert(loadfile("addon/DuelsReimagined/Core/"..file..".lua"))("DR",projection)
+    end
+    store.DisplayChange=projection.CompetitiveStorage.DisplayChange
+    row.loserRankBefore="Unranked";row.loserRankAfter="Aspirant";row.loserBefore=1000;row.weight=4
+    local offers=0
+    isolated.RankReveal={Settled=function(id,event,first)
+        if id==17 and first and event and event.kind=="placement" and event.rating==909 then offers=offers+1 end
+    end}
+    Up(L.GetResultRating,"lastRankPresentation",{cycle=17,matchID=row.id,me=row.loser,peer=row.winner},true)
+    assert(commit() and commit() and offers==1)
     state,delta,rating=L.GetResultRating(17)
     assert(state=="placement" and not delta and not rating)
     row.loserRankAfter=nil

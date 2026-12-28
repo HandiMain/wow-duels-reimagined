@@ -301,9 +301,11 @@ local function AccentTexture(parent)
     tex:SetBlendMode("ADD");tex:SetAlpha(0);tex:Hide()
     return tex
 end
+do
 local headerAccent=AccentTexture(headerLayer)
 Place(headerAccent,12,22,WIDTH-24,16)
 reactiveParts[1]={texture=headerAccent,weight=1}
+end
 for _,rail in ipairs({leftRail,rightRail}) do
     local tex=AccentTexture(body);tex:SetAllPoints(rail)
     reactiveParts[#reactiveParts+1]={texture=tex,weight=.72}
@@ -380,14 +382,45 @@ local function Mode(practice)
     if not target or target.guid~=selectedTargetGuid then return end
     if not practice then
         if not modeRank.usable then return end
-        local _,reason=ns.CompetitiveLifecycle.RankedAvailability(target.guid)
-        if reason=="Opponent needs Duel Level 3" or reason=="Opponent progression unavailable" then H.Refresh();return end
+        local available=ns.CompetitiveLifecycle.RankedAvailability(target.guid)
+        if not available then H.Refresh();return end
     end
     Settings.Set("practiceDuels",practice)
 end
 modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
 modePractice=Action("Unranked",168,40,130,30,function() Mode(true) end)
 H.levelBar=S.DuelLevelBar(content)
+H.gain=S.Text(H.levelBar,"",15,C.gold)
+H.gain:Hide()
+function H.ClearGain()
+    if H.gainTimer then H.gainTimer:Cancel();H.gainTimer=nil end
+    ns.Motion.Stop(H.gain);H.gain:Hide()
+end
+function H.UpdateGain(level)
+    local total=level and level.totalXP
+    local previous=H.lastXP
+    H.lastXP=total
+    if not previous or not total or total<=previous or preview or folded
+        or not H.levelBar:IsShown() or ns.CompetitivePreview.IsActive() then return end
+    local label=H.gain
+    H.ClearGain()
+    label:SetText(H.PresentationFormat("+%d XP",total-previous))
+    label:Show()
+    if Settings.Get("reduceMotion") then
+        label:ClearAllPoints();label:SetPoint("BOTTOM",H.levelBar,"TOP",0,0);label:SetAlpha(1)
+        local timer
+        timer=C_Timer.NewTimer(1.8,function()
+            if H.gainTimer==timer then H.gainTimer=nil;label:Hide() end
+        end)
+        H.gainTimer=timer;return
+    end
+    ns.Motion.Value(label,0,1,1.8,function(_,p)
+        label:ClearAllPoints()
+        label:SetPoint("BOTTOM",H.levelBar,"TOP",0,Settings.Get("reduceMotion") and 0 or p*12)
+        label:SetAlpha(math.min(1,(1-p)*3))
+        if p>=1 then label:Hide() end
+    end)
+end
 H.lockHint=Label("",11,C.gold,14,74,308,18)
 modeRank.lock=S.DuelLock(modeRank)
 modeRank.lock:SetPoint("LEFT",modeRank,"LEFT",15,0)
@@ -497,6 +530,9 @@ local function OpponentStatus(guid,canRank,why,unranked)
         return H.PresentationText("Addon check unavailable"),recognitionColors.unknown
     end
     if d.state~="compatible" then return H.PresentationText("Opponent not checked"),recognitionColors.unknown end
+    if unranked and (why=="Opponent needs Duel Level 3" or why=="Opponent progression unavailable" or why=="Opponent prefers Unranked") then
+        return H.PresentationText("Addon detected"),recognitionColors.confirmed
+    end
     if why=="Ranked unlocks at Duel Level 3" or why=="Duel Level unavailable" then
         return H.PresentationText("Addon detected"),recognitionColors.confirmed
     end
@@ -504,9 +540,12 @@ local function OpponentStatus(guid,canRank,why,unranked)
         return H.PresentationText(why),recognitionColors.checking
     end
     if why=="Opponent prefers Unranked" then
-        return H.PresentationText("Addon detected - Opponent prefers Unranked"),recognitionColors.checking
+        return H.PresentationText("You chose Ranked. They prefer Unranked."),recognitionColors.checking
     end
     if canRank then
+        if unranked and type(d.rankOffer)=="string" and d.rankOffer:sub(1,2)=="R|" then
+            return H.PresentationText("You chose Unranked. They prefer Ranked."),recognitionColors.confirmed
+        end
         return H.PresentationText(unranked and "Ranked available - Unranked selected" or "Ranked available"),recognitionColors.confirmed
     end
     if why=="Ranked compatibility not confirmed" then
@@ -649,7 +688,7 @@ local function ReadRanks()
     rankDirty=false;rankView,rankSeason=nil,nil;H.rankReadReason=nil
     local time=Plain(GetServerTime)
     if type(time)~="number" then return end
-    local ok,data,reason=pcall(ns.CompetitiveStorage.ReadPeerView,time)
+    local ok,data,reason=pcall(ns.CompetitiveStorage.ReadPeerView,time,true)
     if ok then H.rankReadReason=reason end
     if ok and data and data.view and data.replay then rankView,rankSeason=data.view,data.replay.season end
 end
@@ -770,8 +809,8 @@ for i,name in ipairs({"Duels","Wins","Losses","Rating"}) do
     Label(name,10,C.muted,x,50,74,15)
 end
 for i=1,3 do Rect(20+i*74,25,1,38,.48,.32,.16,.38) end
-local sessionTrack=Rect(22,70,292,5,.44,.17,.13,1)
-local sessionFill=Rect(22,70,1,5,.38,.64,.31,1)
+sessionPanel.track=Rect(22,70,292,5,.44,.17,.13,1)
+sessionPanel.fill=Rect(22,70,1,5,.38,.64,.31,1)
 local sessionNote=Label("",10,C.muted,20,79,296,15)
 surface=content
 local sessionCache
@@ -794,9 +833,9 @@ local function PaintSession()
         if v.rating>0 then sessionValues[4]:SetTextColor(.46,.85,.44)
         elseif v.rating<0 then sessionValues[4]:SetTextColor(1,.43,.38) end
     end
-    sessionTrack:SetShown(available and v.winRate~=nil)
-    sessionFill:SetShown(available and v.winRate~=nil and v.winRate>0)
-    if available and v.winRate then sessionFill:SetWidth(math.max(1,292*v.winRate)) end
+    sessionPanel.track:SetShown(available and v.winRate~=nil)
+    sessionPanel.fill:SetShown(available and v.winRate~=nil and v.winRate>0)
+    if available and v.winRate then sessionPanel.fill:SetWidth(math.max(1,292*v.winRate)) end
     sessionNote:SetText(not available and H.PresentationText(v.state=="disabled" and "Duel recording not enabled yet" or "Session data unavailable")
         or not v.winRate and H.PresentationText(v.total==0 and "No duels recorded yet" or "No confirmed outcomes")
         or (v.unknown>0 and H.PresentationFormat("%.1f%% win rate · %d unknown",v.winRate*100,v.unknown) or H.PresentationFormat("%.1f%% win rate",v.winRate*100)))
@@ -946,10 +985,12 @@ local function Layout(kind,actions,familiarData,peerLocked)
     local barW=browse and 260 or 304
     local showLevels=Settings.Get("duelHUDLevels")~=false
     H.levelBar:SetShown(showLevels)
+    if not showLevels then H.ClearGain();H.lastXP=nil end
     H.lockHint:Hide()
     if showLevels then
         Place(H.levelBar,(WIDTH-barW)/2,top,barW,offset-4)
         H.levelBar.Paint(level,barW,offset-4,not browse)
+        if not preview then H.UpdateGain(level) end
     elseif browse and (not level or not level.meetsUnlockLevel) then
         offset=20
         H.lockHint:SetText(H.PresentationText(level and "Ranked unlocks at Duel Level 3" or "Duel Level unavailable"))
@@ -1014,9 +1055,9 @@ local function Tick()
         elseif not countdownUntil and agreed and snap.state=="accepted" then SetReactiveAccent("ranked")
         else SetReactiveAccent("active") end
         local failed=agreement.requestedMode=="Ranked" and mode=="Unranked"
-        local label=ranked and "Ranked candidate" or failed and "Ranked unconfirmed - Unranked duel" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
+        local label=ranked and "Ranked duel" or failed and "Unranked this time" or mode=="Unranked" and "Unranked duel" or "Duel in progress"
         if snap.state=="finishing" then state:SetText(H.PresentationText("Awaiting observed result"))
-        elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or failed and "Ranked unconfirmed - Unranked duel" or "Duel countdown"))
+        elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or failed and "Unranked this time" or "Duel countdown"))
         else state:SetText(H.PresentationText(label)) end
         timer:SetText(remaining and remaining>0 and tostring(math.ceil(remaining)) or TimeText(remaining and -remaining))
     elseif shownResult and H.ResultExpired(shownResult,now) then
@@ -1045,16 +1086,65 @@ end
 for _,f in ipairs({root,header,gear,foldButton,close,modeRank,modePractice,challenge,forfeit,me.click,other.click}) do
     f:HookScript("OnEnter",Enter);f:HookScript("OnLeave",Leave)
 end
+-- Read Blizzard's invite only. This label has no mouse input and never
+-- changes the popup's position, buttons, scripts or acceptance behavior.
+do
+    local badge=CreateFrame("Frame",nil,UIParent)
+    badge:Hide();badge:EnableMouse(false);badge:SetFrameStrata("DIALOG");badge:SetSize(284,34)
+    H.requestBadge=badge
+    local rim=badge:CreateTexture(nil,"BACKGROUND")
+    rim:SetAllPoints()
+    local body=badge:CreateTexture(nil,"BORDER")
+    body:SetPoint("TOPLEFT",1,-1);body:SetPoint("BOTTOMRIGHT",-1,1)
+    local label=S.Text(badge,"",15,C.pale)
+    label:SetPoint("CENTER");label:SetWidth(274);label:SetJustifyH("CENTER")
+    function H.InviteFallback(request,state)
+        if state.peerState=="settling" or state.state=="pending" then return "Previous result pending" end
+        local now=Now()
+        if now and request.time and now-request.time>=8 and state.peerState~="challenge" then
+            return "Incoming Unranked Duel"
+        end
+        return "Checking opponent..."
+    end
+    function H.RefreshInvite()
+        local request=not preview and snap and snap.challenge
+        if Settings.Get("showDuelInvite")==false or not request or request.direction~="incoming" or request.kind~="standard" or request.duelMode then badge:Hide();return end
+        local popup=Plain(StaticPopup_FindVisible,"DUEL_REQUESTED")
+        if not popup then
+            for i=1,4 do
+                local f=_G["StaticPopup"..i]
+                if f and Plain(function()return f.which end)=="DUEL_REQUESTED" and Plain(f.IsShown,f) then popup=f;break end
+            end
+        end
+        if (type(popup)~="table" and type(popup)~="userdata") or not Plain(popup.IsShown,popup) then badge:Hide();return end
+        local owner=ns.CompetitiveLifecycle
+        local mode=owner.GetChallengeMode and owner.GetChallengeMode()
+        local state=owner.GetSnapshot()
+        local ranked=mode=="Ranked" and state.state~="unranked"
+        local title=ranked and (state.peerState=="ready" and "Ranked ready" or "Waiting for Ranked")
+            or mode=="Unranked" and "Incoming Unranked Duel"
+            or mode=="Ranked" and "Ranked was not confirmed" or H.InviteFallback(request,state)
+        if ranked then
+            rim:SetColorTexture(1,.7,.21,1);body:SetColorTexture(.16,.075,.025,.97)
+            label:SetTextColor(1,.84,.42)
+        else
+            rim:SetColorTexture(.48,.45,.39,.92);body:SetColorTexture(.045,.044,.05,.97)
+            label:SetTextColor(.9,.89,.83)
+        end
+        label:SetText(H.PresentationText(title))
+        if not badge:IsShown() or badge.popup~=popup then
+            badge:ClearAllPoints()
+            if not pcall(badge.SetPoint,badge,"TOP",popup,"BOTTOM",0,-5) then badge:Hide();return end
+            badge.popup=popup;badge:Show()
+        end
+    end
+end
 local lastRange,lastRangeReason
 local function Paint()
     if not root:IsShown() or not snap then return end
-    H.ApplyOpacity()
+    H.ApplyOpacity();H.RefreshInvite()
     if folded then ns.OpponentDiscovery.SetRenewalTarget(nil);return end
     note:SetTextColor(unpack(C.muted))
-    if not H.levelRead then
-        H.level=ns.CompetitiveLifecycle.ReadDuelProgression()
-        H.levelRead=H.level~=nil
-    end
     if preview then
         ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
@@ -1088,7 +1178,16 @@ local function Paint()
     local engaged=snap.active or snap.challenge
     local target=not engaged and Identity("target") or nil
     if target and (not self or target.guid==self.guid) then target=nil end
+    -- Native cursor challenges sometimes supply no usable unit. Freeze a
+    -- display-only target for this attempt. Never publish it to discovery,
+    -- results, XP or matchmaking, or follow a target switch during combat.
+    if not engaged or engaged.opponent or engaged.direction=="incoming" then H.nativeView=nil
+    elseif not H.nativeView or (engaged.id and H.nativeView.id and engaged.id~=H.nativeView.id) then
+        local visible=Identity("target")
+        H.nativeView={id=engaged.id,unit=self and visible and visible.guid~=self.guid and visible or nil}
+    else H.nativeView.id=engaged.id end
     local opponent=engaged and engaged.opponent or target
+    local display=opponent or H.nativeView and H.nativeView.unit
     local now=Now()
     if shownResult and now and H.ResultExpired(shownResult,now) then shownResult=nil;H.ApplyOpacity() end
     local outgoing=snap.challenge and snap.challenge.direction=="outgoing"
@@ -1102,13 +1201,18 @@ local function Paint()
     ns.OpponentDiscovery.SetRenewalTarget(not Combat() and selectedTargetGuid and
         (not ns.DuelDetection.GetAliveAvailability or ns.DuelDetection.GetAliveAvailability(selectedTargetGuid)==true) and selectedTargetGuid or nil)
     local actions=kind=="selected" and ns.Showdown and ns.Showdown.GetRematchState(snap)
-    local canRank,why=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
+    local canRank,why,_,level=ns.CompetitiveLifecycle.RankedAvailability(opponent and opponent.guid)
+    if level or not H.levelRead then
+        H.level=level or ns.CompetitiveLifecycle.ReadDuelProgression()
+        H.levelRead=H.level~=nil
+    end
     local peerLocked=kind=="selected" and (why=="Opponent needs Duel Level 3" or why=="Opponent progression unavailable")
     Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil,peerLocked)
     if kind=="selected" or engaged then
         ReadRanks()
         PaintSide(me,self,"player",true)
-        PaintSide(other,opponent,engaged and MatchUnit(opponent) or not engaged and target and "target" or nil,false)
+        PaintSide(other,display,engaged and MatchUnit(display) or not engaged and target and "target" or nil,false)
+        if display and not opponent then other.profile=false;other.click:SetEnabled(false) end
     end
     local intent=Settings.Get("practiceDuels")==true
     local idle=snap.state=="idle"
@@ -1121,10 +1225,10 @@ local function Paint()
     local liveMode=ns.CompetitiveLifecycle.GetDuelMode()
     local effectiveRank=idle and canRank and not intent or not idle and liveMode=="Ranked candidate"
     -- A locked target temporarily shows Unranked without changing the saved preference.
-    local selectedRank=idle and unlocked and not peerLocked and not intent or not idle and liveMode=="Ranked candidate"
+    local selectedRank=effectiveRank
     modeRank.selected=selectedRank==true;modePractice.selected=not selectedRank
     local canChoose=kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive()
-    Enable(modeRank,canChoose and unlocked and not peerLocked);Enable(modePractice,canChoose)
+    Enable(modeRank,canChoose and unlocked and canRank);Enable(modePractice,canChoose)
     challenge.ranked=effectiveRank==true
     challenge.label:SetText(H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked"))
     lastRange,lastRangeReason=nil,nil
@@ -1146,13 +1250,14 @@ local function Paint()
         local requested=lifecycle.GetChallengeMode and lifecycle.GetChallengeMode()
         local agreement=lifecycle.GetSnapshot()
         local pendingLabel=requested=="Ranked" and (outgoing and "Ranked challenge sent" or "Incoming Ranked Duel")
-            or requested=="Unranked" and (outgoing and "Unranked challenge sent" or "Incoming Unranked Duel") or "Challenge pending"
+            or requested=="Unranked" and (outgoing and "Unranked challenge sent" or "Incoming Unranked Duel")
+            or (not outgoing and snap.challenge.kind=="standard" and H.InviteFallback(snap.challenge,agreement) or "Challenge pending")
         state:SetText(H.PresentationText(snap.challenge.kind=="death_duel" and "Death duel - excluded" or
             outgoing and not snap.challenge.requestConfirmed and "Checking request" or pendingLabel))
         timer:SetText("00:00")
         note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or
-            requested=="Ranked" and agreement.state=="unranked" and "Ranked agreement failed - Unranked" or
-            requested=="Ranked" and agreement.peerState~="ready" and "Checking ranked agreement..." or "Waiting for Blizzard countdown"))
+            requested=="Ranked" and agreement.state=="unranked" and "Ranked was not confirmed" or
+            requested=="Ranked" and (agreement.peerState=="ready" and "Ranked ready" or "Waiting for Ranked") or "Waiting for Blizzard countdown"))
     elseif shownResult then
         state:SetText(H.PresentationText(shownResult.text));timer:SetText(shownResult.duration)
         local lifecycle=ns.CompetitiveLifecycle
@@ -1161,8 +1266,8 @@ local function Paint()
         local ratingState,delta
         if lifecycle and lifecycle.GetResultRating then ratingState,delta=lifecycle.GetResultRating(shownResult.cycle) end
         note:SetText(ratingState=="placement" and H.PresentationText("Placement") or ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
-            or H.PresentationText((mode=="unranked" or ratingState=="unranked") and (requested=="Ranked" and "Ranked agreement failed - Unranked" or "Unranked duel")
-                or ratingState=="pending" and "Previous result pending" or shownResult.rating))
+            or H.PresentationText((mode=="unranked" or ratingState=="unranked") and (requested=="Ranked" and "Ranked was not confirmed" or "Unranked duel")
+                or ratingState=="pending" and "Confirming result..." or shownResult.rating))
     elseif seriesBusy then
         state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else
@@ -1182,17 +1287,19 @@ local function SetProfiledUpdate(fn)
     return root:SetScript("OnUpdate",fn)
 end
 local function UpdateDriver()
-    if folded or not root:IsShown() then SetProfiledUpdate(nil);H.elapsed=0;return end
+    local incoming=snap and snap.challenge and snap.challenge.direction=="incoming"
+    if (folded and not incoming) or not root:IsShown() then SetProfiledUpdate(nil);H.elapsed=0;return end
     -- Range changes while moving without a target-change event. A lightweight
     -- probe only while visible, idle and targeting another player; no full
     -- refresh unless the range state changes.
     local id=not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
     local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
-    SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange) and function(_,dt)
+    SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange or incoming) and function(_,dt)
         H.elapsed=(H.elapsed or 0)+dt
         if H.elapsed<.25 then return end
         H.elapsed=0
+        if incoming then H.RefreshInvite() end
         if snap.active or shownResult then Tick() end
         if snap.state=="idle" and selectedTargetGuid and not Combat() then
             local v,why=ns.DuelDetection.GetChallengeAvailability()
@@ -1366,9 +1473,9 @@ local function ProbeSelected()
     if ns.DuelDetection.GetAliveAvailability and ns.DuelDetection.GetAliveAvailability(id.guid)~=true then return end
     -- Reuse a still-valid confirmation; discovery owns its silent renewal.
     -- One throttled retry on rapid target changes.
-    local ok,reason=ns.OpponentDiscovery.ProbeTarget(false)
+    local ok,reason,remaining=ns.OpponentDiscovery.ProbeTarget(false)
     if not ok and reason=="cooldown" and C_Timer and C_Timer.NewTimer then
-        retryTimer=C_Timer.NewTimer(8.1,function()
+        retryTimer=C_Timer.NewTimer(remaining and remaining+.1 or 3.1,function()
             retryTimer=nil
             if not root:IsShown() or folded or preview or Combat() or not snap or snap.state~="idle" then return end
             local current=Identity("target")
@@ -1409,7 +1516,7 @@ root:SetScript("OnEvent",function(_,event,unit)
         if unit=="player" then Health(me,"player")
         elseif snap then
             local engaged=snap.active or snap.challenge
-            local id=engaged and engaged.opponent or not engaged and Identity("target") or nil
+            local id=engaged and (engaged.opponent or H.nativeView and H.nativeView.unit) or not engaged and Identity("target") or nil
             local expected=engaged and MatchUnit(id) or not engaged and id and "target" or nil
             if expected and unit==expected then Health(other,expected) end
         end
@@ -1436,6 +1543,8 @@ root:SetScript("OnShow",function()
     Receive(ns.DuelDetection.GetSnapshot());ProbeSelected();Paint()
 end)
 root:SetScript("OnHide",function()
+    H.ClearGain();H.lastXP=nil;H.nativeView=nil
+    if H.requestBadge then H.requestBadge:Hide() end
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
     if ns.PreparationUI then ns.PreparationUI.Stop() end
     StopDrag();StopLayout();ClearReactiveAccent();ResetHealthTrail(me);ResetHealthTrail(other);hoverGeneration=hoverGeneration+1
@@ -1671,7 +1780,7 @@ function H.ResetSession()
     H.Refresh();return true
 end
 function H.GetDiagnosticResources()
-    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(visibility.wake and 1 or 0),timers=(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)+(ns.ObjectiveUI and ns.ObjectiveUI.TimerCount() or 0)}
+    return {subscriptions=(unsubscribe and 1 or 0)+(unsubscribeDiscovery and 1 or 0)+(tournamentUnsubscribe and 1 or 0)+(visibility.wake and 1 or 0),timers=(H.gainTimer and 1 or 0)+(root:GetScript("OnUpdate") and 1 or 0)+(collapseTimer and 1 or 0)+(retryTimer and 1 or 0)+(tournamentRetry and 1 or 0)+(ns.TournamentHUD.GetDiagnosticResources().timers or 0)+(ns.ObjectiveUI and ns.ObjectiveUI.TimerCount() or 0)}
 end
 -- The Options entry must supersede the ordinary HUD sample rather than
 -- leaving it above the Showdown sample in Paint's priority order.

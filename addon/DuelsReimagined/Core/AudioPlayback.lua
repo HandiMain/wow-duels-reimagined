@@ -11,6 +11,8 @@ local policies={
     resultPreview={lane="main",priority=1,seconds=5.85,fade=0,sample=true},
     notificationPreview={lane="main",priority=1,seconds=10,fade=100,sample=true},
     notification={lane="main",priority=2,seconds=10,fade=100},
+    rankReveal={lane="main",priority=2,seconds=7.5,fade=80},
+    rankPreview={lane="main",priority=1,seconds=7.5,fade=80,sample=true},
     ceremonyPreview={lane="main",priority=1,seconds=4,fade=100,sample=true},
     ceremony={lane="main",priority=2,seconds=4,fade=100},
     countdown={lane="main",priority=3,seconds=1,fade=0},
@@ -133,7 +135,7 @@ function A.CanPlay(owner)
     if not policy then return false end
     local entry=slots[policy.lane]
     if entry and policies[entry.owner].priority>policy.priority and Active(entry) then return false end
-    if (policy.sample or owner=="notification" or owner=="ceremony") and Active(slots.alert) then return false end
+    if (policy.sample or owner=="notification" or owner=="ceremony" or owner=="rankReveal") and Active(slots.alert) then return false end
     return true
 end
 function A.Play(owner,fn,path,channel,seconds,bounded)
@@ -173,7 +175,7 @@ function A.Play(owner,fn,path,channel,seconds,bounded)
     -- real countdown, fight or result. Interface feedback has its own lane.
     if policy.lane=="alert" then
         local primary=slots.main
-        if primary and (policies[primary.owner].sample or primary.owner=="notification" or primary.owner=="ceremony") then
+        if primary and (policies[primary.owner].sample or primary.owner=="notification" or primary.owner=="ceremony" or primary.owner=="rankReveal") then
             slots.main=nil;Stop(primary,handle)
         end
     end

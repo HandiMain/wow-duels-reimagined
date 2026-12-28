@@ -158,7 +158,7 @@ local function Dock()
         v.confirm.label:SetText(Tr("Confirm Zone"));v.clear.label:SetText(Tr("Clear Zone"));v.showMap.label:SetText(Tr("Show Zone Map"))
     end
 end
--- Use the native map's pin-level manager where available, like Polestar.
+-- Use the native map's pin-level manager where available.
 -- A bounded explicit canvas-relative level is the compatibility fallback.
 local function RaiseDrawings()
     local base=Read(v.canvas.GetFrameLevel,v.canvas) or 0

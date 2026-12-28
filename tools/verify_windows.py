@@ -93,7 +93,41 @@ def standalone(root, out, lua_dir, lines):
     return passed == total
 
 
-def verify(args, out, lines):
+def publish_retail(root, tree, base):
+    # Syncthing watches the parent. Keep its marker and the last good build
+    # in place until the complete replacement has been checked.
+    share = base / "VerifiedRetail"
+    target = share / "DuelsReimagined"
+    share.mkdir(exist_ok=True)
+    if share.resolve() != share or target.resolve() != target:
+        raise ValueError("Unexpected link in the Retail staging path")
+    with tempfile.TemporaryDirectory(dir=base) as scratch:
+        new = Path(scratch) / "new"
+        previous = Path(scratch) / "previous"
+        for row in git(root, "ls-tree", "-rz", tree + ":addon/DuelsReimagined").rstrip("\0").split("\0"):
+            meta, name = row.split("\t", 1)
+            data = (root / "addon/DuelsReimagined" / name).read_bytes()
+            if hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() != meta.split()[-1]:
+                raise ValueError(f"Snapshot changed during testing: {name}")
+            dest = new / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        if not (new / "DuelsReimagined.toc").is_file():
+            raise ValueError("Missing addon TOC")
+        if target.exists():
+            if not (base / "retail-managed").is_file():
+                raise ValueError("Unmanaged Retail staging folder")
+            target.rename(previous)
+        try:
+            new.rename(target)
+        except OSError:
+            if previous.exists():
+                previous.rename(target)
+            raise
+        (base / "retail-managed").write_text(tree, encoding="ascii")
+
+
+def verify(args, out, lines, root):
     for key in ("GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS", "GITHUB_TOKEN", "LUA_INIT",
                 "PYTHONOPTIMIZE", "PYTHONPATH", "PYTHONHOME", "GIT_WORK_TREE",
                 "GIT_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"):
@@ -120,41 +154,39 @@ def verify(args, out, lines):
     original = git(ROOT, "rev-parse", commit + "^{tree}")
     previous = resolve(args.baseline or commit + "^")
     lines.append(f"Commit  {commit}")
-    with tempfile.TemporaryDirectory(prefix="dr-") as tmp:
-        root = Path(tmp)
-        tree = snapshot(root, commit, not args.ref)
-        changed = tree != original
-        refs = list(dict.fromkeys([previous] + ([commit] if changed else [])))
-        lines.extend(["Scope   " + ("WORKING TREE (package test uses committed HEAD)"
-                                  if changed else "exact commit"),
-                      f"Tested tree  {tree}", "Additional comparisons  " + ", ".join(refs)])
-        print("\n".join(lines), flush=True)
-        print("Running localization inventory and full preflight...", flush=True)
-        inventory = run_logged(root, out / "inventory.log", "tools/community/inventory_localization.py",
-                               "--output", out / "localization-candidates.tsv",
-                               "--artwork", out / "localization-artwork.tsv",
-                               "--summary", out / "localization-inventory.json",
-                               "--worklist", out / "localization-worklist.tsv")
-        lines.append(("FAIL" if inventory else "PASS") + "  Localization inventory")
-        log = out / "preflight.log"
-        status = run_logged(root, log, "tools/community/preflight.py",
-                            "--lua", lua_dir / "lua.exe", "--compiler", lua_dir / "luac.exe",
-                            *(part for ref in refs for part in ("--baseline-ref", ref)),
-                            "--evidence-dir", out)
-        if changed:
-            md = out / "preflight.md"
-            md.write_text(f"**Working tree {tree}. Commit below is the base only.**\n\n"
-                          + md.read_text(encoding="utf-8"), encoding="utf-8")
-            evidence = out / "preflight.json"
-            data = json.loads(evidence.read_text(encoding="utf-8"))
-            data.update(scope="AUTOMATED_WORKING_TREE", tested_tree=tree, exact_commit=False)
-            evidence.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        extra_lines = []
-        try:
-            extra_ok = standalone(root, out, lua_dir, extra_lines)
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            extra_lines.append(f"FAIL  Standalone Lua incomplete: {exc}")
-            extra_ok = False
+    tree = snapshot(root, commit, not args.ref)
+    changed = tree != original
+    refs = list(dict.fromkeys([previous] + ([commit] if changed else [])))
+    lines.extend(["Scope   " + ("WORKING TREE (package test uses committed HEAD)"
+                              if changed else "exact commit"),
+                  f"Tested tree  {tree}", "Additional comparisons  " + ", ".join(refs)])
+    print("\n".join(lines), flush=True)
+    print("Running localization inventory and full preflight...", flush=True)
+    inventory = run_logged(root, out / "inventory.log", "tools/community/inventory_localization.py",
+                           "--output", out / "localization-candidates.tsv",
+                           "--artwork", out / "localization-artwork.tsv",
+                           "--summary", out / "localization-inventory.json",
+                           "--worklist", out / "localization-worklist.tsv")
+    lines.append(("FAIL" if inventory else "PASS") + "  Localization inventory")
+    log = out / "preflight.log"
+    status = run_logged(root, log, "tools/community/preflight.py",
+                        "--lua", lua_dir / "lua.exe", "--compiler", lua_dir / "luac.exe",
+                        *(part for ref in refs for part in ("--baseline-ref", ref)),
+                        "--evidence-dir", out)
+    if changed:
+        md = out / "preflight.md"
+        md.write_text(f"**Working tree {tree}. Commit below is the base only.**\n\n"
+                      + md.read_text(encoding="utf-8"), encoding="utf-8")
+        evidence = out / "preflight.json"
+        data = json.loads(evidence.read_text(encoding="utf-8"))
+        data.update(scope="AUTOMATED_WORKING_TREE", tested_tree=tree, exact_commit=False)
+        evidence.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    extra_lines = []
+    try:
+        extra_ok = standalone(root, out, lua_dir, extra_lines)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        extra_lines.append(f"FAIL  Standalone Lua incomplete: {exc}")
+        extra_ok = False
     report = json.loads((out / "preflight.json").read_text(encoding="utf-8"))
     text = log.read_text(encoding="utf-8", errors="replace")
     checks = report["checks"]
@@ -185,13 +217,21 @@ def verify(args, out, lines):
     if total < 60 or count < 474:
         lines.append("FAIL  Below the required minimum of 60 checks and 474 tests.")
     lines.extend(extra_lines)
-    return not inventory and preflight and python_ok and extra_ok
+    success = not inventory and preflight and python_ok and extra_ok
+    if args.local_only:
+        lines.append("Local only  Verified Retail folder left unchanged")
+    elif (success and not args.ref and (BASE / "retail-sync-enabled").is_file()
+            and git(ROOT, "branch", "--show-current") == "develop" and resolve("HEAD") == commit):
+        publish_retail(root, tree, BASE)
+        lines.append("PASS  Verified Retail folder updated (laptop delivery separate)")
+    return success
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref")
     parser.add_argument("--baseline")
+    parser.add_argument("--local-only", action="store_true", help="Run all checks without publishing to the Retail sync folder")
     parser.add_argument("--git", type=Path, required=True)
     parser.add_argument("--lua-dir", type=Path, required=True)
     args = parser.parse_args()
@@ -202,7 +242,8 @@ def main():
     print(f"Reports  {out}", flush=True)
     lines = [f"UTC  {now.isoformat()}"]
     try:
-        success = verify(args, out, lines)
+        with tempfile.TemporaryDirectory(prefix="dr-") as tmp:
+            success = verify(args, out, lines, Path(tmp))
     except Exception as exc:
         (out / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
         lines.append(f"FAIL  {exc} (see error.log)")

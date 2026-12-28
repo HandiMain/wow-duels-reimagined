@@ -12,6 +12,18 @@ assert(m.control.resolved==1 and m.actions[1].key=="assign")
 assert(m.control.rows[1].text:find("Alpha vs Gamma",1,true))
 p.assigned=true;p.assignmentStatus="Both players ready"
 m=O.Project(p);assert(m.control.assigned==1 and m.control.rows[1].text:find("Both players ready",1,true))
+p.awaitingResult=true;m=O.Project(p)
+assert(m.control.rows[1].text:find("Awaiting result confirmation",1,true))
+for _,act in ipairs(m.actions) do if act.key=="hold" then assert(not act.enabled) end end
+p.review={match="M3",remaining=32,token="E/ready"}
+m=O.Project(p)
+assert(#m.actions==1 and m.actions[1].key=="brackets")
+p.review.remaining=0;m=O.Project(p)
+assert(m.actions[1].key=="resolve E/ready" and m.actions[1].enabled)
+p.canCommunicate=false
+for _,act in ipairs(O.Project(p).actions) do if act.key=="resolve E/ready" then assert(not act.enabled) end end
+p.review=nil;p.canCommunicate=true
+p.awaitingResult=nil
 p.offline={match="M3",player="C",remaining=272};p.bracket.dispute={match="M3"};p.bracket.state="disputed"
 m=O.Project(p);assert(m.control.issues==2 and m.control.rows[1].text:find("00:04:32",1,true) and m.actions[1].key=="brackets")
 p.offline=nil;p.bracket.dispute=nil;p.held=true;p.canCommunicate=false

@@ -1,5 +1,13 @@
 # S24 — Advanced Post-Duel Analytics: research and verification gate
 
+## Current Retail beta decision · 21 December 2026
+
+Handi chose all-target **Damage dealt**, **Damage taken** and **Healing done**. This supersedes the December 19 recipient-only display below. Use the single local player's Blizzard total in each category. Damage to enemy pets counts in DamageDone. Never add separate pet, opponent or other source rows. Other targets caught in the same combat can contribute, so the estimate can differ from the opponent's damage taken.
+
+Automatic capture reads only the three local categories. The manual research probe retains spell and recipient details. Keep the compatible client, fresh session, observed combat window, safety, exact result cycle and recovery guards. No attacker name or rival GUID is needed for local totals. Compare consecutive reads of the same session and duration per category. Only three identical complete positive readings near the observed combat span may finish early. Otherwise use all five attempts and show each number that agrees on the last two reads. An explicit zero displays as 0. Empty, inaccessible, ambiguous or changing data displays as “Not available” for that field. Use K and M for large numbers.
+
+The display remains temporary. No new saved data, meter resets, peer exchange, rank or XP changes. See H06 in the [verification register](RELEASE_VERIFICATION.md). Earlier entries below preserve the original research and previous policies.
+
 Date: 2026-12-06. Owner authorized the seven proposed improvements conditional on proper research. Current status: **source research complete; temporary observation instrument implemented / live unverified**. No production recovery, persistent damage field, gameplay decision, rank change, or UI claim is enabled.
 
 ## Sources inspected
@@ -64,3 +72,7 @@ Retail 12.1.7 build 71586, same duel on two beta clients: Warrior local DamageDo
 ### Bounded early settle
 
 The Hunter's reported post-duel combat tail was 6.53 seconds, which cannot be removed by addon timing. Its session duration progressed 24/25/26 before settling at 23/23, so all five original reads are still necessary for this recorded sequence. Ordinary beta estimates can now complete after three consecutive identical eligible samples whose duration is within one second of the independently observed combat span. The upper duration gate uses the actual combat span plus one second, not the longer countdown-inclusive duel time. Changing/invalid samples reset the streak; the original maximum five samples, last-two stability fallback, combat/read restrictions and result watchdog remain unchanged. The manual research command still performs all five reads. No extra updates, native events or artificial duration reduction. The faster path is conditional; live timing must be measured.
+
+## Local audit follow-up
+
+The automatic totals and their safety checks now live in Core/DuelMeter.lua. Core/DuelMeterResearch.lua adds optional beta spell and target details. Both use a single capture owner. The result fixtures also run with that adapter omitted. For public packaging remove the diagnostic adapter from the TOC and archive, complete H06 in Retail and review the separate ReleaseMeterEnabled switch. Until then public estimates remain off. The beta channel, release guards, version and rehearsal calendar are unchanged.

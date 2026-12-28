@@ -78,7 +78,9 @@ function B.Project(view,names,focus,viewportW,viewportH,zoom,own)
         local a,b=m.a or n.a.guid,m.b or n.b.guid
         local highlighted=focus==m.id
         local status=m.state=="ready" and "Match ready" or m.state=="done" and "Completed" or "Awaiting players"
-        if m.forfeit then status="Forfeit"
+        if m.unresolved then status="No winner"
+        elseif m.bye then status="Bye"
+        elseif m.forfeit then status="Forfeit"
         elseif view.dispute and view.dispute.match==m.id then status="Disputed" end
         local nh=n==root and finalH or ch
         local node={id=m.id,x=x-width/2,y=y-nh/2,w=width,h=nh,cx=x,cy=y,

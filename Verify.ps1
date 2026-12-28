@@ -5,6 +5,7 @@ param(
     [string]$BaselineRef,
     [string]$Python,
     [string]$Git,
+    [switch]$LocalOnly,
     [string]$LuaDir = "$env:LOCALAPPDATA\DuelsReimagined\lua51"
 )
 $ErrorActionPreference = 'Stop'
@@ -33,5 +34,6 @@ if (!$Git) { throw 'FAIL - specify -Git with the path to git.exe.' }
 $options = @('--git', $Git, '--lua-dir', $LuaDir)
 if ($Ref) { $options += @('--ref', $Ref) }
 if ($BaselineRef) { $options += @('--baseline', $BaselineRef) }
+if ($LocalOnly) { $options += '--local-only' }
 & $Python -I -X utf8 "$PSScriptRoot\tools\verify_windows.py" @options
 exit $LASTEXITCODE

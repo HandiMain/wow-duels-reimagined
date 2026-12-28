@@ -10,6 +10,9 @@ Run one of these commands from PowerShell.
 # Current files, including uncommitted changes
 .\Verify.ps1
 
+# Same checks without updating the laptop sync folder
+.\Verify.ps1 -LocalOnly
+
 # Exact migrated baseline, independent of local edits
 .\Verify.ps1 -Ref 5276cd7
 
@@ -19,7 +22,9 @@ Run one of these commands from PowerShell.
 
 The runner reads local history and uses a temporary repository with a private
 index. It verifies every snapshot file against its Git blob before testing.
-The installed addon stays untouched. Windows CRLF checkouts otherwise fail
+The installed addon stays untouched. A successful working-tree run on develop
+also updates the verified Retail copy when local sync is enabled. Use
+`-LocalOnly` to skip that copy for one run. Windows CRLF checkouts otherwise fail
 the raw-byte competitive and package identity tests. Never regenerate those
 identities just to compensate for checkout line endings.
 

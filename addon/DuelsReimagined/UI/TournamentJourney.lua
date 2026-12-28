@@ -52,7 +52,9 @@ function J.Project(p)
         local ownRow
         for _,r in ipairs(round)do if r.a==own or r.b==own then ownRow=r;break end end
         local title=Round(i,n);local state,detail="pending",L("Locked")
-        if ownRow and ownRow.state=="done" and ownRow.winner then
+        if ownRow and ownRow.unresolved then
+            state="done";detail=L("No winner");last=title
+        elseif ownRow and ownRow.state=="done" and ownRow.winner then
             local r=ownRow;local won=r.winner==own
             local a,c=Score(r,own)
             local bye=r.bye==true
@@ -85,17 +87,23 @@ function J.Project(p)
     end
     j.eliminated=eliminated or p.state=="eliminated"
     j.round=current or last or j.round
-    if j.finalPending then j.status=L("Final result awaiting confirmation");j.hint=L("Wait for the organizer to finalize the result.")
+    if p.state=="unresolved" then j.status=L("No winner");j.hint=L("Neither player advances. No loss was recorded.")
+    elseif j.finalPending then j.status=L("Final result awaiting confirmation");j.hint=L("Wait for the organizer to finalize the result.")
     elseif j.finished then
         j.status=b.champion==own and L("Tournament champion") or L("Tournament complete")
         j.hint=L("View your confirmed tournament result.")
     elseif j.eliminated then j.status=L("Eliminated");j.hint=L("Your matches are complete. You can continue watching.")
-    elseif p.held or b and b.state=="disputed" then j.status=L("Tournament on hold");j.hint=L("Wait for the organizer.")
+    elseif p.held or b and b.state=="disputed" then
+        j.status=L("Tournament on hold")
+        if p.canConsentReplay then j.hint=L("Both duelists must agree to replay this game.")
+        elseif p.replayAvailable then j.hint=L("Waiting for both duelists to agree to a replay.")
+        else j.hint=L("Wait for the organizer.") end
     elseif p.match then
         if p.offline and p.offline.match==p.match.id then
             j.status=L("Waiting for reconnect");j.hint=Reconnect(p.graceStatus or m.hint)
         elseif p.observedDuel then j.status=L("Duel in progress");j.hint=L("Finish your assigned duel.")
-        elseif p.seat=="reported" then j.status=L("Awaiting result confirmation");j.hint=L("Wait for the organizer to confirm your result.")
+        elseif p.seat=="reported" or p.awaitingResult then j.status=L("Awaiting result confirmation");j.hint=L("Wait for both results before dueling again.")
+        elseif p.expiredReady then j.status=L("Readiness expired");j.hint=L("Ask the organizer to pause, resume and reassign this match.")
         elseif p.assignmentStatus=="Both players ready" then j.status=L("Both players ready");j.hint=L("Challenge your assigned opponent normally.")
         elseif p.seat=="armed" then j.status=L("Readiness submitted");j.hint=L("Wait for the organizer to confirm both players are ready.")
         elseif p.offer then j.status=L("Assignment received");j.hint=L("Confirm your readiness.")
@@ -111,6 +119,7 @@ function J.Project(p)
     elseif p.match and p.offline and p.offline.match==p.match.id then key="brackets"
     elseif p.match and p.observedDuel then key="brackets"
     elseif p.match and p.seat=="reported" then key="report"
+    elseif p.match and (p.awaitingResult or p.expiredReady) then key="sync"
     elseif p.match and p.assignmentStatus=="Both players ready" then key="brackets"
     elseif p.match and p.seat=="armed" then key="offer"
     elseif p.match and p.offer then key="ready"
@@ -128,8 +137,9 @@ function J.Project(p)
             score=Whole(r.score) and Whole(r.opponentScore) and r.score.." – "..r.opponentScore or "—",
             format=F("Best of %d",r.bestOf),status=j.status,
             bothReady=p.assignmentStatus=="Both players ready",
-            selfStatus=p.assignmentStatus=="Both players ready" and L("Ready") or p.seat=="armed" and L("Readiness submitted") or L("Readiness unconfirmed"),
-            peerStatus=p.assignmentStatus=="Both players ready" and L("Ready") or L("Readiness unconfirmed")}
+            selfStatus=p.expiredReady and L("Readiness expired") or p.awaitingResult and L("Result pending")
+                or p.assignmentStatus=="Both players ready" and L("Ready") or p.seat=="armed" and L("Readiness submitted") or L("Readiness unconfirmed"),
+            peerStatus=p.awaitingResult and L("Result pending") or p.assignmentStatus=="Both players ready" and L("Ready") or L("Readiness unconfirmed")}
     end
     j.locationFormat=F("%s · %s",j.location or "",j.format)
     j.totals=F("Matches won: %d  ·  Lost: %d",j.won,j.lost)

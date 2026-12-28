@@ -470,6 +470,7 @@ local function WireClient(scope,cache,clock,resolve,store)
     D.ArchiveFull=ArchiveFull
     function D.Join(owner,id)
         if commitment or ArchiveFull() then return nil end
+        if journal and journal.detached and journal.detached[id] then return nil end
         local found
         for _,ad in ipairs(cache.Browse()) do if ad.owner==owner and ad.id==id then found=true;break end end
         if not found then return nil end
@@ -478,6 +479,7 @@ local function WireClient(scope,cache,clock,resolve,store)
     end
     function D.JoinPending(owner,id)
         if commitment or ArchiveFull() then return nil end
+        if journal and journal.detached and journal.detached[id] then return nil end
         for _,hint in ipairs(cache.Hints()) do
             if hint.ad.owner==owner and hint.ad.id==id then return Begin(owner,"J",id) end
         end
@@ -803,6 +805,8 @@ end
 local function EncodeProgressReport(r)
     if r.kind=="offline" then
         return table.concat({"O",r.match,r.revision,r.loser,r.since,r.at},"|")
+    elseif r.kind=="unresolved" then
+        return table.concat({"N",r.match,r.revision,r.since,r.at},"|")
     elseif r.kind=="withdraw" then
         return table.concat({"W",r.match,r.sender},"|")
     elseif r.kind=="replay" then
@@ -814,26 +818,51 @@ local function DecodeProgressReport(id,body)
     local a=Split(body);local r={event=id,match=a[2]}
     if type(r.match)~="string" or not r.match:match("^R%d+M%d+$") or #r.match>8 then return nil end
     if a[1]=="O" and #a==6 then
-        r.kind="offline";r.revision=Number(a[3],0,497);r.loser=a[4]
+        r.kind="offline";r.revision=Number(a[3],0,ns.TournamentBracket.MAX_REPORTS);r.loser=a[4]
         r.since=Number(a[5],1,4102444500);r.at=Number(a[6],1,4102444800)
         if not r.revision or not Guid(r.loser) or not r.since or not r.at then return nil end
+    elseif a[1]=="N" and #a==5 then
+        r.kind="unresolved";r.revision=Number(a[3],1,ns.TournamentBracket.MAX_REPORTS)
+        r.since=Number(a[4],1,4102444800);r.at=Number(a[5],1,4102444800)
+        if not r.revision or not r.since or not r.at then return nil end
     elseif a[1]=="W" and #a==3 then
         r.kind="withdraw";r.sender=a[3];if not Guid(r.sender) then return nil end
     elseif a[1]=="E" and #a==5 then
-        r.kind="replay";r.sender=a[3];r.game=Number(a[4],1,5);r.revision=Number(a[5],1,497)
+        r.kind="replay";r.sender=a[3];r.game=Number(a[4],1,5);r.revision=Number(a[5],1,ns.TournamentBracket.MAX_REPORTS)
         if not Guid(r.sender) or not r.game or not r.revision then return nil end
     elseif a[1]=="R" and #a==7 then
         r.sender=a[3];r.game=Number(a[4],1,5);r.winner=a[5];r.evidence=a[6]
-        local attempt=Number(a[7],0,1);r.attempt=attempt==1 and 1 or nil
+        local attempt=Number(a[7],0,2);r.attempt=attempt and attempt>0 and attempt or nil
         if not Guid(r.sender) or not r.game or not Guid(r.winner) or not attempt
             or #r.evidence<1 or #r.evidence>96 or not r.evidence:match("^[%w%-_:]+$") then return nil end
     else return nil end
     if EncodeProgressReport(r)==body then return r end
 end
-local function ProgressPage(s,actor,saved,c,finishedAt,body)
+-- Canonical reports contain only tokens, numbers and roster GUIDs. Replace
+-- GUID fields by their exact frozen roster positions and pack consecutive
+-- rows into one whisper. Never abbreviate evidence or user-supplied names.
+local function CompactReport(r,roster)
+    local f=Split(EncodeProgressReport(r))
+    for i,field in ipairs(f) do
+        if Guid(field) and not (f[1]=="R" and i==6) then
+            for j,m in ipairs(roster) do if m.guid==field then f[i]="@"..j;break end end
+        end
+    end
+    return table.concat(f,",")
+end
+local function ExpandReport(id,body,roster)
+    local raw=body:gsub("@(%d+)",function(pos)
+        local m=roster[tonumber(pos)]
+        return m and m.guid or "@"
+    end)
+    local r=DecodeProgressReport(id,(raw:gsub(",","|")))
+    if r and CompactReport(r,roster)==body then return r end
+end
+local function ProgressPage(s,actor,saved,c,finishedAt,body,compact)
     local a=Split(body);local ad=saved.checkpoint.ad
-    local nonce=Number(a[3],1,2147483647);local revision=Number(a[5],0,497)
-    local term=Number(a[6],0,2147483647);local page=Number(a[7],0,529)
+    local nonce=Number(a[3],1,2147483647);local revision=Number(a[5],0,ns.TournamentBracket.MAX_REPORTS)
+    local term=Number(a[6],0,2147483647);local page=Number(a[7],0,ns.TournamentBracket.MAX_REPORTS+32)
+    if #a==8 and a[8]=="B" then compact=true;a[8]=nil end
     if #a~=7 or a[1]~="V" or a[2]~=P.Key(s) or not nonce or a[4]~=ad.id
         or not revision or not term or not page or c.coordinator~=ad.owner then return nil end
     local member
@@ -849,6 +878,16 @@ local function ProgressPage(s,actor,saved,c,finishedAt,body)
         if page<=ad.count then
             local row=saved.checkpoint.roster[page]
             payload=table.concat({row.guid,row.name,row.level,row.checkedIn and 1 or 0},"|")
+        elseif compact then
+            local prefix=table.concat({"Z",P.Key(s),nonce,page,1,1,"!"},"|")
+            local parts={}
+            for i=page-ad.count,math.min(count,page-ad.count+7) do
+                local row=CompactReport(saved.reports[i],saved.checkpoint.roster)
+                if #prefix+#table.concat(parts,";")+(#parts>0 and 1 or 0)+#row>MAX_BODY then break end
+                parts[#parts+1]=row
+            end
+            if #parts>0 then return {prefix..table.concat(parts,";")},#parts end
+            payload=EncodeProgressReport(saved.reports[page-ad.count])
         else payload=EncodeProgressReport(saved.reports[page-ad.count]) end
     end
     local encoded=Hex(payload);local total=math.ceil(#encoded/CHUNK)
@@ -867,18 +906,18 @@ function R.OpenPrivateProgressEcho(s,actor,progress,nonce)
     local saved,c=progress.saved,progress.control
     local b=ns.TournamentBracket.OpenSimulated(s,c.owner,saved)
     if not b or c.coordinator~=c.owner then return nil end
-    local page,index,parts=0,1,nil
+    local page,index,parts,step=0,1,nil,nil
     local D={}
     function D.Next()
         if page>saved.checkpoint.ad.count+#saved.reports then return nil end
         if not parts then
             local q=table.concat({"V",P.Key(s),nonce,c.event,page==0 and 0 or #saved.reports,page==0 and 0 or c.term,page},"|")
-            parts=ProgressPage(s,actor,saved,c,nil,q)
+            parts,step=ProgressPage(s,actor,saved,c,nil,q,true)
             if not parts then return nil end
         end
         local body=parts[index]
         index=index+1
-        if index>#parts then page=page+1;index=1;parts=nil end
+        if index>#parts then page=page+(step or 1);index=1;parts=nil end
         return body,page>saved.checkpoint.ad.count+#saved.reports
     end
     return D
@@ -895,6 +934,7 @@ function R.OpenPrivateProgressFetch(s,owner,id,me,nonce,clock,resolve,prior)
         if dead or complete or not n or (pending and n<pending.deadline) then return nil end
         pending={deadline=n+30,parts={},count=0}
         local packet=table.concat({"V",P.Key(s),nonce,id,header and header.count or 0,header and header.term or 0,page},"|")
+        if header and page>header.ad.count then packet=packet.."|B" end
         return Packet(packet) and packet or nil
     end
     function D.Receive(sender,body)
@@ -904,16 +944,17 @@ function R.OpenPrivateProgressFetch(s,owner,id,me,nonce,clock,resolve,prior)
         if not Actor(s,actor) or actor.guid~=owner then return false end
         local a=Split(body);local i,total=Number(a[5],1,MAX_PARTS),Number(a[6],1,MAX_PARTS)
         if #a~=7 or a[1]~="Z" or a[2]~=P.Key(s) or Number(a[3],1,2147483647)~=nonce
-            or Number(a[4],0,529)~=page or not i or not total or i>total or #a[7]<2 or #a[7]>CHUNK
-            or (i<total and #a[7]~=CHUNK) or not Unhex(a[7]) then return false end
+            or Number(a[4],0,ns.TournamentBracket.MAX_REPORTS+32)~=page or not i or not total or i>total or #a[7]<2 then return false end
+        local packed=header and page>header.ad.count and total==1 and a[7]:sub(1,1)=="!"
+        if not packed and (#a[7]>CHUNK or (i<total and #a[7]~=CHUNK) or not Unhex(a[7])) then return false end
         if (pending.total and pending.total~=total) or (pending.parts[i] and pending.parts[i]~=a[7]) then dead=true;return false end
         pending.total=total
         if not pending.parts[i] then pending.parts[i]=a[7];pending.count=pending.count+1 end
         if pending.count<total then return true,"partial" end
-        local payload=Unhex(table.concat(pending.parts));pending=nil
+        local payload=packed and a[7]:sub(2) or Unhex(table.concat(pending.parts));pending=nil
         local fields=Split(payload)
         if page==0 then
-            local started=Number(fields[2],1,4102444800);local count=Number(fields[3],0,497)
+            local started=Number(fields[2],1,4102444800);local count=Number(fields[3],0,ns.TournamentBracket.MAX_REPORTS)
             local term=Number(fields[4],1,2147483647);local finished=Number(fields[7],0,4102444800)
             local ad=DecodeAd(s,owner,table.concat(fields,"|",8))
             if (#fields~=22 and #fields~=23) or fields[1]~=id or not started or started>n or not count or not term
@@ -929,6 +970,16 @@ function R.OpenPrivateProgressFetch(s,owner,id,me,nonce,clock,resolve,prior)
             if #fields~=4 or not Guid(fields[1]) or not Name(fields[2]) or not level
                 or (fields[4]~="0" and fields[4]~="1") then dead=true;return false end
             rows[page]={guid=fields[1],name=fields[2],level=level,checkedIn=fields[4]=="1"}
+        elseif packed then
+            local count=0
+            for entry in (payload..";"):gmatch("(.-);") do
+                local r=ExpandReport(id,entry,rows)
+                count=count+1
+                local pos=page-header.ad.count+count-1
+                if not r or count>8 or pos>header.count then dead=true;return false end
+                reports[pos]=r
+            end
+            page=page+count-1
         else
             local r=DecodeProgressReport(id,payload)
             if not r then dead=true;return false end
@@ -965,6 +1016,7 @@ local function ObserveGrace(observed,view,match,states,term,now,commit)
     local m
     for _,round in ipairs(view.rounds) do for _,v in ipairs(round) do if v.id==match then m=v end end end
     if not m or m.state~="ready" then return nil end
+    if ns.TournamentBracket.PendingResult(m) then observed[match]=nil;return nil end
     local a,z=states[m.a],states[m.b]
     local function valid(v)return v=="online" or v=="offline" or v=="unknown" end
     if not valid(a) or not valid(z) then observed[match]=nil;return nil end
@@ -1018,7 +1070,7 @@ local function DurableHost(s,h,clock,resolve,store)
         end
         return Host(s,h,FrozenClock,journal.checkpoint.host)
     end
-    local function Save(engine,wire,action)
+    local function Save(engine,wire,action,unconfirmed)
         if not Fresh() then return false end
         local snap=engine.Save()
         local candidate=Copy(journal)
@@ -1029,12 +1081,13 @@ local function DurableHost(s,h,clock,resolve,store)
         if action=="host_cancel" then
             candidate.bracket=nil;candidate.control=nil;candidate.privateAssignment=nil
             candidate.cancelled=candidate.cancelled or {}
-            candidate.cancelled[a.id]={population=key,revision=a.revision}
+            candidate.cancelled[a.id]={population=key,revision=a.revision,
+                unresolved=store.privateArchive and journal.bracket or nil,unconfirmed=unconfirmed}
         elseif action=="host_open" and journal.checkpoint then
             local old=journal.checkpoint.host.ad
             if old.state=="cancelled" then
                 candidate.cancelled=candidate.cancelled or {}
-                candidate.cancelled[old.id]={population=P.Key(old),revision=old.revision}
+                candidate.cancelled[old.id]=candidate.cancelled[old.id] or {population=P.Key(old),revision=old.revision}
             end
         end
         candidate.commitment=a.state=="open" and {role="host",owner=h.guid,id=a.id,population=key,status="hosting"} or nil
@@ -1105,10 +1158,14 @@ local function DurableHost(s,h,clock,resolve,store)
         end
         return reply
     end
-    function D.Cancel(sender,id)
+    local function CloseEvent(sender,id,unconfirmed)
         local e=Open();if not e or not journal.commitment or not e.Cancel(id,sender) then return false end
         local w=WireHost(s,h,e,resolve,journal.checkpoint.receipts)
-        local ok=Save(e,w,"host_cancel");if ok then CloseAssignments() end;return ok
+        local ok=Save(e,w,"host_cancel",unconfirmed);if ok then CloseAssignments() end;return ok
+    end
+    function D.Cancel(sender,id)
+        if store.privateArchive and journal.bracket then return false end
+        return CloseEvent(sender,id)
     end
     -- Bracket changes use the same character-owned journal and CAS. No
     -- separate database, no live result intake, no actual tournament release.
@@ -1139,6 +1196,58 @@ local function DurableHost(s,h,clock,resolve,store)
         local b=OpenBracket();return b and b.Snapshot()
     end
     local observed={}
+    -- A review clock belongs to this organizer session and this precise
+    -- problem. Reopening starts a fresh window. A first vote does not reset it.
+    local review,echoes=nil,{}
+    function D.PrivateReview()
+        local c=journal.control
+        if not c or c.paused or c.coordinator~=h.guid then review=nil;return end
+        local b=OpenBracket();local now=Now(clock)
+        if not b or not now then review=nil;return end
+        local v=b.Snapshot()
+        if v.state=="completed" then
+            local epoch=v.event..":"..c.term..":"..v.revision
+            local function Confirmed(guid)
+                local e=echoes[guid]
+                return e and e.epoch==epoch and e.done
+            end
+            local f=v.rounds[#v.rounds][1]
+            local other=f.a==v.champion and f.b or f.a
+            if Confirmed(v.champion) and (f.forfeit or Confirmed(other)) then review=nil;return end
+            if not review or review.stamp~=epoch or now<review.since then review={stamp=epoch,since=now} end
+            return {token=epoch.."/"..review.since,terminal=true,unconfirmed=true,event=v.event,
+                remaining=math.max(0,review.since+1800-now),since=review.since,at=now}
+        end
+        local blocked=v.dispute
+        local id=blocked and not blocked.confirmed and blocked.match
+            or v.state=="running" and journal.privateAssignment and journal.privateAssignment.match
+        local row
+        for _,round in ipairs(v.rounds) do for _,m in ipairs(round) do
+            if m.id==id and m.state=="ready" and ns.TournamentBracket.PendingResult(m) then row=m end
+        end end
+        local terminal=v.state=="unresolved"
+        if not row and not terminal then review=nil;return end
+        local delay=(terminal or blocked and not ns.TournamentBracket.CanReplay(row)) and 0 or 300
+        local stamp=table.concat({v.event,c.term,blocked and blocked.revision or v.revision,
+            terminal and "end" or blocked and "conflict" or "missing",id or "-"},"/")
+        if not review or review.stamp~=stamp or now<review.since then review={stamp=stamp,since=now} end
+        return {token=stamp.."/"..v.revision.."/"..review.since,match=id,terminal=terminal,
+            remaining=math.max(0,review.since+delay-now),since=review.since,at=now,revision=v.revision,event=v.event}
+    end
+    function D.PrivateResolve(token)
+        local r=D.PrivateReview()
+        if not r or token~=r.token or r.remaining>0 then return false end
+        if not r.terminal then
+            local b=OpenBracket()
+            if not b or not b.Unresolved({kind="unresolved",event=r.event,match=r.match,
+                since=r.since,at=r.at,revision=r.revision}) or not SaveBracket(b,"bracket_report") then return false end
+            observed[r.match]=nil;CloseMatch(r.match)
+            if b.Snapshot().state~="unresolved" then return true,"continued" end
+        end
+        -- A torn close is recoverable. The durable bracket remains unresolved
+        -- until the owner commits its terminal receipt and full record together.
+        return CloseEvent(h.guid,r.event,r.unconfirmed and {since=r.since,at=r.at} or nil),"closed"
+    end
     function D.ReportBracket(sender,report,term,coordinator)
         local c=journal.control
         if not Fresh() or not c or c.paused or c.term~=term or c.coordinator~=coordinator then return false end
@@ -1268,7 +1377,7 @@ local function DurableHost(s,h,clock,resolve,store)
                 if m.id==match and m.state=="ready" then
                     local game=m.wins[1]+m.wins[2]+1
                     if m.games[game] then return nil end
-                    local a={match=match,game=game,attempt=m.replayedGame==game and 1 or 0,term=c.term,
+                    local a={match=match,game=game,attempt=ns.TournamentBracket.Attempt(m,game),term=c.term,
                         serial=journal.revision+1,player1=m.a,player2=m.b,ready1=false,ready2=false}
                     if SavePrivateAssignment(a,"private_assign") then return Copy(a) end
                 end
@@ -1276,7 +1385,13 @@ local function DurableHost(s,h,clock,resolve,store)
         end
     end
     function D.PrivateOffer()
-        local a=PrivateCurrent();return Copy(a)
+        local a,b=PrivateCurrent()
+        if not a then return nil end
+        local offer=Copy(a)
+        for _,round in ipairs(b.Snapshot().rounds) do for _,m in ipairs(round) do
+            if m.id==a.match and ns.TournamentBracket.PendingResult(m) then offer.awaitingResult=true end
+        end end
+        return offer
     end
     function D.ResetPrivateObservation()
         local a=journal.privateAssignment
@@ -1322,7 +1437,7 @@ local function DurableHost(s,h,clock,resolve,store)
             local offer=ForActor(actor,a,b)
             if not offer then return false end
             local winner=outcome=="won" and actor.guid or offer.peer
-            return D.ReportBracket(sender,{event=event,match=match,game=a.game,attempt=a.attempt==1 and 1 or nil,
+            return D.ReportBracket(sender,{event=event,match=match,game=a.game,attempt=a.attempt>0 and a.attempt or nil,
                 winner=winner,evidence="T:"..ns.TournamentRecovery.PrivateSession(a)},term,h.guid)
         end
         -- Exact receipt retry after a confirmed game cleared its offer.
@@ -1371,7 +1486,6 @@ local function DurableHost(s,h,clock,resolve,store)
     end
     -- Exact owner-log acknowledgements, session-local. Reopening requires
     -- new receipts rather than inventing peer agreement from local disk.
-    local echoes={}
     local function EchoContext()
         if not Fresh() or not journal.bracket or not journal.control or journal.control.coordinator~=h.guid then return nil end
         local b=OpenBracket();local v=b and b.Snapshot()
@@ -1386,7 +1500,7 @@ local function DurableHost(s,h,clock,resolve,store)
         local eligible
         for _,m in ipairs(saved.checkpoint.roster) do if m.guid==actor.guid and m.checkedIn then eligible=true;break end end
         if not eligible then return nil end
-        local a=Split(body);local nonce=Number(a[3],1,2147483647);local page=Number(a[4],0,529)
+        local a=Split(body);local nonce=Number(a[3],1,2147483647);local page=Number(a[4],0,ns.TournamentBracket.MAX_REPORTS+32)
         local index=Number(a[5],1,MAX_PARTS)
         if #a~=7 or a[1]~="Z" or a[2]~=key or not nonce or not page or not index then return nil end
         local e=echoes[actor.guid]
@@ -1401,10 +1515,10 @@ local function DurableHost(s,h,clock,resolve,store)
         if e.page~=page or e.index~=index then return nil end
         local q=table.concat({"V",key,nonce,c.event or saved.checkpoint.ad.id,page==0 and 0 or #saved.reports,page==0 and 0 or c.term,page},"|")
         -- Journal control has no event field; the canonical checkpoint owns it.
-        local parts=ProgressPage(s,actor,saved,c,nil,q)
+        local parts,step=ProgressPage(s,actor,saved,c,nil,q,a[7]:sub(1,1)=="!")
         if not parts or parts[index]~=body then return nil end
         e.last=body;e.index=e.index+1
-        if e.index>#parts then e.index=1;e.page=e.page+1 end
+        if e.index>#parts then e.index=1;e.page=e.page+(step or 1) end
         if e.page>saved.checkpoint.ad.count+#saved.reports then e.done=true;return {receipt} end
         return nil
     end
@@ -1432,6 +1546,13 @@ local function DurableHost(s,h,clock,resolve,store)
     function D.PrivateHistory()
         if not Fresh() then return {} end
         local rows={}
+        for id,record in pairs(journal.cancelled or {}) do
+            if record.unresolved and record.population==key then
+                local b=record.unresolved
+                rows[#rows+1]={id=id,title=b.checkpoint.ad.draft.name,champion="No champion",
+                    finishedAt=record.unconfirmed and record.unconfirmed.at or b.reports[#b.reports].at,scope="PRIVATE_TEST"}
+            end
+        end
         for id,record in pairs(journal.completed or {}) do
             if record.population==key then
                 local names={};for _,row in ipairs(record.bracket.checkpoint.roster) do names[row.guid]=row.name end
@@ -1543,7 +1664,7 @@ function R.DecodePrivateMatchReply(s,seq,body)
     if a[2]~=P.Key(s) or Number(a[3],1,2147483647)~=seq or type(a[4])~="string"
         or #a[4]>8 or not a[4]:match("^R%d+M%d+$") then return nil end
     if a[1]=="J" and #a==12 then
-        local game,attempt,term,serial=Number(a[5],1,5),Number(a[6],0,1),Number(a[7],1,2147483647),Number(a[8],1,2147483647)
+        local game,attempt,term,serial=Number(a[5],1,5),Number(a[6],0,2),Number(a[7],1,2147483647),Number(a[8],1,2147483647)
         if not game or not attempt or not term or not serial or not Guid(a[9]) then return nil end
         for i=10,12 do if a[i]~="0" and a[i]~="1" then return nil end end
         if a[11]=="1" and a[10]~="1" then return nil end
@@ -2796,7 +2917,7 @@ function R.ProjectPersonalResult(ad,bracket,names,actor,host,finishedAt,scope)
         if bracket.champion==actor then placement=1 end
         for r,round in ipairs(bracket.rounds) do
             for _,m in ipairs(round) do
-                if m.state=="done" and not m.bye and (m.a==actor or m.b==actor) then
+                if m.state=="done" and m.winner and not m.bye and (m.a==actor or m.b==actor) then
                     if m.winner==actor then wins=wins+1
                     else losses=losses+1;placement=2^(#bracket.rounds-r+1) end
                 end
@@ -2811,7 +2932,7 @@ function R.ProjectPersonalResult(ad,bracket,names,actor,host,finishedAt,scope)
     if played then
         for r,round in ipairs(bracket.rounds) do
             for _,m in ipairs(round) do
-                if m.state=="done" and not m.bye and (m.a==actor or m.b==actor) then
+                if m.state=="done" and m.winner and not m.bye and (m.a==actor or m.b==actor) then
                     local first=m.a==actor
                     local opponent=first and m.b or m.a
                     local distance=#bracket.rounds-r

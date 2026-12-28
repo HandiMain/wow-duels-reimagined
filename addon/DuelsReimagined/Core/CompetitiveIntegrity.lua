@@ -38,7 +38,9 @@ end
 function P.ScopedSeasonDescriptor(client,epoch,population)
     local base=P.SeasonDescriptor(client,epoch)
     local code=ns.CompetitiveScope and ns.CompetitiveScope.Code(population,client)
-    if base and code then return base.."|"..code end
+    if base and code then
+        return table.concat({"3",client,ns.SeasonRules.GLICKO_ID,tostring(epoch),Build(),code},"|")
+    end
 end
 function P.CompareSeasonSimulated(client,epoch,body)
     local function Result(state)

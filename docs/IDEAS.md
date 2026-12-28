@@ -10,3 +10,7 @@ Permanent backlog for future Duels Reimagined ideas. Entries are discussion only
 - Dependency: Feasible only if addon-to-addon communication supports reliable distribution of suggestions and votes within acceptable game API, privacy, traffic and storage limits.
 - Open questions: Offline availability, synchronization, duplicate votes, moderation, cross-client compatibility and whether an external service would be necessary. Do not assume a global shared database exists.
 - Release scope: Excluded from initial release. No implementation authorized.
+
+## IDEA-002 — Revisit practice-based starting ratings
+
+Deferred on 21 December 2026. Keep the [RP04 experiments](RANKED_PROGRESSION_RP04.md) and [RP05 decision](RANKED_PROGRESSION_RP05.md) for future review. Reconsider if a larger community would benefit and players can verify the same practice results without exposing private histories. The current rule remains 1,000 for new players. No new sharing is authorized.

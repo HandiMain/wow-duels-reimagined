@@ -44,9 +44,9 @@ UnitExists=function(unit) return unit=="arena1" and inside end
 UnitName=function(unit) if enemySecret then return secret end
  return unit=="arena1" and "Opponent" or nil,"TheirRealm" end
 UnitClass=function(unit) return "Mage","MAGE" end
-local function Load(retail)
+local function Load(retail,refresh)
  local ns={Client={IsRetail=function() return retail end},Group={
- GetSnapshot=function() return group end}}
+ Refresh=refresh,GetSnapshot=function() return group end}}
  assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
  assert(loadfile("addon/DuelsReimagined/Core/WarGames.lua"))("DuelsReimagined",ns)
  return ns.WarGames
@@ -284,3 +284,65 @@ do
     Check(engine.GetDiagnosticResources().pending==0 and engine.GetDiagnosticResources().timers==0,"closed-page arena entry clears request")
     inside=false;war=false;C_Timer=old
 end
+
+-- A roster can change between drawing the button and clicking it.
+do
+    local oldGroup=group
+    for _,size in ipairs({2,3,5}) do
+        group={mode="party",complete=true,members={}}
+        for i=1,size do group.members[i]={unit=i==1 and "player" or "party"..(i-1),online=true} end
+        local change
+        local e=Load(true,function()if change then change() end end)
+        assert(e.SelectCaptain("player",1,101) and e.SelectBracket("player",size))
+        assert(e.SelectCaptain("host",1,101) and e.SelectCaptain("host",2,202) and e.SelectBracket("host",size))
+        local n,h=#sends,#spectates
+        Check(not e.GetReason("player"),"initial team ready")
+        change=function()group.members[size].online=false end
+        Check(not e.Request("player") and #sends==n,"last-second offline teammate")
+        change=function()group.stale=true end
+        Check(not e.ReadyCheck(),"last-second roster loss")
+        group.stale=false;group.members[size].online=true;change=nil
+        assert(e.Request("player") and #sends==n+1)
+        Check(not e.Request("host") and #spectates==h,"same lock across pages")
+        Advance();assert(e.Request("host") and spectates[h+1][3]==size)
+        Check(not e.Request("player") and #sends==n+1,"host lock covers players")
+        Advance()
+    end
+    group=oldGroup
+end
+do
+    local e=Load(true)
+    assert(e.SelectCaptain("player",1,101) and e.SelectCaptain("host",1,101) and e.SelectCaptain("host",2,202))
+    local instance,ready=IsInInstance,C_PartyInfo.DoReadyCheck
+    local n,h,r=#sends,#spectates,checked
+    for _,fn in ipairs({function()error("loading")end,function()return true,secret end,function()return nil end}) do
+        IsInInstance=fn
+        Check(not e.Request("host") and not e.Request("player") and not e.ReadyCheck(),"unknown location")
+    end
+    IsInInstance=instance
+    Check(#sends==n and #spectates==h and checked==r,"no actions during loading")
+    C_PartyInfo.DoReadyCheck=function()return false end
+    Check(not e.ReadyCheck(),"ready check refusal")
+    C_PartyInfo.DoReadyCheck=ready
+    local old=canaccessvalue
+    canaccessvalue=function(value)return value~=friends[1] end
+    Check(not e.Request("player") and not e.Request("host"),"restricted friend record")
+    canaccessvalue=old
+    C_BattleNet.GetFriendNumGameAccounts=function()return 1 end
+    C_BattleNet.GetFriendGameAccountInfo=function()return nil end
+    e.InvalidateFriends()
+    Check(e.GetCaptain("player",1).wow==nil,"missing game account is unknown")
+    C_BattleNet.GetFriendGameAccountInfo=function()return {isOnline=true,clientProgram="WoW"} end
+    now=now+1
+    Check(e.GetCaptain("player",1).wow==true,"partial game list recovers")
+    C_BattleNet.GetFriendNumGameAccounts=nil;C_BattleNet.GetFriendGameAccountInfo=nil
+    for _,m in ipairs(updated.GetMaps()) do if m.name=="Example Future Arena" then assert(m.clientReported) end end
+    GetNumWarGameTypes=function()return 1 end
+    GetWarGameTypeInfo=function()return "Nagrand Arena","ARENA",false,0,2,10,false end
+    local maps=Load(true)
+    assert(maps.GetMaps()[1].clientReported)
+    GetWarGameTypeInfo=function()return "Dalaran Sewers","ARENA",false,0,2,10,false end
+    driver.OnEvent(driver,"PLAYER_ENTERING_WORLD")
+    Check(not maps.GetMaps()[1].clientReported and maps.GetMaps()[4].clientReported,"clear stale arena labels")
+end
+print("War Games request races and partial client data: PASS (2v2, 3v3, 5v5)")

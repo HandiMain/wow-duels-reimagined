@@ -17,7 +17,7 @@ function C.Body(m)
     return m.localizedBody and (m.body or "") or Tr(m.body or "")
 end
 function C.RatingText(m)
-    if m.placement and m.gain<=0 then return Fmt("%d rating total",m.rating) end
+    if m.placement then return Fmt("%d rating total",m.rating) end
     return m.rating and Fmt("+%d rating • %d total",m.gain,m.rating) or Fmt("+%d rating",m.gain)
 end
 local function num(v)return type(v)=="number" and v==v and math.abs(v)<math.huge end

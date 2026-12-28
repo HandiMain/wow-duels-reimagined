@@ -25,6 +25,7 @@ CONTRACTS = (
     "tools/community/check_competitor_cards_runtime.lua",
     "tools/community/check_community_sharing.lua",
     "tools/community/check_notifications_runtime.lua",
+    "tools/community/check_rank_reveal_runtime.lua",
     "tools/community/check_duel_hud_runtime.lua",
     "tools/community/check_duel_countdown_runtime.lua",
     "tools/community/check_duel_meter_research_runtime.lua",
@@ -121,7 +122,7 @@ def render_evidence(report):
         "",
         "In-game solo and multiplayer: **NOT ASSESSED**. No release authorization.",
         "",
-        "See [release verification register](https://github.com/HandiMain/wow-duels-reimagined/blob/develop/docs/RELEASE_VERIFICATION.md) for live evidence and blockers.",
+        "See [release verification register](https://github.com/HandiMain/wow-duels-reimagined/blob/main/docs/RELEASE_VERIFICATION.md) for live evidence and blockers.",
         "",
     ]
     if report["blocker"]:
@@ -155,7 +156,7 @@ def main():
     args = parser.parse_args()
     commit, tree = git_identity()
     checks = []
-    expected = len(CONTRACTS) + 2
+    expected = len(CONTRACTS) + 3
 
     def finish(blocker=None):
         report = evidence(commit, tree, checks, expected, blocker, args.baseline_ref)
@@ -179,6 +180,7 @@ def main():
     for ref in args.baseline_ref:
         commands[0].extend(["--baseline-ref", ref])
     commands.extend([lua, path] for path in CONTRACTS)
+    commands.append([lua, "tools/community/check_duel_result_meter_runtime.lua", "release"])
     commands.append([sys.executable, "-m", "unittest", "discover",
                      "-s", "tools/community", "-p", "test_*.py", "-v"])
     failed = []

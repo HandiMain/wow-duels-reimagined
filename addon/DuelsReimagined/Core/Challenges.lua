@@ -1,7 +1,6 @@
 local _,ns=...
 -- Local, account-wide challenge projection. CompetitiveStorage owns all writes.
--- Reference: Polestar 0.4.1.1 Quests/Tracker.lua and Quests/Timed.lua:
--- event-driven updates and visible-only countdowns; no borrowed implementation.
+-- Update on events and run countdowns only while visible.
 local Q={};ns.Challenges=Q
 local floor,min,max=math.floor,math.min,math.max
 local DAY=86400

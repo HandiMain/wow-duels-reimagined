@@ -130,7 +130,6 @@ local hudCard=Card(appearance,0,250)
 local preparationCard=Card(appearance,0,90)
 local boundaryCard=Card(appearance,0,400)
 local countdownCard=Card(appearance,0,200)
-local resultCard=countdownCard
 local combatVisuals={rankedCard=countdownCard}
 local hudNotificationsCard=Card(appearance,0,150)
 local notificationsCard=Card(appearance,0,300)
@@ -279,9 +278,11 @@ end
 
 local matchFontRow = AddToggle(appearanceCard, "options", "matchFont", "Match EllesmereUI font",
     "Use your selected EllesmereUI interface font.", -61, true, function()return Theme.IsAvailable()end)
-behaviorCard.inspectToggle=AddToggle(behaviorCard,"interface","inspectCompanionEnabled","Inspect companion","Show the Duelist Profile beside Character and Inspect windows.",-90,false)
+behaviorCard.inspectToggle=AddToggle(behaviorCard,"interface","inspectCompanionEnabled","Inspect companion","Add the DR tab to your Character window and show profiles beside Inspect.",-90,false)
 behaviorCard.autoPeekRow = AddToggle(behaviorCard, "interface", "autoPeekMoving", "Automatic Peek while moving",
     "Fade the window during movement; restore it when you stop.", -64, false)
+behaviorCard.rankToggle=AddToggle(behaviorCard,"interface","rankCinematic","Rank cinematic",
+    "Celebrate a new rank on screen. Turn off for a short notice.",-150,false)
 behaviorCard.reduceMotionRow = AddToggle(behaviorCard, "interface", "reduceMotion", "Reduce motion",
     "Shorten or skip UI animation while retaining visual feedback.", -119, false)
 typographyCard.diagnosticHistoryRow=AddToggle(typographyCard,"interface","diagnosticHistoryEnabled","Keep local diagnostics",
@@ -427,30 +428,30 @@ MarkPosition(fightChannel,countdownCard,-551)
 RegisterOption("duelFightAudioChannel","FIGHT! volume channel","Choose the Blizzard audio channel for FIGHT!","combatvisuals",fightChannel)
 RegisterOption("previewDuelCountdown","Preview countdown","Inspect the selected countdown animation.","combatvisuals",nil)
 RegisterOption("previewRankedConfrontation","Preview ranked confrontation","Inspect the ranked introduction.","combatvisuals",nil)
-local resultVisual=AddToggle(resultCard,"combatvisuals","duelResultVisual","Show duel result",
+local resultVisual=AddToggle(countdownCard,"combatvisuals","duelResultVisual","Show duel result",
     "Reveal the victory or defeat banner after a locally observed duel result.",-90,false)
-local resultVignette=AddToggle(resultCard,"combatvisuals","duelResultVignette","Screen-edge glow",
+local resultVignette=AddToggle(countdownCard,"combatvisuals","duelResultVignette","Screen-edge glow",
     "Fade gold around the edges for victory, crimson for defeat.",-125,false)
-local victorySounds=AddToggle(resultCard,"combatvisuals","duelVictorySounds","Victory sounds",
+local victorySounds=AddToggle(countdownCard,"combatvisuals","duelVictorySounds","Victory sounds",
     "Play a sound when the victory banner appears.",-161,false)
-local defeatSounds=AddToggle(resultCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
+local defeatSounds=AddToggle(countdownCard,"combatvisuals","duelDefeatSounds","Defeat sounds",
     "Play a sound when the defeat banner appears.",-338,false)
 local function ResultAudio(kind,title,prefix,top,enabled)
     local packKey,channelKey=prefix.."SoundPack",prefix.."AudioChannel"
     local packCaption=kind=="victory" and "Victory sound effect" or "Defeat sound effect"
     local channelCaption=kind=="victory" and "Victory volume channel" or "Defeat volume channel"
-    local pack=Widgets.ChoiceRow(resultCard,packCaption,"Choose a sound pack or SharedMedia sound.",
+    local pack=Widgets.ChoiceRow(countdownCard,packCaption,"Choose a sound pack or SharedMedia sound.",
         function(key) Settings.Set(packKey,key) end,function() Settings.Reset(packKey) end,false,false,true)
     local function RefreshChoices()
         local key=Settings.Get(packKey)
         pack:SetChoices(ns.CountdownAudio.GetResultChoices(kind,key),key)
     end
     pack.BeforeOpen=RefreshChoices
-    MarkPosition(pack,resultCard,top-35)
+    MarkPosition(pack,countdownCard,top-35)
     RegisterOption(packKey,packCaption,kind=="victory" and "Choose the victory sound" or "Choose the defeat sound","combatvisuals",pack)
-    local channel=Widgets.ChoiceRow(resultCard,channelCaption,"Use the selected Blizzard audio slider.",
+    local channel=Widgets.ChoiceRow(countdownCard,channelCaption,"Use the selected Blizzard audio slider.",
         function(key) Settings.Set(channelKey,key) end,function() Settings.Reset(channelKey) end,false)
-    MarkPosition(channel,resultCard,top-106)
+    MarkPosition(channel,countdownCard,top-106)
     RegisterOption(channelKey,channelCaption,"Choose the Blizzard volume channel","combatvisuals",channel)
     return {enabled=enabled,pack=pack,channel=channel,refresh=RefreshChoices,prefix=prefix,packKey=packKey,channelKey=channelKey}
 end
@@ -728,9 +729,44 @@ do
     local function Compass() return Boundary() and Settings.Get("boundaryShowCompass")==true end
     local function Ring() return Boundary() and Settings.Get("boundaryMinimap")==true end
     local function Vignette() return Boundary() and Settings.Get("boundaryVignette")==true end
+    do
+        local choices={}
+        local function Preference(card,key,title,help,list,gate)
+            local row=Widgets.ChoiceRow(card,title,help,function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false)
+            MarkPosition(row,card,-320)
+            RegisterOption(key,title,help,"widget",row)
+            choices[#choices+1]={row=row,key=key,values=list,gate=gate}
+            return row
+        end
+        local durations={{key="short",label="Short"},{key="normal",label="Normal"},{key="extended",label="Extended"}}
+        hudCard.records=Preference(hudCard,"recordFrequency","Personal record alerts",
+            "Choose how often to celebrate rising counts. Time and rating records still appear unless alerts are off.",
+            {{key="all",label="Every record"},{key="five",label="Every 5"},{key="off",label="Off"}},"notificationEnabled")
+        hudCard.achievements=AddToggle(hudCard,"widget","achievementNotices","Achievement alerts",
+            "Show newly earned achievements. Turning this off keeps your progress and rewards.",-350)
+        hudCard.invite=AddToggle(hudCard,"widget","showDuelInvite","Duel invite label",
+            "Show the requested duel mode below Blizzard's invite when the Duel Widget is enabled.",-380)
+        hudCard.totals=AddToggle(hudCard,"widget","showCombatTotals","Damage and healing report",
+            "Show damage dealt, damage taken and healing below the duel result when available.",-410)
+        countdownCard.reading=Preference(countdownCard,"resultDuration","Result duration",
+            "Choose how long to read a duel result or Showdown final score. Time starts when the numbers arrive.",durations,"duelResultVisual")
+        hudNotificationsCard.reading=Preference(hudNotificationsCard,"noticeDuration","Notification duration",
+            "Choose how long timed alerts stay visible. Important warnings always have a minimum reading time.",durations,"notificationEnabled")
+        function Options.RefreshReadingChoices()
+            for _,entry in ipairs(choices) do
+                local row,key=entry.row,entry.key
+                row:SetChoices(ChoiceLabels(entry.values),Settings.Get(key))
+                row:SetAvailable(Settings.Get(entry.gate)==true,entry.gate=="duelResultVisual" and "Enable the duel result first." or "Enable notifications in Studio first.")
+                row:SetModified(Settings.IsModified(key));row.resetIcon:SetVertexColor(unpack(C.gold))
+            end
+            hudCard.achievements:SetAvailable(Settings.Get("notificationEnabled")==true,"Enable notifications in Studio first.")
+            hudCard.invite:SetAvailable(Settings.Get("duelHUDEnabled")==true,"Enable the Duel Widget first.")
+            hudCard.totals:SetAvailable(Settings.Get("duelResultVisual")==true,"Enable the duel result first.")
+        end
+    end
     local groups={
         {card=typographyCard,name="Interface",entries={Sub(typographyCard,"Appearance"),E(fontChoice),E(fontScale),E(fontOutline),
-            Sub(typographyCard,"Window Behavior"),E(behaviorCard.autoPeekRow),E(behaviorCard.reduceMotionRow),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(behaviorCard.inspectToggle),E(notificationsCard.featureHints),
+            Sub(typographyCard,"Window Behavior"),E(behaviorCard.autoPeekRow),E(behaviorCard.reduceMotionRow),E(behaviorCard.rankToggle),E(tooltipsRow),E(typographyCard.playerTooltipEnabled),E(behaviorCard.inspectToggle),E(notificationsCard.featureHints),
             Sub(typographyCard,"Support"),E(typographyCard.diagnosticHistoryRow),
             Sub(typographyCard,"Addon Access"),E(gameMenuRow),E(compartmentToggle,Compartment),E(iconMode),
             E(minimapSize,HasMinimap),E(minimapTransparency,HasMinimap),E(widgetSize,HasWidget),E(widgetTransparency,HasWidget),
@@ -739,7 +775,9 @@ do
         {card=hudCard,entries={Sub(hudCard,"Duel Widget"),E(hudCard.hudEnabledRow),E(hudCard.hudLockRow),E(hudCard.growthRow),E(hudScale),E(hudOpacity),A(resetHUD),
             E(hudCard.levelRow),E(hudCard.hudStatsRow),A(resetSession,Enabled("duelHUDSessionStats")),E(hudCard.familiarRow),
             Sub(hudCard,"Automatic Visibility"),E(hudCard.instanceRow),E(hudCard.hideCombatRow),E(hudCard.autoExpandRow),E(hudCard.hideSpectatorRow,function()return ns.Client.IsRetail()end),
-            Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow)}},
+            Sub(hudCard,"Duel Preparation"),E(preparationCard.preparationRow),
+            Sub(hudCard,"Invites and results"),E(hudCard.invite),E(hudCard.totals),
+            Sub(hudCard,"Personal alerts"),E(hudCard.records),E(hudCard.achievements)}},
         {card=appearanceCard,entries={Sub(appearanceCard,"Integrations"),E(appearanceCard.integrationStatus.ellesmere),E(matchFontRow),E(availability),
             E(appearanceCard.integrationStatus.consoleport),E(appearanceCard.integrationStatus.consoleDetail),
             E(appearanceCard.integrationStatus.horizon),E(appearanceCard.integrationStatus.horizonDetail),
@@ -836,7 +874,7 @@ do
     Options.RefreshScopedStudio=RefreshScopedStudio
     BuildCountdownEditor("showdown")
     BuildCountdownEditor("ranked")
-    local resultVisuals={E(resultVisual),E(resultVignette)}
+    local resultVisuals={E(resultVisual),E(resultVignette),E(countdownCard.reading)}
     local resultSounds={E(victoryAudio.enabled),E(victoryAudio.pack),E(victoryAudio.channel),E(defeatAudio.enabled),E(defeatAudio.pack),E(defeatAudio.channel)}
     resultSounds[4].gapBefore=5
     countdownSound[4].gapBefore=5
@@ -877,7 +915,7 @@ do
         showdown=scopedStudio.showdown,
         ranked=scopedStudio.ranked,
         result={visual=resultVisuals,sound=resultSounds},
-        notification={visual={E(notifyRow),E(notifyBoundaryRow)},sound=notificationSounds},
+        notification={visual={E(notifyRow),E(notifyBoundaryRow),E(hudNotificationsCard.reading)},sound=notificationSounds},
         boundary={visual={E(boundaryRows[1]),E(boundaryRows[6],Boundary),E(boundaryRows[2],Compass),
             E(boundaryChoiceRows[1][1],Compass),E(boundaryChoiceRows[2][1],Compass),E(boundaryChoiceRows[3][1],Compass),
             E(boundarySliders[1][1],Compass),E(boundarySliders[4][1],Compass),A(resetBoundaryPosition,function()return Compass() and Detached()end),
@@ -886,6 +924,14 @@ do
             E(boundaryChoiceRows[5][1],Boundary),E(boundaryChoiceRows[6][1],Boundary),E(boundaryChoiceRows[7][1],Boundary)},
             sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
+    do
+        local list=studioGroups.notification.visual
+        local toggle=Widgets.ToggleRow(hudNotificationsCard,"Rank cinematic",
+            "Celebrate a new rank on screen. Turn off for a short notice.",
+            function(v)Settings.Set("rankCinematic",v)end,function()Settings.Reset("rankCinematic")end)
+        rows[#rows+1]={key="rankCinematic",widget=toggle}
+        list[#list+1]=E(toggle)
+    end
     -- Full Duel Flow is a sample of the saved settings, never another editor.
     studioGroups.flow={visual={},sound={}}
     studioGroups.wheel={visual={},sound={}}
@@ -1465,6 +1511,7 @@ function Options.Refresh()
     boundarySoundChoice.resetIcon:SetVertexColor(unpack(C.gold))
     RefreshCombatVisuals()
     Options.RefreshScopedStudio()
+    Options.RefreshReadingChoices()
     Options.RefreshNotificationAudio()
     local matching = ready and Settings.Get("matchFont") and Theme.GetMatchedFont and Theme.GetMatchedFont()~=nil
     fontChoice:SetChoices(Fonts.GetChoices(), Settings.Get("fontChoice"),
@@ -1564,6 +1611,7 @@ for _,effect in ipairs({
     local key,label=effect[1],effect[2]
     ns.Search.Register("studio:effect:"..key,label,"Customization Studio","Open the visual and sound editor",function()OpenPreview(key)end)
 end
+ns.Search.Register("studio:rank-reveal","Rank cinematic","Customization Studio","Preview",function()OpenPreview("notification","placement")end)
 ns.Search.Register("studio:action-wheel","Action Wheel","Customization Studio","Customize the shortcuts in your Action Wheel.",function()OpenPreview("wheel")end)
 ns.Search.Register("studio:effect-colors","Effect colors","Customization Studio","Customize countdown, FIGHT and introductory lighting",function()
     OpenPreview("countdown");if previewPanel:IsVisible() then previewPanel.OpenColors()end

@@ -52,6 +52,11 @@ for _,client in ipairs({"retail","forever"}) do
     assert(not A.RequestFor(c.guid) and #inbox==0)
     assert(A.RequestFor(b.guid) and A.RequestFor(b.guid) and #inbox==1,"repeat clicks share one request")
     assert(A.Snapshot().waitRemaining==8 and A.Snapshot().peer.guid==b.guid)
+    targetA=c
+    local sent,why=A.RequestFor(c.guid)
+    assert(not sent and why=="Please wait before sending again." and #inbox==1)
+    assert(A.Snapshot().peer.guid==b.guid and A.ResourceCounts().pending==1,"cooldown cannot discard another pending request")
+    targetA=b
     local q=Take()
     -- Drop the first request to exercise timeout, then answer without mutual targeting.
     targetB=c
@@ -67,6 +72,7 @@ for _,client in ipairs({"retail","forever"}) do
     assert(#inbox==1 and reads==1,"public response does not need mutual targeting")
     targetA=c
     B.Receive(q.body,q.sender);assert(#inbox==1 and reads==1,"reply throttle")
+    assert(not A.RequestFor(c.guid) and #inbox==1,"rapid switch preserves the first valid answer")
     local reply=Take()
     A.Receive(reply.body,c.fullName);assert(A.Snapshot().state=="checking")
     local badNonce,n=reply.body:gsub("^A|[^|]+|","A|wrong|",1)
@@ -130,6 +136,23 @@ for _,client in ipairs({"retail","forever"}) do
     A.Receive(reply.body:gsub("|12,8,1|.*$",""),reply.sender)
     assert(A.Snapshot().profile and not A.Snapshot().profile.stats and not A.Snapshot().profile.duelLevel,"legacy appearance-only reply remains valid")
     assert(A.HasCached(b.guid));A.Stop();assert(not A.HasCached(b.guid) and A.ResourceCounts().cached==0)
+    if client=="retail" then
+        targetA={guid=b.guid,fullName="Beta"}
+        assert(not A.CanRequest(b.guid),"never infer a missing target realm from the viewer")
+        assert(A.CanRequest(b.guid,b),"an independently confirmed address remains usable")
+    end
+    now=1000;available=true;inbox={};targetA=b;targetB=a
+    local reader=New(a,function()return b end,"reader",{})
+    local writer=New(b,function()return a end,"writer",{background="faction",border="bronze",effect="none",pins={},
+        stats={wins=16000,losses=16000,unknown=768},details={bestStreak=12000}})
+    assert(reader.RequestFor(b.guid))
+    local ask=Take();writer.Receive(ask.body,ask.sender)
+    local answer=Take()
+    reader.Receive(answer.body:gsub("H16000,16000,768","H16000,16000,769"),answer.sender)
+    assert(reader.Snapshot().state=="checking")
+    reader.Receive(answer.body,answer.sender)
+    local stats=assert(reader.Snapshot().profile.stats)
+    assert(stats.total==32768 and stats.details.bestStreak==12000)
     print("Public profile cache mock: PASS "..client)
     print("Public profile protocol mock: PASS "..client)
 end
@@ -223,12 +246,12 @@ for _,client in ipairs({"retail","forever"}) do
             CompetitivePreview={IsActive=function()return simulated[index]end,
                 Local=function()
                     reads[index]=reads[index]+1
-                    return {scope="LOCAL",client=client,duelLevel={level=index+2,totalXP=12345},recordingDisabled=false,peerReason="disabled",personal={wins=2,losses=0,unknown=0},
+                    return {scope="LOCAL",client=client,duelLevel={level=index+2,totalXP=12345,levelXP=381,nextLevelXP=1750},recordingDisabled=false,peerReason="disabled",personal={wins=2,losses=0,unknown=0},
                         matches={{id="one",kind="standard",outcome="won",time=1790000000},
                                  {id="two",kind="standard",outcome="won",time=1790000001}}}
                 end},
             Diagnostics={Record=function(_,detail)error(detail)end}}
-        for _,file in ipairs({"RuntimeSafety","Group","Communication","OpponentDiscovery","Achievements","DuelistTitles","AchievementShowcase","DuelistCollections","PublicProfile"}) do Load(n,file)end
+        for _,file in ipairs({"RuntimeSafety","Group","Communication","OpponentDiscovery","Achievements","DuelistTitles","AchievementShowcase","DuelistCollections","PersonalRecords","PublicProfile"}) do Load(n,file)end
         peers[i]=n
         n.PublicProfile.Subscribe(function()changes[index]=changes[index]+1 end)
     end
@@ -246,8 +269,19 @@ for _,client in ipairs({"retail","forever"}) do
     active=1
     local own=assert(A.LocalSummary())
     assert(own.duelLevel==3 and own.scope=="LOCAL" and own.stats.wins==2 and own.stats.losses==0)
+    assert(own.levelXP==381 and own.nextLevelXP==1750)
     assert(own.showcase.scope=="LOCAL" and #own.appearance.pins==3)
     assert(own.unranked==true and not own.rating and #inbox==0 and not A.Snapshot().enabled,"self summary identifies known unranked without contacting a peer")
+    local original=peers[1].CompetitivePreview.Local
+    peers[1].CompetitivePreview.Local=function()
+        local data=original()
+        data.peerEvidence=true;data.peerReason=nil;data.me=people[1].guid;data.current=1
+        data.view={ProfileSummary=function()return {state="observed",rating=1428,rank={provisional=true}} end}
+        return data
+    end
+    local placing=assert(A.LocalSummary())
+    assert(placing.unranked==true and not placing.rating,"no rating or peak during Glicko placement")
+    peers[1].CompetitivePreview.Local=original
     reads[1]=0
     assert(A.CanRequest(people[2].guid) and not A.Snapshot().enabled and #inbox==0)
     assert(A.RequestFor(people[2].guid));local q=Deliver()
@@ -267,7 +301,9 @@ for _,client in ipairs({"retail","forever"}) do
     Deliver();active=1
     local received=assert(A.Snapshot().profile)
     assert(received.appearance.title=="first" and received.appearance.background=="alliance")
+    assert(received.stats.details.dailyWins==2 and received.stats.details.dailyDuels==2 and received.stats.details.days==1)
     assert(received.appearance.effect=="frostfall" and #received.appearance.pins==3)
+    assert(not received.levelXP and not received.nextLevelXP and not answer.body:find("381",1,true))
     assert(received.duelLevel==4 and not received.totalXP and not answer.body:find("12345",1,true))
     assert(received.unranked==true and received.rating==nil and received.history==nil and received.stats.wins==2 and received.stats.winRate==1)
     assert(changes[1]==before+1)
@@ -281,6 +317,36 @@ for _,client in ipairs({"retail","forever"}) do
     targetVisible[1]=true;active=1;locked=true;assert(not A.RequestFor(people[2].guid) and #inbox==0)
     locked=false;combat=true;assert(not A.RequestFor(people[2].guid));combat=false
     simulated[1]=true;assert(not A.RequestFor(people[2].guid));simulated[1]=false
+    -- Reuse the shipped whisper adapters. Neither client targets the other.
+    targetVisible[1]=false
+    local observed={guid=people[2].guid,fullName=Route(2)}
+    local read=peers[2].CompetitivePreview.Local
+    local provisional=true
+    peers[2].CompetitivePreview.Local=function()
+        local data=read()
+        data.me=people[2].guid;data.current=2;data.peerEvidence=true;data.peerReason=nil
+        data.view={ProfileSummary=function(id,season)
+            assert(id==data.me and season==data.current)
+            return {rank={provisional=provisional},rating=1661,peakRating=1709}
+        end}
+        return data
+    end
+    for _,placingNow in ipairs({true,false}) do
+        provisional=placingNow
+        now=now+61;active=1
+        assert(A.RequestFor(people[2].guid,observed));Deliver()
+        local packet=Deliver();active=1
+        local shared=assert(A.Snapshot().profile)
+        if provisional then
+            assert(shared.unranked and not shared.rating and not packet.body:find("1661",1,true))
+        else
+            assert(shared.rating.season==2 and shared.rating.rating==1661 and shared.rating.peak==1709)
+        end
+        assert(not packet.body:find("1790000001",1,true) and not shared.history and not shared.matches)
+    end
+    peers[2].CompetitivePreview.Local=read
+    Fire(1,"PLAYER_ENTERING_WORLD");assert(not A.Cached() and not A.Snapshot().enabled)
+    targetVisible[1]=true
     now=now+3;assert(A.RequestFor(people[2].guid));assert(#inbox==1);A.Stop()
     assert(not peers[1].Communication.Send("V1","legacy","WHISPER",Route(2)))
     assert(not A.Snapshot().enabled and not A.Cached() and A.GetDiagnosticResources().pending==0)
@@ -342,8 +408,34 @@ do
     assert(packets[2]:sub(-#tail)==tail,"explicit zero counts, absent details and unranked marker must be preserved")
     now=108;model.unranked=false;Request("s1-e2-r1-u1-missing")
     assert(#packets==3 and not packets[3]:match("|U$"))
+    model.stats={wins=16000,losses=16000,unknown=768}
+    now=112;Request("s1-e2-r1-u1-d1-old")
+    assert(#packets==4 and not packets[4]:find("16000",1,true))
+    now=116;Request("s1-e2-r1-u1-d1-h-new")
+    assert(#packets==5 and #packets[5]<=237 and packets[5]:find("|H16000,16000,768",1,true))
+    model.stats.unknown=769
+    now=120;Request("s1-e2-r1-u1-d1-h-newer")
+    assert(#packets==6 and not packets[6]:find("16000",1,true))
 end
 print("Public profile unranked negotiation: PASS (old request, explicit zero counts, unknown status, packet bound)")
+
+-- Discarding competitive data must also release the opponent lookup.
+do
+    local handle=assert(io.open("addon/DuelsReimagined/UI/CompetitiveUI.lua"))
+    local src=handle:read("*a");handle:close()
+    src=src:gsub("\r\n","\n")
+    local slice=assert(src:match("do\nlocal retainedProfileIndex.-end %-%- retained profile address index"))
+    local U,bind=assert((loadstring or load)("local U,d={} local function Data()return d end\n"..slice.."\nreturn U,function(x)d=x end"))()
+    local weak=setmetatable({},{__mode="v"})
+    local d={client="retail",scope="LOCAL",matches={}}
+    for i=1,8192 do d.matches[i]={kind="standard",peer="Player-1-"..i,identity={fullName="Name"..i.."-Realm"}}end
+    weak[1]=d;bind(d)
+    assert(U.RetainedProfileIdentity("Player-1-1"))
+    d=nil;bind(nil)
+    collectgarbage("collect");collectgarbage("collect")
+    assert(weak[1]==nil,"the address index must release a discarded history")
+    print("Profile index cleanup: PASS (8192 matches)")
+end
 
 -- Exercise the shipped card lifetime functions without allocating WoW UI
 -- or changing the transport TTL. A visible receipt is a single detached view.

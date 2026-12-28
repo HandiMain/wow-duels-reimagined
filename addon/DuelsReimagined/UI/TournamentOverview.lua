@@ -162,6 +162,12 @@ function O.Project(p,hasListings)
         if not member.checkedIn then Metric(m,"Next Opponent","Not assigned yet") end
         return m
     end
+    if p.state=="unresolved" then
+        m.state="waiting";m.title="No winner";m.status="Match closed"
+        m.hint="Neither player advances. No loss was recorded."
+        m.primary="View Bracket";m.primaryAction="brackets";m.bottomButton="View Bracket";m.bottomAction="brackets"
+        return m
+    end
     local result=Results(v,member.guid)
     if p.scope=="TOURNAMENT" and v.state=="completed" and not p.finalized then
         m.state="waiting";m.title="Final result awaiting confirmation";m.status="Waiting for organizer finalization"
@@ -196,13 +202,16 @@ function O.Project(p,hasListings)
         local opponent=opponentName or "Opponent unavailable"
         local ready=p.scope=="SIMULATED" or p.assignmentStatus=="Both players ready" or p.observedDuel
         m.banner=p.observedDuel and "Duel in progress" or ready and "You are up next" or "Your match is ready - check with the organizer"
+        if p.awaitingResult or p.expiredReady then m.banner=p.assignmentStatus end
         m.bannerText=Tr(m.banner)
         m.status=ready and "Remain nearby and prepare for your call." or "Confirm your readiness with the organizer."
+        if p.awaitingResult then m.status="Wait for both results before dueling again."
+        elseif p.expiredReady then m.status="Ask the organizer to pause, resume and reassign this match." end
         m.hint="";m.primary="View Match Details";m.primaryAction="details"
         m.match={{label="Opponent",value=opponent,display=not opponentName and Tr("Opponent unavailable") or nil},{label="Round",value=RoundName(own.round,#v.rounds)},
             {label="Format",value="Best of "..v.bestOf},{label="Series",value=own.wins[first and 1 or 2].." - "..own.wins[first and 2 or 1]}}
         Metric(m,"Registration","Confirmed",true);Metric(m,"Check-In","Confirmed",true)
-        Metric(m,"Opponent",opponent,false,not opponentName and Tr("Opponent unavailable") or nil);Metric(m,"Match Status",p.observedDuel and "In progress" or ready and "Up next" or "Ready")
+        Metric(m,"Opponent",opponent,false,not opponentName and Tr("Opponent unavailable") or nil);Metric(m,"Match Status",(p.awaitingResult or p.expiredReady) and p.assignmentStatus or p.observedDuel and "In progress" or ready and "Up next" or "Ready")
         m.bottomButton="View Match";m.bottomAction="details"
         return m
     end
@@ -382,14 +391,7 @@ function O.New(parent,cb)
         end
         Bind(bottomButton,showAction and m.bottomButton or nil,showAction and not m.bottomDisabled and can(m.bottomAction),m.bottomAction,cb)
     end
-    function D.Show(m,w,can,localTest,refresh)
-        local base,wide,scale=ns.TournamentBrowse.Chrome.LayoutWidth(w,1100)
-        local gap=12;local bannerH=110;local mainW=wide and math.floor((base-gap)*.57) or base;local sideW=wide and base-mainW-gap or base
-        local midH=364;local sideH=(midH-gap)/2;local bodyY=bannerH+gap
-        local bottomY=bodyY+midH+(wide and 0 or 2*(sideH+gap))+gap
-        local hasEvent=m.event~=nil;local bottomH=hasEvent and (wide and 118 or 220) or 58
-        local total=bottomY+bottomH+(localTest and 43 or 0)
-        f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
+    local function LayoutBanner(m,base,bannerH)
         At(banner,f,0,0,base,bannerH)
         local bw=math.min(430,base*.25);At(l,banner,4,4,bw,bannerH-8);At(r,banner,base-bw-4,4,bw,bannerH-8)
         -- Center the visible title and icon together, not the icon at the
@@ -414,6 +416,16 @@ function O.New(parent,cb)
         At(bannerIcon,banner,base/2+shift-width/2-36,24,27,27)
         bannerIcon:SetShown(showIcon)
         Text(bannerText,banner,base*.20,60,base*.60,33,m.bannerText or Tr(m.banner),m.state=="upnext" and GREEN or C.text)
+    end
+    function D.Show(m,w,can,localTest,refresh)
+        local base,wide,scale=ns.TournamentBrowse.Chrome.LayoutWidth(w,1100)
+        local gap=12;local bannerH=110;local mainW=wide and math.floor((base-gap)*.57) or base;local sideW=wide and base-mainW-gap or base
+        local midH=364;local sideH=(midH-gap)/2;local bodyY=bannerH+gap
+        local bottomY=bodyY+midH+(wide and 0 or 2*(sideH+gap))+gap
+        local hasEvent=m.event~=nil;local bottomH=hasEvent and (wide and 118 or 220) or 58
+        local total=bottomY+bottomH+(localTest and 43 or 0)
+        f:SetScale(scale);At(f,parent,0,0,base,total);f:Show()
+        LayoutBanner(m,base,bannerH)
         At(main,f,0,bodyY,mainW,midH);At(mainIcon,main,20,15,59,52)
         Text(heading,main,91,9,mainW-104,37,Tr(m.heading))
         Text(desc,main,91,45,mainW-104,31,Tr(m.description))

@@ -88,8 +88,7 @@ function Search.HighlightTitle(title, query)
 end
 
 -- Search vocabulary is deliberately local and attached to existing destinations.
--- References: Polestar Core/Search.lua (match tiers), EllesmereUI_GlobalSearch.lua
--- (field relevance), Cinematic UI/Find.lua (typo tolerance). Independent implementation.
+-- Rank by match tier and field relevance, allowing for typos.
 local aliases={
     ["setting:duelHUDHideCombat"]="hide widget during pve combat widget disappeared slėpti valdiklį kovoje",
     ["setting:duelHUDEnabled"]="show hide widget missing disappeared valdiklis dingo",

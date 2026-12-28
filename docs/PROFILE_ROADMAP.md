@@ -46,3 +46,23 @@ User screenshot confirmed that opening the main window incorrectly displaced the
 
 ### P04.3 — Options placement and consistent addon presence
 Owner requested the Character Sheet/Inspect toggle under Interface rather than Integrations. Moved its single existing row into Interface / Window Behavior, including search destination; unchanged preference key, scope and default. Provider detection stays in Integrations. All six addon/provider headings now use the same Loaded (green), Not loaded (muted), or Unavailable (amber) labels; actual font matching, controller readiness and Horizon Insight remain described separately. Compatibility protection keeps its distinct operational statuses. References inspected: Polestar_Options/UI/Controls.lua lines 475–495 and UI/Presets.lua lines 290–318 (presence note separate from configuration); EllesmereUIOptions/EUI_Profiles_Options.lua lines 956–978 (consistent load-state label and color). No reference assets or code reused. Source regression added; prior CI failure remains a release blocker, this update does not claim to resolve it.
+
+### P04.4 — Character sidebar on Retail and Forever
+
+The owner approved the right-hand profile on both clients after trying the Forever outer button and floating card. This supersedes P04.1 for the player's own sheet. The existing Interface toggle controls the DR button and the external Inspect companion. Open the Character equipment tab, expand stats and click DR. Click again or choose a native sidebar button to return. Closing the sheet, disabling the option, inspecting someone else or entering combat dismisses the profile.
+
+The profile covers the stats area only. It shows the existing rank crest and tooltip, Duel Level and local XP progress, record, three achievement slots and Open My Profile. No change to public messages, saved format or gameplay. Other-player Inspect keeps its existing dock and explicit request.
+
+Reference review included Polestar's tab layout, TalentsForeverBook's outer button, EllesmereUI's Forever and Retail sheet layouts and Chonky's Retail sidebar. Only DR moves. Measure scaled visible controls on the sheet, pane, selector and native buttons, prefer the right gap and then the left, and hide if neither fits. A hidden or displaced native pane, a replacement sheet or unrelated screen overlays may prevent integration. Never reposition another addon's buttons or edit Blizzard's tab registry.
+
+Offline checks cover both layouts, a late or scaled button, nested controls, no space, displaced panes, XP privacy, empty progress, switching, Inspect, combat and settings. Live checks pending on both clients at different scales. Check gear and model visibility, GearQuest, the Talents book, scroll position, rank tooltip, pins and Open My Profile. Try collapsing and reopening stats, changing tabs, inspecting a player and returning from combat.
+
+### P04.5 — Profile sharing and cleanup audit
+
+Local checks cover both clients. A right-click on a player unit checks the same character again before using the observed address. Retail needs a confirmed realm. A second click during the three-second send cooldown keeps the first request alive. Inspect opens a labelled cached copy without starting a new request. An address lookup no longer keeps a discarded history snapshot alive. The rank tooltip now uses only the season in the received report.
+
+Sharing remains public on explicit request. The Inspect option controls the display only. Other players may receive equipped cosmetics, pins, Duel Level, aggregate records and a placed current-season rating and peak. An unfinished placement stays Unranked. Detailed aggregates can be omitted for space. The tests check that XP progress, individual matches and placement numbers stay private. Received information is for display and cannot award credit, update standings or unlock cosmetics.
+
+The live receipt lasts up to one minute and one cached copy lasts up to five minutes from receipt. An already open card holds its snapshot until closed. The reply limit remains one per three seconds, so simultaneous requests may need a retry. The hidden inspection rehearsal is isolated from live sharing and still awaits the earlier visual sign-off and removal.
+
+For the Retail two-player check, equip a title, border and three pins. Request from a party menu with neither player targeted, then change target during a request. Compare both profiles and the local history together. Test a rapid second click and a silent peer. Reopen the cached Inspect copy after one minute. Check combat, closing, reloading and a second character. Repeat on Forever later with surnames. Offline simulations do not establish live whisper delivery or artwork placement.

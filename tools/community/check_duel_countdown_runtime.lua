@@ -182,7 +182,7 @@ ns.CompetitiveLifecycle={GetSnapshot=function()return {duelMode="Ranked candidat
     GetRankedCountdownCycle=function()return snap.active and snap.active.id end}
 ns.DuelHUD={CachedConfrontationRating=function(guid)if guid=="Player-1-A" then return 1700 end end}
 local function RankedObserve(id,mode,round,outgoing)
-    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind=outgoing and "unclassified" or "standard",direction=outgoing and "outgoing" or "incoming",rankedWidget=outgoing==true,duelMode=mode,showdownRound=round,countdown=3,
+    snap={scope="LOCAL",state="accepted",reason="countdown_observed",active={id=id,kind=outgoing and "unclassified" or "standard",direction=outgoing and "outgoing" or "incoming",rankedWidget=outgoing==true and not round,widgetChallenge=outgoing==true,showdownSession=round and "agreed-series",duelMode=mode,showdownRound=round,countdown=3,
         player={guid="Player-1-A",metadata={name="Local Player",class="PRIEST"}},
         opponent={guid="Player-2-B",metadata={name="Actual Opponent",class="WARRIOR"}}},
         trace={{cycle=id,reason="countdown_observed",time=now}}}
@@ -201,6 +201,8 @@ Advance(now+1.01);assert(not vs:IsShown() and Text("1"))
 Advance(now+1.01);assert(not vs:IsShown() and Text("FIGHT!"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 RankedObserve(105,"showdown",1);assert(vs:IsShown() and Text("SHOWDOWN"))
+snap={scope="LOCAL",state="idle"};callback(snap)
+RankedObserve(158,"showdown",2,true);assert(vs:IsShown() and Text("SHOWDOWN"))
 snap={scope="LOCAL",state="idle"};callback(snap)
 RankedObserve(106,"unranked");assert(not vs:IsShown() and Text("3"))
 snap={scope="LOCAL",state="idle"};callback(snap)
@@ -644,7 +646,7 @@ local function RejectSamplesDuringResult()
     assert(R.BlocksNotifications() and R.GetDiagnosticResources().timers==before.timers)
 end
 RejectSamplesDuringResult()
-callback(snap);assert(resultRoot:IsShown() and R.BlocksNotifications() and Text("You defeated Test Opponent") and Text("Rating not confirmed") and Text("Not observed"))
+callback(snap);assert(resultRoot:IsShown() and R.BlocksNotifications() and Text("You defeated Test Opponent") and Text("Rating not confirmed") and Text("Not available") and Text("Damage dealt"))
 assert(Text("Duel duration: 00:28"))
 assert(R.GetWidgetResultHold(id)==true,"matching visible result holds widget")
 RejectSamplesDuringResult()
@@ -707,11 +709,22 @@ print("Duel result: PASS (simulated preview, observed result gate, deduplication
 -- The single result owner uses its existing timer and explicit scope.
 prefs.reduceMotion=true
 snap={scope="LOCAL",state="idle"}
+prefs.resultDuration="short"
+assert(R.ReadingTime(false)==3.3 and R.ReadingTime(true)==4.5)
+assert(R.PreviewShowdownFinale("won",3))
+Advance(now+5);assert(not R.IsShowdownFinaleVisible())
+prefs.resultDuration="extended"
+assert(R.ReadingTime(false)==8.3 and R.ReadingTime(true)==9.5)
+assert(R.PreviewShowdownFinale("lost",3))
+Advance(now+7);assert(R.IsShowdownFinaleVisible())
+Advance(now+3);assert(not R.IsShowdownFinaleVisible())
+prefs.resultDuration="normal"
 local recap=0
 assert(R.PreviewShowdownFinale("won",5,function()recap=recap+1 end))
 assert(R.IsShowdownFinaleVisible() and Text("SERIES VICTORY") and Text("BEST OF 5  ·  UNRANKED  ·  SIMULATED"))
 assert(not ns.Motion.GetRuntimeState().driver and R.GetDiagnosticResources().timers==1)
-Advance(now+4);assert(recap==1 and not R.IsShowdownFinaleVisible())
+Advance(now+4);assert(recap==0 and R.IsShowdownFinaleVisible())
+Advance(now+3);assert(recap==1 and not R.IsShowdownFinaleVisible())
 assert(R.PreviewShowdownFinale("lost",3) and Text("SERIES DEFEAT"))
 R.CancelShowdownFinale();assert(not resultRoot:IsShown())
 assert(not R.PreviewShowdownFinale("won",7))
@@ -726,7 +739,13 @@ complete.state="complete";complete.score=1;assert(not R.ShowShowdownFinale())
 complete.score=2;assert(R.ShowShowdownFinale() and Text("BEST OF 3  ·  UNRANKED"))
 assert(not Text("BEST OF 3  ·  UNRANKED  ·  PRIVATE TEST"),"real finale has no private-test caption")
 assert(not R.ShowShowdownFinale())
-Advance(now+4);assert(not R.ShowShowdownFinale())
+Advance(now+7);assert(not R.ShowShowdownFinale())
+complete.id="other-series";complete.score=1;complete.opponentScore=2
+complete.rounds={{outcome="lost"},{outcome="won"},{outcome="lost"}}
+combat=true
+assert(R.ShowShowdownFinale() and Text("SERIES DEFEAT"))
+assert(not R.PreviewShowdownFinale("won",3))
+combat=false;Advance(now+7);assert(not R.IsShowdownFinaleVisible())
 ns.ShowdownSession=nil
 assert(R.Preview("won") and Text("VICTORY"));Advance(now+6)
 prefs.reduceMotion=false
@@ -809,6 +828,17 @@ C_AddOns={IsAddOnLoaded=function()error("unexpected companion lookup")end,
 local state,count,fight=A.GetPackStatus()
 local victory,defeat=A.GetResultSoundCounts()
 assert(state=="ready" and count==127 and fight==5 and victory==10 and defeat==7)
+for _,name in ipairs({"Toy18","ToyStitches"}) do
+    local saved="pack:Heroes of the Storm/"..name
+    assert(A.IsAvailable(saved))
+    local choices,found=A.GetChoices(saved),0
+    for _,choice in ipairs(choices) do
+        if choice.label=="Toy18" or choice.label=="ToyStitches" then
+            assert(choice.key==saved and choice.label=="ToyStitches");found=found+1
+        end
+    end
+    assert(found==1)
+end
 prefs.duelCountdownVisual=true;prefs.duelCountdownSounds=true;prefs.duelFightSounds=true
 prefs.duelCountdownSoundPack="pack:Overwatch/Ana";prefs.duelFightSoundPack="fight:mortal_kombat"
 prefs.duelResultVisual=true;prefs.duelVictorySounds=true;prefs.duelDefeatSounds=true
@@ -877,6 +907,21 @@ do
     glyph.Paint("showdown","1",.4,true)
     assert(glyph.parent==host and root:IsShown()==liveShown and V.GetDiagnosticResources().timers==before)
     local ranked=V.CreateEmbeddedRanked(host)
+    for _,scale in ipairs({.75,1,1.35}) do
+        ranked:SetScale(scale)
+        for _,digit in ipairs({"3","2","1"}) do
+            for _,progress in ipairs({.05,.5,.95}) do
+                ranked.Paint(progress,digit,"impact")
+                local halo,number
+                for _,item in ipairs(frames) do
+                    if item.parent==ranked and item.numberHalo then halo=item.numberHalo end
+                    if item.parent and item.parent.parent==ranked and item.w==440 and item.h==200 then number=item end
+                end
+                assert(halo and number and number.point[2]==halo,"digit must follow its halo")
+                Point(number,0,0)
+            end
+        end
+    end
     ranked.Paint(.5);ranked.Paint(1)
     ranked.Paint(.5,"3","impact");ranked.Paint(1,"2","arcane");ranked.Paint(1)
     assert(ranked.parent==host and DuelsReimaginedConfrontation==vs)

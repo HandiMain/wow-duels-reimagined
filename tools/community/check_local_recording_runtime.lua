@@ -28,7 +28,7 @@ for _,client in ipairs({"forever","retail"}) do
             assert(loadfile(base..path))("DuelsReimagined",ns)
         end
         local S,L=ns.CompetitiveStorage,ns.CompetitiveLifecycle
-        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1797292800 and ns.CompetitiveScope.RankedReady())
+        assert(S.LocalRecordingEnabled() and S.PeerEpoch()==1798416000 and ns.CompetitiveScope.RankedReady())
         -- Explicitly exercise the disabled build contract in this offline namespace.
         S.PeerEpoch=function()return nil end
         S.MarkLoaded()
@@ -52,6 +52,24 @@ for _,client in ipairs({"forever","retail"}) do
     end
     local function Finish(cb,r)cb({scope="LOCAL",state="idle",last=r})end
     local S,L,cb,ns=Open(true,false,me)
+    do
+        local P=ns.PersonalHistory
+        local h=assert(P.OpenLocal(client,me,nil))
+        local expected=0
+        for i,v in ipairs({{-40,25},{-10,25},{-9,50},{-7,50},{-6,75},{-5,75},{-3,100},{-2,125},{0,125},{2,125},{6,125},{7,150},{10,150},{100,150}}) do
+            local r=Result(i);r.levelGap=v[1]
+            assert(h.Observe("run-1",r))
+            expected=expected+v[2]
+            assert(h.ReadDuelProgression().totalXP==expected)
+            assert(P.PossibleTotal(i,expected))
+        end
+        local reload=assert(P.OpenLocal(client,me,h.SavePaged()))
+        assert(reload.ReadDuelProgression().totalXP==expected)
+        assert(reload.ReadDuelProgression(nil,14).totalXP==14*125)
+        assert(P.OverflowXP({wins=2,winXP=175,losses=1})==275)
+        local invalid=Result(15);invalid.levelGap=255
+        assert(not reload.Observe("run-1",invalid))
+    end
     assert(S.ReadLocalHistory().overall.total==0 and S.ReadSessionStats().total==0)
     local initialProgress=assert(S.ReadDuelProgression())
     assert(initialProgress.totalXP==0 and initialProgress.level==1 and not initialProgress.meetsUnlockLevel)
@@ -180,19 +198,38 @@ for _,client in ipairs({"forever","retail"}) do
     assert(S.ReadDuelProgression().totalXP==2050)
     local pending=assert(H.OpenLocal(client,me))
     local agreement={scope="PEER",state="candidate",candidate=true,rankEligible=false,session="rp-a:rp-b"}
-    local rankedResult=Result(1);rankedResult.observedAt=1797292800
+    local rankedResult=Result(1);rankedResult.observedAt=1798416000
     assert(pending.Observe("run-1",rankedResult,agreement))
     assert(pending.ReadLocalRow(1).category=="pending" and pending.ReadDuelProgression().totalXP==125)
-    local duplicate=Result(2);duplicate.observedAt=1797292801
+    local duplicate=Result(2);duplicate.observedAt=1798416001
     assert(not pending.Observe("run-1",duplicate,agreement) and pending.ReadDuelProgression().totalXP==125)
     assert(H.OpenLocal(client,me,pending.SavePaged()).ReadDuelProgression().totalXP==125)
     local sim=assert(H.OpenSimulated(client,me,nil))
     assert(not sim.ReadDuelProgression())
+    local maximum=H.GetCapacity()
+    assert(maximum==32768)
+    do
+        -- A full old save with two credited XP-only cycles has room again.
+        DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
+        S,L,cb,ns=Open(true,false,me)
+        local old=assert(H.OpenLocal(client,me,nil,8192))
+        for i=1,8192 do assert(old.Observe("run-1",Result(i))) end
+        local first=S.BeginLocalRun()
+        local part=DuelsReimaginedCharacterDB.clients[client]
+        part.localHistory=old.SavePaged()
+        part.levelOverflow={wins=1,losses=1,run=1,cycle=8194}
+        assert(not S.RecordLocalObservation(first,Result(8194)))
+        local before=8192*125+225
+        assert(S.ReadDuelProgression().totalXP==before and not S.ReadDuelProgression().historyFull)
+        assert(S.RecordLocalObservation(first,Result(8195,nil,"lost")))
+        S,L,cb,ns=Open(false,true,me)
+        assert(S.ReadDuelProgression().totalXP==before+50 and #S.ReadLocalHistory().history==8193)
+    end
     local full=assert(H.OpenLocal(client,me))
     for i=1,H.GetCapacity() do assert(full.Observe("run-1",Result(i))) end
     local maxed=full.ReadDuelProgression()
-    assert(maxed.totalXP==8192*125 and maxed.completed==8192 and maxed.historyFull)
-    assert(not full.Observe("run-1",Result(8193)))
+    assert(maxed.totalXP==maximum*125 and maxed.completed==maximum and maxed.historyFull)
+    assert(not full.Observe("run-1",Result(maximum+1)))
     local reopened=assert(H.OpenLocal(client,me,full.SavePaged()))
     assert(reopened.ReadDuelProgression().totalXP==maxed.totalXP)
 
@@ -207,23 +244,23 @@ for _,client in ipairs({"forever","retail"}) do
     local part=DuelsReimaginedCharacterDB.clients[client]
     part.localHistory=full.SavePaged()
     assert(S.ReadDuelProgression().totalXP==maxed.totalXP)
-    local ok,why=S.RecordLocalObservation(run,Result(8193))
+    local ok,why=S.RecordLocalObservation(run,Result(maximum+1))
     assert(ok and why=="xp_only")
-    assert(not S.RecordLocalObservation(run,Result(8193)))
-    assert(not S.RecordLocalObservation(run,Result(8192)))
+    assert(not S.RecordLocalObservation(run,Result(maximum+1)))
+    assert(not S.RecordLocalObservation(run,Result(maximum)))
     assert(not S.RecordLocalObservation(run,flee))
-    assert(S.RecordLocalObservation(run,Result(8194,nil,"lost")))
+    assert(S.RecordLocalObservation(run,Result(maximum+2,nil,"lost")))
     assert(S.ReadDuelProgression().totalXP==maxed.totalXP+175)
-    local retreat=Result(8195,nil,"they_fled");retreat.endType="retreat"
+    local retreat=Result(maximum+3,nil,"they_fled");retreat.endType="retreat"
     assert(S.RecordLocalObservation(run,retreat) and not S.RecordLocalObservation(run,retreat))
-    local surrendered=Result(8196,nil,"fled");surrendered.endType="retreat"
+    local surrendered=Result(maximum+4,nil,"fled");surrendered.endType="retreat"
     assert(not S.RecordLocalObservation(run,surrendered))
     assert(S.ReadDuelProgression().totalXP==maxed.totalXP+200)
     S,L,cb,ns=Open(false,true,me)
     assert(S.ReadDuelProgression().totalXP==maxed.totalXP+200)
     assert(S.RecordLocalObservation(S.BeginLocalRun(),Result(1)))
     assert(S.ReadDuelProgression().totalXP==maxed.totalXP+325)
-    assert(#S.ReadLocalHistory().history==8192)
+    assert(#S.ReadLocalHistory().history==maximum)
     local extra=DuelsReimaginedCharacterDB.clients[client].levelOverflow
     extra.retreatWins=-1
     assert(not S.ReadDuelProgression())
@@ -288,7 +325,7 @@ print("Local recording: PASS (both mocked clients, native unranked, duplicates, 
 -- namespace. No simulated evidence or controls are present in the player UI.
 for _,client in ipairs({"forever","retail"}) do
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=nil,nil
-    local epoch=1797292800
+    local epoch=1798416000
     now=epoch-1
     GetServerTime=function()return now end
     GetCurrentRegion=function()return 3 end
@@ -315,7 +352,7 @@ for _,client in ipairs({"forever","retail"}) do
     assert(subs==3 and not L.CanCommunicate(),"future season must not exchange evidence")
     now=epoch-2
     assert(not S.CurrentPeerSchedule() and not L.CanCommunicate(),
-        "before rehearsal start must not open ranked exchange")
+        "before Season 1 must not open ranked exchange")
     assert(not S.OpenPeerNode())
     now=epoch-1
     local node,why=S.OpenPeerNode()
@@ -349,6 +386,10 @@ for _,client in ipairs({"forever","retail"}) do
     local savedA,savedC=DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB
     assert(S.CheckPeerIntegrity(now)=="PASS")
     assert(DuelsReimaginedCompetitiveDB==savedA and DuelsReimaginedCharacterDB==savedC)
+    local savedTime=now
+    assert(loadfile("tools/community/fixtures/PracticeEvidenceTests.lua"))(ns,me,"Player-2-BBB",epoch,function(t)now=t end)
+    now=savedTime
+    DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=savedA,savedC
     local legacyA={version=1,kind="account",clients={[client]={probe=3}}}
     local legacyC={version=1,kind="character",owner=me,clients={[client]={probe=7}}}
     DuelsReimaginedCompetitiveDB,DuelsReimaginedCharacterDB=legacyA,legacyC

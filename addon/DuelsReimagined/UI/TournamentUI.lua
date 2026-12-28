@@ -42,18 +42,6 @@ local function Panel(p,caption)
     return f
 end
 local function Header(f,w) TextAt(f.heading,f,12,6,w-24,28) end
-local function Button(p,label,key,primary)
-    local b=S.Action(p,label,"footer",{plate=primary and "hall" or "dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
-    b:SetScript("OnClick",function()
-        if ns.Navigation then
-            if ns.InterfaceAudio then ns.InterfaceAudio.UserClick("click") end
-            ns.Navigation.SelectKey("tournaments",key)
-        end
-    end)
-    BindText(b.label,label)
-    ns.Tooltips.Bind(b,function()return {title=Tr(label),detail=Tr("Open this tournament page.")}end)
-    return b
-end
 local title=Label(root,"TOURNAMENTS",27,C.pale)
 title:SetPoint("TOPLEFT",root,"TOPLEFT",70,-15)
 local emblem=root:CreateTexture(nil,"ARTWORK");U.PaintEmblem(emblem)
@@ -248,16 +236,6 @@ local function LayoutPrivate(model,w,y)
     end
     return height
 end
-local function Describe(ad)
-    local d=ad.draft
-    local times=T.GetSchedulePreview(d.startUTC,d.closeBefore)
-    local schedule=times and times.starts.." (your local time)" or d.startUTC.." UTC"
-    local deadline=times and times.closes or (d.closeBefore==0 and "At start (UTC)" or d.closeBefore.." minutes before start")
-    local levels=(d.minLevel>0 and tostring(d.minLevel) or "Any").." - "..(d.maxLevel>0 and tostring(d.maxLevel) or "Any")
-    return d.name.."\n"..d.location.."\n"..schedule.."\nRegistration closes: "..deadline..
-        "\nSingle elimination - Best of "..d.bestOf.."\nPlayers: "..ad.count.." / "..d.capacity..
-        "\nLevels: "..levels.."\nRules: "..(d.rules~="" and d.rules or "None specified")
-end
 local function RefreshHost()
     if hostView and not T.IsPageAvailable("host") then hostView.Hide() end
 end
@@ -368,6 +346,15 @@ local function LayoutPrivateBracket(w,top,privateProjection)
     subtitle:SetText(Tr("Organizer-reported bracket"))
     return h
 end
+local function LayoutCommunityHeader(w,session)
+    if privatePanel then privatePanel:Hide() end
+    if privateBack then privateBack:Hide() end
+    if session and session.IsActive() then communityNote:SetText(Tr("Tournament results do not affect rating.")) end
+    local showCommunity=active=="brackets"
+    community:SetShown(showCommunity)
+    local top=showCommunity and LayoutCommunity(w) or 0
+    return top
+end
 local function Layout()
     participantViews.shareSource=nil;participantViews.meetingSource=nil
     local w=math.max(1,scroll:GetWidth()-1)
@@ -383,12 +370,7 @@ local function Layout()
     local privateProjection=privateView and privateView.bracket and privateView
     local presentation=p or privateView
     if privateView then subtitle:SetText(Tr("Group tournament - No rating changes")) end
-    if privatePanel then privatePanel:Hide() end
-    if privateBack then privateBack:Hide() end
-    if session and session.IsActive() then communityNote:SetText(Tr("Tournament results do not affect rating.")) end
-    local showCommunity=active=="brackets"
-    community:SetShown(showCommunity)
-    local top=showCommunity and LayoutCommunity(w) or 0
+    local top=LayoutCommunityHeader(w,session)
     if active and pages[active] then
         local page=pages[active]
         page:ClearAllPoints()

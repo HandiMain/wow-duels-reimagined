@@ -119,7 +119,7 @@ def build_data(config: dict, issues: list, pulls: list, repo: str) -> dict:
     for issue in issues:
         if not isinstance(issue, dict) or "pull_request" in issue:
             continue
-        if issue.get("state") != "closed" or issue.get("state_reason") == "not_planned":
+        if issue.get("state") != "closed" or issue.get("state_reason") != "completed":
             continue
         labels = {x["name"].casefold() for x in issue.get("labels", [])
                   if isinstance(x, dict) and isinstance(x.get("name"), str)}

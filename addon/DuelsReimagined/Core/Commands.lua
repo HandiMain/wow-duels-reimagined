@@ -88,7 +88,8 @@ Register("diagnostics record","General","Start or stop a 60-second performance r
         Tell(L(ok and "Recording for 60 seconds. Reproduce the issue, then run a diagnostics scan." or why or "Performance recording is unavailable."))
     end
 end)
--- Temporary beta-only meter evidence. No automatic probe or gameplay writes.
+-- Present only when the offline test harness supplies a diagnostic adapter.
+if ns.DuelMeterResearch then
 Register("diagnostics meter","General",nil,function()
     if not SafeOpen() then return end
     local _,channel
@@ -106,29 +107,45 @@ Register("diagnostics meter","General",nil,function()
     end)
     Tell(why or (ok and "Meter diagnosis armed." or "Meter diagnosis unavailable."))
 end,nil,true)
-Register("diagnostics meter status","General",nil,function()
-    if not SafeOpen() then return end
-    local _,channel
-    if ns.UpdateNotices then _,channel=ns.UpdateNotices.GetBuild() end
-    local P=ns.DuelMeterResearch
-    if (channel~="beta" and channel~="dev") or not P then Tell("Meter diagnosis is unavailable on this build.");return end
-    Tell("Automatic meter: "..P.GetAutomaticStatus())
-    if ns.DuelResult and ns.DuelResult.GetMeterPresentationStatus then
-        Tell("Result fields: "..ns.DuelResult.GetMeterPresentationStatus())
-    end
-    local report=P.GetReport()
-    if type(report)=="string" then for line in report:gmatch("[^\n]+") do Tell(line) end end
-end,nil,true)
+end
 Register("hall","Competition","Open the Hall.",Page("hall","overview"))
 Register("profile","Competition","Open your Duelist Profile.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyProfile() then Tell(L("Your profile is unavailable right now.")) end
 end)
--- Temporary hidden visual rehearsal; normal public inspection remains unchanged.
-Register("inspect test","Competition",nil,function()
-    if SafeOpen() and EnsureWindow() then
-        if not ns.CompetitiveUI.OpenInspectionPreview or not ns.CompetitiveUI.OpenInspectionPreview() then Tell(L("Preview unavailable")) end
-    end
-end,nil,true)
+-- Public builds keep live spectator commands but no developer simulations.
+local function TestingBuild()
+    if not ns.UpdateNotices or not ns.UpdateNotices.GetBuild then return false end
+    local _,channel=ns.UpdateNotices.GetBuild()
+    return channel=="dev" or channel=="beta"
+end
+if TestingBuild() then
+    -- Read only the last automatic capture. Never arm a probe.
+    Register("diagnostics meter status","General",nil,function()
+        if not SafeOpen() then return end
+        local _,channel
+        if ns.UpdateNotices then _,channel=ns.UpdateNotices.GetBuild() end
+        local P=ns.DuelMeter
+        if (channel~="beta" and channel~="dev") or not P then Tell("Meter diagnosis is unavailable on this build.");return end
+        Tell("Automatic meter: "..P.GetAutomaticStatus())
+        if ns.DuelResult and ns.DuelResult.GetMeterPresentationStatus then
+            Tell("Result fields: "..ns.DuelResult.GetMeterPresentationStatus())
+        end
+        local report=P.GetReport()
+        if type(report)=="string" then
+            local latest
+            for line in report:gmatch("[^\n]+") do
+                if line:find("^Attempt ") then latest=line
+                elseif line:find("^Observed combat span:") or line:find("^Source above category:") or line:find("^DamageDone:") or line:find("^DamageTaken:") then Tell(line) end
+            end
+            if latest then Tell(latest) end
+        end
+    end,nil,true)
+    Register("inspect test","Competition",nil,function()
+        if SafeOpen() and EnsureWindow() then
+            if not ns.CompetitiveUI.OpenInspectionPreview or not ns.CompetitiveUI.OpenInspectionPreview() then Tell(L("Preview unavailable")) end
+        end
+    end,nil,true)
+end
 Register("titles","Competition","Browse your Duelist Titles.",function()
     if SafeOpen() and EnsureWindow() and not ns.CompetitiveUI.OpenMyTitles() then Tell(L("Your titles are unavailable right now.")) end
 end)
@@ -151,8 +168,10 @@ local function SpectatorCommand(mode)
         if not ok then Tell(L(why or "Preview unavailable")) end
     end
 end
-Register("spectate test","Competition","Start a simulated tournament spectator match.",SpectatorCommand("test"))
-Register("spectate replay","Competition","Restart the simulated spectator match.",SpectatorCommand("test"))
+if TestingBuild() then
+    Register("spectate test","Competition","Start a simulated tournament spectator match.",SpectatorCommand("test"))
+    Register("spectate replay","Competition","Restart the simulated spectator match.",SpectatorCommand("test"))
+end
 Register("spectate watch","Competition","Observe two manually selected players (target and focus).",SpectatorCommand("watch"))
 Register("spectate tournament","Competition","Watch the targeted tournament organizer.",function()
     if not SafeOpen() then return end
@@ -163,14 +182,16 @@ Register("spectate stop","Competition","Stop watching or testing.",function()
     if ns.TournamentHUD.CancelLocalSpectator() then ns.DuelHUD.Refresh() end
 end)
 
-Register("finale test","Competition","Preview the tournament awards ceremony.",function()
-    if not SafeOpen() then return end
-    local ok,why=ns.TournamentCeremony.Preview()
-    if not ok then Tell(L(why or "Preview unavailable")) end
-end)
-Register("finale stop","Competition","Close the temporary ceremony preview.",function()
-    ns.TournamentCeremony.StopPreview()
-end)
+if TestingBuild() then
+    Register("finale test","Competition","Preview the tournament awards ceremony.",function()
+        if not SafeOpen() then return end
+        local ok,why=ns.TournamentCeremony.Preview()
+        if not ok then Tell(L(why or "Preview unavailable")) end
+    end)
+    Register("finale stop","Competition","Close the temporary ceremony preview.",function()
+        ns.TournamentCeremony.StopPreview()
+    end)
+end
 Register("champions","Competition","Open the Hall of Champions.",Page("tournaments","champions"))
 Register("wargames","Competition","Open War Games.",Page("wargames","player"),function()return ns.Client.IsRetail() end)
 Register("hud","Interface","Toggle the Duel HUD.",function()

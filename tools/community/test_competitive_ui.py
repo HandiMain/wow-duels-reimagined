@@ -86,7 +86,8 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn('SOLO TEST - SIMULATED',ui)
         self.assertIn('Placement Matches',ui)
         self.assertIn('rules.PLACEMENT_CREDIT',ui)
-        self.assertIn('rules.MIN_RIVALS',ui)
+        self.assertIn('Rematches may count less',ui)
+        self.assertNotIn('Unique opponents: %d / %d',ui)
         self.assertNotIn('Voidreign',p)
         self.assertNotIn('function U.LowerRim(parent)',ui)
         self.assertIn('Style.MenuButton(button, section.key, section.label, menuOpts)',read("UI/Navigation.lua"))
@@ -106,7 +107,7 @@ class CompetitiveUI(unittest.TestCase):
         self.assertIn("DuelPlacementPanel.png",read("UI/Style.lua"))
         self.assertIn("PanelFadeMask.png",read("UI/Style.lua"))
         for token in ("DuelPlacementEffects.png",
-                      "Placement(d,p,d.current,true)","Unique opponents: ",
+                      "Placement(d,p,d.current,true)", "Rematches may count less",
                       "M.Fade(s.fill,1,.28)","M.Stop(s.fill,1);s.fill:Hide()",
                       "hall:HookScript(\"OnHide\"","placement.total/5",
                       "1-fraction,1","p.rank.provisional"):
@@ -125,7 +126,7 @@ class CompetitiveUI(unittest.TestCase):
         results=read("Core/ResultConfirmation.lua")
         transport=read("Core/Communication.lua")
         provider=read("UI/CompetitivePreview.lua")
-        for token in ("LOCAL_RECORDING_ENABLED=true","PEER_TEST_ENABLED=true","PEER_EPOCH=1797292800",
+        for token in ("LOCAL_RECORDING_ENABLED=true","RANKED_ENABLED=true","PEER_EPOCH=1798416000",
                       "function D.OpenPeerNode()","function D.CommitPeerNode(node)","stale_or_incomplete_evidence",
                       "OpenCompactPeer","function D.ReadLocalCapacity()"):
             self.assertIn(token,store)

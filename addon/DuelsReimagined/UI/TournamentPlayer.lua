@@ -83,7 +83,10 @@ function P.Project(p)
         m.record=won.." won / "..lost.." lost";m.step=4;m.state="progress"
         m.round=Round(lastRound,#(v.rounds or {}))
         m.result="In progress"
-        if (p.scope=="TOURNAMENT") and v.state=="completed" and not p.finalized then
+        if p.state=="unresolved" then
+            m.status="No winner";m.result="No winner";m.next="View bracket"
+            m.hint="Neither player advances. No loss was recorded.";m.timer="Closed";m.timerLabel="YOUR RESULT"
+        elseif (p.scope=="TOURNAMENT") and v.state=="completed" and not p.finalized then
             m.status="Final result awaiting confirmation";m.result="Pending";m.next="View the organizer log";m.hint="Rewards unlock after the final result is saved.";m.timer="Pending";m.timerLabel="FINAL RESULT"
         elseif v.state=="completed" and v.champion==own then
             m.status="Tournament champion";m.result="Champion";m.next="Congratulations!";m.hint="You've won the tournament. View the final bracket.";m.timer="Champion";m.timerLabel="FINAL RESULT"
@@ -95,7 +98,9 @@ function P.Project(p)
             m.opponent=r.opponent;m.opponentLevel=p.opponent and p.opponent.level
             m.status="Match ready";m.next="Get ready to duel";m.hint=private and "Check the organizer’s assignment and confirm readiness." or "Your match is assigned. Local test only."
             if private and p.assignmentStatus then m.status=p.assignmentStatus;m.next=m.status end
-            if p.offline and p.offline.match==r.id then
+            if p.awaitingResult then m.hint="Wait for both results before dueling again."
+            elseif p.expiredReady then m.hint="Ask the organizer to pause, resume and reassign this match."
+            elseif p.offline and p.offline.match==r.id then
                 m.status="Waiting for reconnect";m.next=m.status;m.hint=(private and "Organizer-reported reconnect time: " or "Simulated disconnect grace: ")..Clock(p.offline.remaining)
             elseif p.demo and p.demo.match==r.id then m.status="Simulated match in progress";m.next=m.status end
         elseif v.state=="disputed" then
@@ -129,9 +134,10 @@ function P.Project(p)
             else
                 Add("sync","Refresh Bracket",enabled,"Request pending or connection unavailable.")
                 if (p.held or v.state=="completed") and not p.finalized then Add("ack","Acknowledge Log",enabled,"Connection unavailable.")
-                elseif v.state=="disputed" and v.dispute and not v.dispute.confirmed then Add("consent-replay","Agree to Replay",enabled,"Connection unavailable.")
+                elseif v.state=="disputed" then
+                    if p.canConsentReplay then Add("consent-replay","Agree to Replay",enabled,"Connection unavailable.") end
                 elseif p.seat=="reported" then Add("report","Send Result",enabled,"Connection unavailable.")
-                elseif p.match and not p.held then
+                elseif p.match and not p.held and not p.awaitingResult and not p.expiredReady then
                     Add("offer","Check Assignment",enabled,"Connection unavailable.")
                     if p.offer then Add("ready","Confirm Readiness",enabled,"Connection unavailable.",true) end
                 end
@@ -305,6 +311,12 @@ function P.New(parent,callbacks)
             end
         end
     end
+    local function LayoutTimer(m,tw,contentY)
+        At(timerCard,f,0,contentY,tw,174)
+        At(la,timerCard,16,53,55,96);At(ra,timerCard,tw-71,53,55,96)
+        Text(clockLabel,timerCard,75,16,tw-150,36,Tr(m.timerLabel),C.pale,15)
+        Text(clock,timerCard,75,58,tw-150,93,Tr(m.timer),GOLD,26)
+    end
     local function PaintBody(p,m,base,wide,isMatch,isProgress,contentY,infoH,left,matchH,caption)
         timerCard:SetShown(not isMatch and not isProgress);nextCard:SetShown(not isMatch);progress:SetShown(isProgress)
         match:SetShown(isMatch);ready:SetShown(isMatch)
@@ -356,10 +368,7 @@ function P.New(parent,callbacks)
             Text(hint,nextCard,12,wide and 120 or 94,nw-24,wide and infoH-132 or 60,caption(m.hint),C.text,14)
         else
             local tw=wide and left or base;local nw=wide and base-left-12 or base
-            At(timerCard,f,0,contentY,tw,174)
-            At(la,timerCard,16,53,55,96);At(ra,timerCard,tw-71,53,55,96)
-            Text(clockLabel,timerCard,75,16,tw-150,36,Tr(m.timerLabel),C.pale,15)
-            Text(clock,timerCard,75,58,tw-150,93,Tr(m.timer),GOLD,26)
+            LayoutTimer(m,tw,contentY)
             At(nextCard,f,wide and left+12 or 0,wide and contentY or contentY+188,nw,wide and 174 or 148);Header(nextCard,nw)
             Text(nextText,nextCard,18,53,nw-36,42,Tr(m.next),GOLD,16)
             Text(hint,nextCard,18,99,nw-36,wide and 60 or 39,caption(m.hint),C.text,13)

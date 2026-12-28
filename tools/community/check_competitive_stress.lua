@@ -99,9 +99,12 @@ local function Profile(label,fn)
         label,ms,uncollected-before,retained-before))
     return value
 end
+assert(loadfile("tools/community/fixtures/GlickoTests.lua"))(ns,Profile,Equal)
 local epoch=100000
-local limit=ns.MatchLedger.GetCapacity()
-assert(limit==8192 and ns.PersonalHistory.GetCapacity()==8192 and ns.LeaderboardSync.GetPageLimit()==512)
+-- Keep the original full 8,192-ID replay, page, correction and rollback
+-- benchmarks comparable. Exercise the expanded PEER limit separately.
+local limit=ns.MatchLedger.GetCapacity("SIMULATED")
+assert(limit==8192 and ns.PersonalHistory.GetCapacity()==32768 and ns.LeaderboardSync.GetPageLimit()==8192)
 local function Record(client,i)
     local a="Player-1-"..string.format("%03d",(i-1)%64+1)
     local b="Player-1-"..string.format("%03d",(i+math.floor((i-1)/64))%64+1)
@@ -117,6 +120,26 @@ for _,client in ipairs({"forever","retail"}) do
     local sourceLedger=assert(ns.MatchLedger.OpenSimulated(client));local clocks={}
     for i=1,limit do local r=Record(client,i);assert(sourceLedger.Insert(r));local t=epoch+i*4000;clocks[r.id]={{t,t}} end
     local saved={version=1,scope="SIMULATED",client=client,rule=ns.CompetitiveRules.ID,ledger=sourceLedger.Save(),clocks=clocks}
+    do
+        local times={}
+        for id,pair in pairs(clocks) do times[id]=pair[1][1] end
+        local g=Profile(client.." / 8192 Glicko full replay",function()
+            return assert(ns.RatingEngine.ReplaySimulated(client,saved.ledger,times,ns.SeasonRules.GLICKO_ID,
+                {epoch=epoch,asOf=epoch+limit*4000}))
+        end)
+        assert(g.matched==limit and g.history[1] and g.rule==ns.SeasonRules.GLICKO_ID)
+        local build
+        for i=1,100 do
+            local name,v=debug.getupvalue(ns.CompetitiveStorage.ReadPeerView,i)
+            if name=="BuildCompetitiveView" then build=v;break end
+        end
+        local me=Record(client,1).player1
+        local view=Profile(client.." / 8192 Glicko read model",function()
+            return assert(build(client,me,{},g,g.schedule.asOf,{}))
+        end)
+        local summary=Profile(client.." / 8192 Glicko profile",function()return view.ProfileSummary(me,1)end)
+        assert(summary.stats.games==g.history[1].players[me].games)
+    end
     local source=assert(ns.LeaderboardSync.OpenSeasonSimulated(client,epoch,saved))
     -- Exercise the exact segmented PEER disk adapter at the existing cap.
     -- These are synthetic claims only, never actual peer observations.
@@ -137,13 +160,13 @@ for _,client in ipairs({"forever","retail"}) do
         local disk=Profile(client.." / "..limit.." peer IDs / segmented encode",function()return peer.SaveSegmented() end)
         assert(disk.count==limit)
         local reopen=Profile(client.." / "..limit.." peer IDs / segmented reopen",function()
-            return assert(ns.MatchLedger.OpenSegmentedPeer(client,disk))
+            return assert(ns.MatchLedger.OpenSegmentedPeer(client,disk,limit))
         end)
         assert(Equal(peer.SaveCompact(),reopen.SaveCompact()))
         local ok,why=reopen.Insert(Claim(limit+1));assert(not ok and why=="capacity")
         assert(Equal(disk,reopen.SaveSegmented()))
         local node=Profile(client.." / "..limit.." peer IDs / scoped node reopen",function()
-            return assert(ns.LeaderboardSync.OpenCompactSeasonPeer(client,epoch,disk,population,true))
+            return assert(ns.LeaderboardSync.OpenCompactSeasonPeer(client,epoch,disk,population,true,limit))
         end)
         local evidence=Profile(client.." / "..limit.." peer IDs / evidence view",function()
             local rows,clocks=node.ReadEvidence()
@@ -530,3 +553,4 @@ for _,client in ipairs({"forever","retail"}) do
     assert(Equal(a.Save(),b.Save()))
     print(string.format("%s: three peers, 384 unique matches, late outcome/clock disputes, relay, steady-state and exact audit; %d simulated packets; PASS",client,packetCount))
 end
+assert(loadfile("tools/community/fixtures/RankedCapacity.lua"))(ns,Equal)

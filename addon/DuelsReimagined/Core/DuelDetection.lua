@@ -215,12 +215,20 @@ local function Same(a,b)
     if a.first~=b.first then return false end
     return not a.realm or not b.realm or a.realm==b.realm
 end
+-- Keep unit levels local. A cursor, an unknown level or an inaccessible
+-- unit cannot be substituted with the current target's level.
+local levels=setmetatable({},{__mode="k"})
 local function Identity(unit)
     local raw=ns.Group.ReadPlayerIdentity(unit,true)
     if not raw then return nil end
     local n=Name(raw.fullName)
     if n then
         n.guid=raw.guid
+        if raw.guid and api.unitLevel then
+            local ok,value=pcall(api.unitLevel,unit)
+            value=ok and Plain(value)
+            if type(value)=="number" and value>=1 and value<=255 and value%1==0 then levels[n]=value end
+        end
         if api.scope=="LOCAL" and raw.guid and ns.Group.ReadCompetitiveIdentity then
             local ok,meta=pcall(ns.Group.ReadCompetitiveIdentity,unit,true)
             if ok and meta and meta.guid==raw.guid then n.metadata=meta end
@@ -269,7 +277,8 @@ local function Finalize(why,allowResult)
     local result=allowResult and d.result and d.finishSeen and not d.conflict
         and d.result or nil
     active,challenge=nil,nil
-    last={id=d.id,client=ns.Client.Kind(),scope=api.scope,
+    local mine,other=levels[d.player],levels[d.opponent]
+    last={id=d.id,levelGap=result and result.outcome=="won" and mine and other and other-mine or nil,client=ns.Client.Kind(),scope=api.scope,
         kind=d.kind,direction=d.direction,opponent=Copy(d.opponent),duelMode=d.duelMode,tournamentSession=d.tournamentSession,
         showdownSession=d.showdownSession,showdownRound=d.showdownRound,
         acceptedAt=d.acceptedAt,endedAt=Now(),
@@ -567,6 +576,17 @@ driver:SetScript("OnEvent",function(_,event,value,message)
     elseif event=="UI_INFO_MESSAGE" or event=="UI_ERROR_MESSAGE" then
         RequestFeedback(message or value,event=="UI_ERROR_MESSAGE")
     elseif event=="PLAYER_DEAD" or event=="UNIT_FLAGS" then
+        -- A fall or outside kill can leave neither native result event.
+        -- Allow the usual evidence window, then release the cycle as unknown.
+        -- A death by itself never decides the winner or awards XP.
+        if active and not suppressDeath and not active.waiting then
+            local peer=active.opponent
+            if event=="PLAYER_DEAD" then Await(active)
+            elseif value=="target" and peer and peer.guid and Dead("target")==true then
+                local id=Identity("target")
+                if id and id.guid==peer.guid then Await(active) end
+            end
+        end
         local c=challenge
         if c and c.direction=="outgoing" and not c.requestConfirmed and not active then
             local target=Identity("target")
@@ -727,7 +747,7 @@ local live = BuildDetector(ns,{
     hooksecurefunc=hooksecurefunc, StartDuel=StartDuel, issecretvalue=issecretvalue,
     canaccessvalue=canaccessvalue,issecrettable=issecrettable,
     countdown=DUEL_COUNTDOWN, knockout=DUEL_WINNER_KNOCKOUT, retreat=DUEL_WINNER_RETREAT,
-    inCombat=InCombatLockdown,interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
+    inCombat=InCombatLockdown,interactDistance=CheckInteractDistance,unitCombat=UnitAffectingCombat,unitLevel=UnitLevel,unitDead=UnitIsDeadOrGhost,requested=ERR_DUEL_REQUESTED,cancelled=ERR_DUEL_CANCELLED,
     mapID=C_Map and C_Map.GetBestMapForUnit,subZone=GetSubZoneText,noDueling=SPELL_FAILED_NO_DUELING,
     requestErrors={ERR_OUT_OF_RANGE,ERR_TOO_FAR_TO_INTERACT,ERR_UNIT_NOT_FOUND,ERR_GENERIC_NO_TARGET,
         ERR_INVALID_ATTACK_TARGET,ERR_PLAYER_DEAD,ERR_CLIENT_LOCKED_OUT,ERR_DUEL_IN_PROGRESS,

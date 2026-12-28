@@ -12,9 +12,9 @@
 | D04 | Add XP-earned Duel Level, unlock Ranked around Level 3; use useful Unranked experience to support future placements. | Owner idea and direction |
 | D05 | **Character-specific**, not account-wide. New characters must earn their own unlock and have their own history. | Owner explicitly overrode earlier account-wide suggestion |
 | D06 | No invasive anti-tampering/alt detection, intentionally traded wins are player responsibility; maintain ordinary data integrity and existing anti-farming rules. | Owner explicitly requested |
-| D07 | Knockout 125/50 XP, retreat 25/0 XP, Level 2 at 500 and Level 3 at 2,000. | RP03 revision |
+| D07 | Base knockout 125/50 XP, character-level adjustment for wins only, retreat 25/0 XP, Level 2 at 500 and Level 3 at 2,000. | RP03 revision |
 | D08 | Confirmed, eligible warmup results at 0.25 weight vs full rated credit; non-addon opponents earn XP but no shared seed. | Research recommendation, delegated tuning |
-| D09 | Five full-equivalent ranked placements, >=3 unique credited opponents; keep current shields/Ranked progress. | Preserve existing contract |
+| D09 | Five full placement credits against one or more opponents. Keep all repeat limits. | Owner correction during RP07 |
 | D10 | Master may be achievable after placements with convincing evidence; Grandmaster only with sustained ranked experience after placement. | Recommended, tune evidence policy |
 | D11 | Duel Level permanent and XP-earned both before and after placement, not season-reset; do not make high Duel Level itself grant high rank. | Recommended |
 | D12 | Owner granted full decision-making control to build system later and test together; resume after usage resets in new chat. | Explicit future authorization, documentation only now |
@@ -28,10 +28,10 @@ Make ordinary dueling rewarding, give each character preparation before competit
 
 ### State machine
 1. New character, Duel Level 1, total XP 0. Ordinary Unranked, native /duel, local history, normal sound, HUD and other previously unlocked features still available. No rank offer or ranked intent when locked. The addon must never block Blizzard's ordinary duel itself just because Ranked isn't unlocked.
-2. Level 2 at 500 total XP (4 knockout wins or 10 knockout losses); early milestone, no arbitrary new feature gate.
-3. Level 3 at 2000 total XP (16 knockout wins or 40 knockout losses); Ranked permanently unlocked for this character. Both peers must qualify independently and have existing compatible ranked exchange; one side preferring Unranked does not invalidate voluntarily accepted eligible Ranked challenge. If either is locked, show clear reason and allow Unranked instead; do not silently make accepted native challenge Ranked.
+2. Level 2 at 500 total XP (4 normal knockout wins or 10 knockout losses); early milestone, no arbitrary new feature gate.
+3. Level 3 at 2000 total XP (16 normal knockout wins or 40 knockout losses); Ranked permanently unlocked for this character. Both peers must qualify independently and have existing compatible ranked exchange; one side preferring Unranked does not invalidate voluntarily accepted eligible Ranked challenge. If either is locked, show clear reason and allow Unranked instead; do not silently make accepted native challenge Ranked.
 4. Ranked-ready, still Unranked emblem, 0/5 placements; optional qualifying warmup evidence provides initial estimate, neutral fallback if none. No numeric rating even after first win.
-5. Ranked placement in progress; 5 full-equivalent eligible confirmed matches and >=3 credited unique rivals. Candidate/unconfirmed/disputed/retreat results do not advance placement. Repeated/reduced evidence can require >5 actual fights. Match history labels Placement; preserve outcome, time and other ordinary permitted fields, not numbers/expected rank.
+5. Ranked placement in progress; 5 full credits from confirmed matches. One opponent is enough. Candidate/unconfirmed/disputed/retreat results do not advance placement. Repeated/reduced evidence can require >5 actual fights. Match history labels Placement; preserve outcome, time and other ordinary permitted fields, not numbers/expected rank.
 6. Final qualifying evidence committed and projection ready: reveal initial competitive rank + visible rating (only once per actual transition). No premature reveal when result pending, disabled, missing, stale or disputed. Respect existing result/countdown timer; rematch only when appropriate after countdown ends.
 7. Established Rank: normal Glicko competition ongoing, adaptability based on RD. Unranked still earns XP, never pushes existing competitive rating; ranked result earn XP exactly once via native validated observation, regardless of later peer settlement status. Lifetime Duel Level independent of seasons. Next season uses tuned rank carry/re-placement policy, not first-time warmup again and never resets Duel Level.
 
@@ -41,7 +41,7 @@ User first called this account level then explicitly changed to character-level.
 
 | Validated native outcome | Lifetime XP | Notes |
 |---|---:|---|
-| Ordinary 1v1 knockout won | 125 | Full reward |
+| Ordinary 1v1 knockout won | 25–150 | 125 at equal or close character levels |
 | Ordinary 1v1 knockout lost | 50 | Reduced completion reward |
 | Opponent retreated or forfeited | 25 | Requires a confirmed native retreat result |
 | You retreated or forfeited | 0 | No XP for surrender |
@@ -53,7 +53,9 @@ User first called this account level then explicitly changed to character-level.
 | Ranked requested but not agreed / times out | Same as above if ordinary result valid | A valid played duel still participation |
 | Showdown | No series bonus. Each genuine ordinary 1v1 round may earn once only if already canonically recorded as ordinary valid knockout; otherwise exclude. Review mode normalization before locking rule. | No added series result duplication |
 
-No XP from chat, damage/healing, time played, cast counts, class, gear, equipment, player level, match length, consumables, non-duel activities, XP stored by other addons, rank, challenges, win streak multipliers, match sync, season reset, or payment. Fast legitimate duel still counts; no duration floor. Neither repeat partner nor no-addon opponent prevents ordinary XP. Do not require win quota or verified addon presence to unlock. Unique rivals remain competition/evidence requirements, not additional Level 3 grind.
+For new knockout wins only, read both WoW character levels from identified units. Use 125 XP if either level is unavailable. A win against a character 3–4, 5–6, 7–9 or 10+ levels lower awards 100, 75, 50 or 25 XP respectively. A win against a character at least 7 levels higher awards 150 XP. All other wins award 125 XP. Duel Level, placement credit, rating and the starting skill estimate do not enter that calculation. The level difference stays local. Preserve earlier XP on reload.
+
+No XP from chat, damage/healing, time played, cast counts, class, gear, equipment, match length, consumables, non-duel activities, XP stored by other addons, rank, challenges, win streak multipliers, match sync, season reset, or payment. Fast legitimate duel still counts; no duration floor. Neither repeat partner nor no-addon opponent prevents ordinary XP. Do not require win quota or verified addon presence to unlock. Separate skill confidence and repeat limits still apply.
 
 | Level | Cumulative XP | Proposed meaning |
 |---|---:|---|
@@ -97,7 +99,7 @@ Candidate:
 ## 6. Player-facing UI requirements (design before code)
 
 No final design image has been approved for this new feature. Do not treat prior inline illustrative XP bars as in-game concepts. Generate an original realistic in-game concept using current approved Hall/profile visuals and shared components and revise with owner. Keep emblem/art identity intact and match unified font (no Morpheus). Prefer minimal text, no duplicate page/menu, no new clutter.
-- Hall: show Duel Level and compact XP progress in a visually appropriate approved region; while locked, existing Unranked emblem remains, show requirement near competitive entry point. After unlock, placement shields unchanged, current placement count and unique rivals visible, no numeric skill. Avoid duplicate redundant headings.
+- Hall: show Duel Level and compact XP progress in a visually appropriate approved region; while locked, existing Unranked emblem remains, show requirement near competitive entry point. After unlock, placement shields unchanged, credited placement progress and a rematch reminder visible, no numeric skill. Avoid duplicate redundant headings.
 - My Profile: permanent Duel Level, total/next-level progress and optional concise tooltip explaining which duels award XP. Other-player inspect: optional public Duel Level (privacy/availability review and concept approval; no full XP history exported). No public display of hidden skill/RD. Player can still open personal history.
 - Widget: locked Ranked control hidden if irrelevant or disabled with clear “Unlock Ranked at Duel Level 3” and progress; selected target locked reason distinct from own; avoid mislabel “addon not detected” when compatible peer not eligible. No automatic preference flip across accounts. Native and Unranked always available. “Ranked available” notification only after actual accepted XP change, not reload, use existing notification owner and preferences per project.
 - Duel result: show XP award subtly if owner approves (even if rank locked, result pending or damage unavailable; independent from meter). Do not extend result duration or add a new animation/control that interrupts real test flow. On placement completion reveal rank once after trusted commit, use existing rank-up/result system. Hide rematch while existing countdown/freeze still active, keep original rematch mode.

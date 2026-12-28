@@ -31,8 +31,25 @@ local function Encode(page)
     end
     return #rows==0 and '-' or table.concat(rows,'/')
 end
-local function Decode(body,client,token,page,total,scope,population)
+local function EncodeDelta(page)
+    if page.scope~="PEER" or not page.population then return Encode(page) end
+    local rows={}
+    for i,e in ipairs(page.entries) do rows[i]=e.id.."~"..ns.ResultConfirmation.PackPeer(e.records) end
+    return "!"..table.concat(rows,"/")
+end
+local function Decode(body,client,token,page,total,scope,population,delta)
     local p={version=1,scope=scope,client=client,rule='elo-trial-2',token=token,index=page,total=total,entries={},population=population}
+    if delta and scope=="PEER" and population and body:sub(1,1)=="!" then
+        local rows=Split(body:sub(2),"/")
+        if #rows>16 then return nil end
+        for i,row in ipairs(rows) do
+            local id,value=row:match("^([^~]+)~([^~]+)$")
+            local records=ns.ResultConfirmation.UnpackPeer(client,id,value)
+            if not records then return nil end
+            p.entries[i]={id=id,records=records,clocks=ns.LeaderboardSync.PeerClocks(records)}
+        end
+        return p
+    end
     if body=='-' then return p end
     local rows=Split(body,'/');if #rows>16 then return nil end
     for _,row in ipairs(rows) do
@@ -139,7 +156,7 @@ local function Frames(node,client,body,rev,context,audit,sender,now)
         if mode=='delta' then page,why=node.ExportDeltaPage(token,group,expected,index)
         else page,why=node.ExportPage(token,index) end
         if not page then return nil,why or 'page' end
-        total=page.total;data=Encode(page)
+        total=page.total;data=mode=="delta" and EncodeDelta(page) or Encode(page)
         if rev=='2' then
             data=context..'|'..(mode=='delta' and ('D|'..spec..'|') or '')..data
         end
@@ -173,7 +190,8 @@ function P.NewRequester(client,node,prefix)
         local body='Q|'..rev..'|'..client..'|'..token..'|'..page..suffix..context
         if not Safe(body) then return nil,'capacity' end
         pending={peer=peer,page=page,token=token,deadline=now+TTL,last=now,parts={},received=0,
-            mode=mode,group=group,expected=expected,spec=spec,auditTotal=auditTotal}
+            mode=mode,group=group,expected=expected,spec=spec,auditTotal=auditTotal,
+            stale=mode=='delta' and 'N'..body:sub(2) or nil}
         return body
     end
     function D.Begin(peer,page,now) return Begin(peer,page,now,'page') end
@@ -207,6 +225,12 @@ function P.NewRequester(client,node,prefix)
         if not Time(now) or D.Status(now)~='waiting' then return false,'no_request' end
         local q=pending
         if now<q.last or sender~=q.peer or not Safe(body) then return false,'sender_or_packet' end
+        -- A peer may have merged our records since its summary was sent.
+        -- An exact refusal carries no evidence and cannot complete a page.
+        if q.stale==body and q.received==0 then
+            pending=nil
+            return true,'delta_changed'
+        end
         local k,t,p,total,i,n,data=body:match('^R|'..rev..'|(%a+)|([%w%-]+)|(%d+)|(%d+)|(%d+)|(%d+)|(.+)$')
         p=Integer(p,MAX_PAGE);total=Integer(total,MAX_PAGE);i=Integer(i,MAX_PARTS);n=Integer(n,MAX_PARTS)
         if k~=client or t~=q.token or p~=q.page or not total or p>total or not i or not n or i>n
@@ -253,7 +277,7 @@ function P.NewRequester(client,node,prefix)
             if payload:sub(1,#header)~=header then return false,'delta_context' end
             payload=payload:sub(#header+1)
         end
-        local page=Decode(payload,client,q.token,q.page,total,scope,node.GetPopulation and node.GetPopulation())
+        local page=Decode(payload,client,q.token,q.page,total,scope,node.GetPopulation and node.GetPopulation(),q.mode=="delta")
         if not page then return false,'decode' end
         if q.mode=='delta' and not ns.LeaderboardSync.ValidateDeltaPage(q.group,q.expected,page) then
             return false,'delta_page'
@@ -267,16 +291,28 @@ function P.NewRequester(client,node,prefix)
 end
 -- One bounded frozen response; caller injects recognized peer identity and time.
 -- Pull-based pacing only, no background timers, no game API.
-function P.NewResponder(client,node)
+function P.NewResponder(client,node,background)
     if not Client(client) then return nil end
     local rev,context=Context(client,node);if not rev then return nil end
     local D,stream,lastStart,audit={},nil,nil,nil
     function D.Cancel() stream=nil;audit=nil end
-    function D.Begin(body,sender,expected,now)
+    function D.Begin(body,sender,expected,now,notifyStale)
         if not Time(now) or not Guid(sender) or sender~=expected then return false,'sender' end
         if stream and now>=stream.deadline then stream=nil end
         if stream or (lastStart and now-lastStart<2) then return false,'busy' end
+        if background then
+            local _,_,mode=ParseRequest(body,client,rev,context)
+            if mode=="summary" and not node.PrepareDelta(64) then
+                stream={summary=body,next=1,at=now,deadline=now+TTL,peer=sender}
+                lastStart=now
+                return true
+            end
+        end
         local frames,why,nextAudit=Frames(node,client,body,rev,context,audit,sender,now)
+        if not frames and why=='stale_group' and notifyStale and Scope(node)=='PEER' then
+            -- Only echo a validated request to its owner at normal response pacing.
+            frames={'N'..body:sub(2)}
+        end
         if not frames then return false,why end
         audit=nextAudit
         stream={frames=frames,next=1,at=now,deadline=now+TTL,peer=sender};lastStart=now;return true
@@ -285,6 +321,12 @@ function P.NewResponder(client,node)
         if not stream or not Time(now) then return nil,'idle' end
         if now>=stream.deadline then stream=nil;return nil,'expired' end
         if now<stream.at then return nil,'paced' end
+        if stream.summary then
+            if not node.PrepareDelta(64) then return nil,"paced" end
+            stream.frames=Frames(node,client,stream.summary,rev,context,nil,stream.peer,now)
+            if not stream.frames then stream=nil;return nil,"invalid_summary" end
+            stream.summary=nil;audit=nil
+        end
         local s=stream;local body=s.frames[s.next];s.next=s.next+1;s.at=now+GAP
         if s.next>#s.frames then stream=nil end
         return body,s.peer
@@ -293,7 +335,17 @@ function P.NewResponder(client,node)
 end
 -- One explicit, caller-driven catch-up session. No send API, timer or
 -- automatic peer selection. Retain valid merged pages on retry/cancel.
-local function NewCatchup(client,node,prefix,peer,mode)
+-- A hint, never a receipt. Recompare all groups on each session and
+-- resume only an acknowledged page of the identical advertised group.
+local function Cursor(book,key)
+    for i,item in ipairs(book) do
+        if item.key==key then table.remove(book,i);table.insert(book,1,item);return item end
+    end
+    local item={key=key,group=1}
+    table.insert(book,1,item);book[9]=nil
+    return item
+end
+local function NewCatchup(client,node,prefix,peer,mode,book)
     if not Guid(peer) or (mode~='delta' and mode~='audit') or not node.GetSeasonEpoch() then return nil end
     local q=P.NewRequester(client,node,prefix);if not q then return nil end
     local D={}
@@ -301,6 +353,10 @@ local function NewCatchup(client,node,prefix,peer,mode)
     local task=mode=='delta' and 'summary' or 'audit_start'
     local requests,restarts,rounds,pages=0,0,0,0
     local plan,groupIndex,pageIndex,audit
+    local cursor
+    if book and mode=="delta" and node.GetPopulation and node.GetPopulation() then
+        cursor=Cursor(book,table.concat({client,node.GetPopulation(),node.GetSeasonEpoch(),peer},"|"))
+    end
     local comparedRevision
     local last,due=0,0
     local function Restart(now)
@@ -356,12 +412,30 @@ local function NewCatchup(client,node,prefix,peer,mode)
             elseif #value.pulls==0 or rounds>=3 then state='differences_remaining';comparedRevision=node.GetEvidenceRevision()
             else
                 rounds=rounds+1;plan=value;groupIndex=1;pageIndex=1;task='delta'
+                if cursor then
+                    local n=ns.LeaderboardSync.GetGroupCount()
+                    table.sort(plan.pulls,function(a,b)
+                        return (a.group-cursor.group)%n<(b.group-cursor.group)%n
+                    end)
+                    local g=plan.pulls[1]
+                    if cursor.spec==ns.LeaderboardSync.DeltaGroupSpec(g.group,g.expected)
+                        and cursor.page<=g.pages then pageIndex=cursor.page end
+                end
             end
             due=now+2
-        elseif why=='page_complete' then
-            pages=pages+1;pageIndex=pageIndex+1
+        elseif why=='page_complete' or why=='delta_changed' then
+            if why=='delta_changed' then
+                -- Skip the obsolete group until the mandatory fresh comparison.
+                pageIndex=plan.pulls[groupIndex].pages+1
+            else pages=pages+1;pageIndex=pageIndex+1 end
             if pageIndex>plan.pulls[groupIndex].pages then
                 groupIndex=groupIndex+1;pageIndex=1
+            end
+            if cursor then
+                local g=plan.pulls[groupIndex]
+                cursor.group=g and g.group or 1
+                cursor.spec=g and ns.LeaderboardSync.DeltaGroupSpec(g.group,g.expected)
+                cursor.page=pageIndex
             end
             if groupIndex>#plan.pulls then task='summary';plan=nil end
             due=now+2
@@ -381,7 +455,9 @@ function P.NewCatchupSimulated(client,node,prefix,peer,mode)
     if Scope(node)~="SIMULATED" then return nil end
     return NewCatchup(client,node,prefix,peer,mode)
 end
-function P.NewCatchupPeer(client,node,prefix,peer,mode)
+local resumes=setmetatable({},{__mode="k"})
+function P.NewCatchupPeer(client,node,prefix,peer,mode,book)
     if Scope(node)~="PEER" then return nil end
-    return NewCatchup(client,node,prefix,peer,mode)
+    if not book then resumes[node]=resumes[node] or {};book=resumes[node] end
+    return NewCatchup(client,node,prefix,peer,mode,book)
 end

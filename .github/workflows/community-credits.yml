@@ -1,11 +1,10 @@
 name: Community credits
 
 # Source of truth: closed verified bug reports, merged PRs, and curated names.
-# Issue/PR/schedule triggers are effective after this workflow is approved on
-# the default branch. It always updates develop, never main.
+# Review the verified patch with the next release. No unattended branch writes.
 on:
   push:
-    branches: [develop]
+    branches: [main]
     paths:
       # Every addon subsystem change must run Lua + contract regression
       # checks; no hand-maintained partial list of individual Lua files.
@@ -26,7 +25,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   issues: read
   pull-requests: read
 
@@ -44,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'develop' }}
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
           persist-credentials: true
           fetch-depth: 0
 
@@ -71,13 +70,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/community/generate_credits.py
 
-      - name: Verify and commit changed credits to develop
+      - name: Verify a credits update against main
         run: |
           set -euo pipefail
-          git fetch origin develop
+          git fetch origin main
           validated_sha="$(git rev-parse HEAD)"
-          if [[ "$validated_sha" != "$(git rev-parse origin/develop)" ]]; then
-            echo "Validated commit is no longer develop HEAD; do not write credits from it."
+          if [[ "$validated_sha" != "$(git rev-parse origin/main)" ]]; then
+            echo "Main advanced. Skip the stale credits candidate."
             exit 0
           fi
           if git diff --quiet -- addon/DuelsReimagined/Community/Credits.lua; then
@@ -94,12 +93,13 @@ jobs:
           evidence_dir="$RUNNER_TEMP/duels-release-evidence/credits-candidate"
           mkdir -p "$evidence_dir"
           python3 tools/community/preflight.py --baseline-ref "$validated_sha" --evidence-dir "$evidence_dir" 2>&1 | tee "$evidence_dir/preflight.log"
-          git fetch origin develop
-          if [[ "$validated_sha" != "$(git rev-parse origin/develop)" ]]; then
-            echo 'Develop changed during candidate verification; do not push credits.'
+          git fetch origin main
+          if [[ "$validated_sha" != "$(git rev-parse origin/main)" ]]; then
+            echo 'Main advanced during verification. Skip the stale credits candidate.'
             exit 0
           fi
-          git push origin HEAD:develop
+          git diff --binary "$validated_sha" HEAD -- addon/DuelsReimagined/Community/Credits.lua > "$evidence_dir/credits.patch"
+          echo "Review credits.patch before the next release. Regenerate the build identity on the target tree." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain exact-build verification evidence
         if: ${{ always() }}

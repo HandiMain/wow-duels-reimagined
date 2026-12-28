@@ -661,12 +661,19 @@ do
         view=history.ReadDuelProgression()
         local detail=Scan("PASS","Duel Level requirement pending.")
         Check(detail:find("Qualifying duels: 0/0",1,true) and detail:find("Total XP: 0",1,true),"known zero")
+        for _,case in ipairs({{1,25},{1,50},{1,100},{1,125},{2,175},{3,150},{2,75},{1,75},{1,150},{1,175,false},{1,76,false},{1,0,false},{2,25,false}}) do
+            view=H.ProjectDuelLevel(case[2])
+            view.state="ready";view.scope="LOCAL";view.completed=case[1];view.historyUsed=case[1]
+            view.historyLimit=H.GetCapacity();view.historyFull=false
+            if case[3]==false then Scan("FAIL","Character progression is inconsistent.")
+            else Scan("PASS","Duel Level requirement pending.") end
+        end
         view=H.ProjectDuelLevel(2000)
         view.state="ready";view.scope="LOCAL";view.completed=16;view.historyUsed=18
         view.historyLimit=H.GetCapacity();view.historyFull=false;view.owner="PrivateCharacter"
         detail=Scan("PASS","Duel Level requirement met.")
         Check(detail:find("Qualifying duels: 16/18",1,true) and detail:find("Total XP: 2000",1,true),"local progress counts")
-        view.completed=15
+        view.completed=13
         Scan("FAIL","Character progression is inconsistent.")
         view.completed=16
         view.historyUsed=view.historyLimit;view.historyFull=true

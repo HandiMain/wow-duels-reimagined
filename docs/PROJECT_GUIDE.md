@@ -1,10 +1,24 @@
 # Duels Reimagined project guide
 
-## Where to resume · 20 December 2026
+## Release priority · feature freeze
 
-**Resume unfinished XP testing (RP03).** The feature is implemented on develop. Live verification is incomplete. Keep RP04 pending. Use the [ranked progression roadmap](RANKED_PROGRESSION_ROADMAP.md) for the current XP curve, visibility rules and test cases. The [RP01 and RP02 notes](RANKED_PROGRESSION_RP01.md) explain the earlier work.
+Handi paused new features across the entire addon until after the first release. Prioritize testing, fixing confirmed problems and preparing the release. Keep new ideas in [IDEAS.md](IDEAS.md) for later. If an existing system could benefit substantially from a change like the Ranked overhaul, explain the benefit and agree on the scope with Handi before starting it. Keep routine checks focused to conserve usage.
 
-On two PCs with matching builds, compare characters at different levels. Check the Hall, widget and My Profile, then swap targets and inspect each other. Confirm Ranked stays locked until both players qualify. Check that hiding widget levels leaves the requirement intact. After a qualifying duel against a non-user, reload and verify that XP stays with the correct character.
+## Release preparation · 28 December 2026
+
+Season 1 starts December 28 at 00:00 UTC. The owner confirmed the Retail meter check. Combat Review remains postponed. Use the launch entry in RELEASE_VERIFICATION.md for remaining checks. The local main-based Community workflow is staged for promotion with the code. Review and include verified credits before tagging. Continue local testing on develop. Do not publish from an unverified working tree.
+
+## Earlier test queue · 21 December 2026
+
+**RP06 is implemented locally. Start with the Retail Studio preview in [RP06-RETAIL](RELEASE_VERIFICATION.md).** New players start at 1,000. Only confirmed Ranked results with credit adjust skill. Practice-based starting ratings are deferred. Keep laptop delivery and in-game tests for later. Use `./Verify.ps1 -LocalOnly` while working locally. The following checklist is for when live testing resumes.
+
+**First check the Retail result banner.** Repeat the one-sided duel on both PCs and compare damage and healing with the native meter. See [H06-RETAIL](RELEASE_VERIFICATION.md). Then continue RP04.
+
+**Resume RP04 — Retail practice testing.** Handi confirmed Retail XP, the Level 3 lock in both directions and the unlock on both PCs. Test the new Unranked confirmation on matching builds using [RP04-RETAIL](RELEASE_VERIFICATION.md) and the [ranked progression roadmap](RANKED_PROGRESSION_ROADMAP.md). Then test [RP05 Glicko-1](RANKED_PROGRESSION_RP05.md) on matching builds. Practice stays local and the live starting estimate stays neutral. Finish Retail testing before live Forever testing.
+
+Use matching builds on two PCs. Run `Verify.ps1` on develop, wait for the verified Retail folder to sync, then reload both clients. Retain the remaining RP03 regression cases, including Inspect, widget visibility, no-addon XP, retreat awards, reload and character isolation. See the [release register](RELEASE_VERIFICATION.md) for evidence limits.
+
+Remind Handi which mode suits the next step. Use Astra Light for quick questions and routine play tests, Astra High for design, development and tricky debugging. Explain changes in plain player language.
 
 ## Working documents
 

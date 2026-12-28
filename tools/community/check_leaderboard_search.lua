@@ -66,6 +66,40 @@ local function Measure(fn)
     return (os.clock()-start)*10
 end
 for _,client in ipairs({"forever","retail"}) do
+    do
+        -- Two readers with different knowledge of the same top player.
+        local players,ids=Dataset(6)
+        local now,day=1800000000,86400
+        local function id(i)return string.format("Player-1-%05d",i) end
+        local function change(i,j,age)
+            return {winner=id(i),loser=id(j),time=now-age,season=2,weight=4,gain=2,loss=2,winnerAfter=1010,loserAfter=998}
+        end
+        local changes={change(6,5,30*day),change(4,3,15*day),change(2,1,15*day-1)}
+        local replay={season=2,players=players,changes=changes,history={[1]={players=players}}}
+        local function reader(me,t)
+            return assert(factory(client,id(me),{},replay,t or now,ids,"PEER"))
+        end
+        local a=reader(4)
+        local list=a.Leaderboard(2,0,20,"","rating","active")
+        assert(list.total==4 and list.knownRanked==6 and list.rows[1].position==1)
+        assert(list.rows[1].daysAgo==15 and list.rows[4].daysAgo==14)
+        assert(a.BoardStanding(2,"active").position==1 and a.BoardStanding(2,"all").position==3)
+        assert(not reader(6).BoardStanding(2,"active"))
+        assert(reader(6,now-1).BoardStanding(2,"active").daysAgo==29)
+        assert(a.Leaderboard(1,0,20,"","rating","active").total==6)
+        assert(a.Leaderboard(2,0,20,"Duelist6","wins","active").total==0)
+        assert(a.Leaderboard(2,0,20,"Duelist6","wins","all").rows[1].daysAgo==30)
+        assert(a.Leaderboard(2,1,1,"","rating","active").rows[1].position==2)
+        assert(a.ProfileSummary(id(4),2).position==3 and a.ProfileSummary(id(6),2).rating==players[id(6)].rating)
+        assert(not a.Leaderboard(2,0,10,"","rating","invalid"))
+        changes[4]=change(6,1,10)
+        local b=reader(4)
+        assert(b.BoardStanding(2,"active").position==2 and a.BoardStanding(2,"active").position==1)
+        changes[1],changes[4]=changes[4],changes[1]
+        local merged=reader(4)
+        assert(Equal(merged.Leaderboard(2,0,20,"","rating","active"),b.Leaderboard(2,0,20,"","rating","active")))
+        assert(reader(6,now+31*day).Leaderboard(2,0,20,"","rating","active").total==0)
+    end
     for _,n in ipairs({100,1000,3000}) do
         local players,ids,rows=Dataset(n)
         local past,pastIDs,pastRows=Dataset(31)

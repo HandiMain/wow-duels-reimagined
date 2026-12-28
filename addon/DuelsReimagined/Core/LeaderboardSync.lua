@@ -88,6 +88,7 @@ local function PeerClocks(variants)
     for _,r in ipairs(variants) do out=MergeClocks(out,{{r.time1,r.time2}}) end
     return out
 end
+P.PeerClocks=PeerClocks
 local function PopulationMatches(client,population,variants)
     if population then
         for _,r in ipairs(variants) do
@@ -122,10 +123,12 @@ local function BuildNode(client,epoch,scope,population,data,ledger)
     data.ledger=nil
     local open=scope=="PEER" and ns.MatchLedger.OpenPeer or ns.MatchLedger.OpenSimulated
     local D={}
-    local sortedIDs,deltaCache
+    local sortedIDs,deltaCache,recentPage,dirty
     local revision=1
     local work={groups=0,records=0,indexed=0}
     local function Mark(id,added)
+        if dirty then dirty[id]=true end
+        if recentPage and Group(id)==recentPage.group then recentPage=nil end
         if added then sortedIDs=nil end
         if deltaCache then
             local group=Group(id)
@@ -158,6 +161,30 @@ local function BuildNode(client,epoch,scope,population,data,ledger)
         if changed then revision=revision+1 end
         return true,changed and "merged" or "unchanged"
     end
+    -- One private change reader per storage-opened node. Only Merge can
+    -- change this ledger, including a late dispute at unchanged row count.
+    function D.TrackWrites()
+        if dirty or not population then return end
+        dirty={}
+        return function(all)
+            local updates={}
+            if all then
+                for _,id in ipairs(ledger.ListIDs()) do updates[id]=ledger.ReadVariants(id) end
+            else
+                for id in pairs(dirty) do updates[id]=ledger.ReadVariants(id) end
+            end
+            local at=revision
+            return updates,ledger.Count(),function() if revision==at then dirty={} end end
+        end
+    end
+    function D.Fork()
+        if not population then return end
+        local copy={version=VERSION,scope=scope,client=client,rule=RULE,clocks={},population=population}
+        -- Merge replaces clock lists. No external API receives a live list.
+        for id,v in pairs(data.clocks) do copy.clocks[id]=v end
+        return BuildNode(client,epoch,scope,population,copy,ledger.Fork())
+    end
+    function D.Count() return ledger.Count() end
     function D.GetEvidenceRevision() return revision end
     -- Direct fixture observation: t1/t2 correspond to canonical player1/2.
     -- A two-clock fixture is not proof that either player really reported it.
@@ -182,9 +209,9 @@ local function BuildNode(client,epoch,scope,population,data,ledger)
     -- Detached disk export of an already validated node. Storage may use
     -- this only after opening the saved envelope itself; external proposals
     -- still go through the full commit validation path.
-    function D.SaveDiskEvidence(segmented,includeClocks)
+    function D.SaveDiskEvidence(segmented,includeClocks,packedRows)
         if scope~="PEER" then return nil,"wrong_scope" end
-        local packed=segmented and ledger.SaveSegmented() or ledger.SaveCompact()
+        local packed=segmented and ledger.SaveSegmented(packedRows) or ledger.SaveCompact()
         return packed,includeClocks and Copy(data.clocks) or nil
     end
     function D.MergeSaved(saved)
@@ -326,7 +353,25 @@ local function BuildNode(client,epoch,scope,population,data,ledger)
         local total=math.ceil(expected.count/PAGE)
         if not Int(index,1,total) then return nil,"page" end
         -- Only the requested segment; no interleaving between check and copy.
-        return Page(token,index,assert(ledger.ListSegmentIDs(group)),total)
+        if not population or total==1 then return Page(token,index,assert(ledger.ListSegmentIDs(group)),total) end
+        -- Serve recent duels first within a changed group. Keep only the
+        -- current group's ordering. Each page still has canonical ID order.
+        if not recentPage or recentPage.group~=group then
+            local ids=assert(ledger.ListSegmentIDs(group))
+            local function Time(id)
+                local c=data.clocks[id][1]
+                return math.max(c[1],c[2])
+            end
+            table.sort(ids,function(a,b)
+                local x,y=Time(a),Time(b)
+                if x~=y then return x>y end
+                return a<b
+            end)
+            recentPage={group=group,ids=ids}
+        end
+        local page=Page(token,index,recentPage.ids,total)
+        table.sort(page.entries,function(a,b) return a.id<b.id end)
+        return page
     end
     -- Sender and request token are injected by a simulation, not authenticated
     -- WoW events. Accept only bounded pages; validate all before a merge.
@@ -376,7 +421,7 @@ local function BuildNode(client,epoch,scope,population,data,ledger)
     end
     local function ReplaySeason(options)
         if epoch and (type(options)~="table" or options.epoch~=epoch) then return nil,"schedule_mismatch" end
-        return Replay(ns.SeasonRules.BALANCED_ID,options)
+        return Replay(scope=="PEER" and ns.SeasonRules.GLICKO_ID or ns.SeasonRules.BALANCED_ID,options)
     end
     function D.ReplaySeasonSimulated(options)
         if scope~="SIMULATED" then return nil,"wrong_scope" end
@@ -414,11 +459,11 @@ end
 -- Scoped compact disk evidence has no separate clock table: the exact
 -- original peer statements already include both timestamps. Use the same
 -- canonical clock derivation as merge/validation, never an inferred clock.
-function P.OpenCompactSeasonPeer(client,epoch,compact,population,segmented)
+function P.OpenCompactSeasonPeer(client,epoch,compact,population,segmented,cap,packedRows)
     if not population or not ns.CompetitiveScope or not ns.CompetitiveScope.Code(population,client) then return nil,"population" end
     if not ns.SeasonRules.Schedule(epoch,epoch) then return nil,"invalid_schedule" end
     local open=segmented==true and ns.MatchLedger.OpenSegmentedPeer or ns.MatchLedger.OpenCompactPeer
-    local ledger=open(client,compact)
+    local ledger=open(client,compact,cap,packedRows)
     if not ledger then return nil,"invalid_compact" end
     -- The compact decoder already validated every canonical record and
     -- dispute ordering. Derive clocks and check every variant's population

@@ -60,7 +60,17 @@ local function RefreshCatalog()
                         if not available[key] then
                             local entry={key=key,label=p.label,displayLabel=g.label.." / "..p.label,group=group.key,
                                 folder=BASE..p.key:gsub("/","\\").."\\"}
-                            available[key]=entry;group.packs[#group.packs+1]=entry;count=count+1
+                            -- Both legacy folders have the same three files. Offer
+                            -- one voice in the picker, preserve either saved key.
+                            local alias="pack:Heroes of the Storm/Toy18"
+                            local canonical="pack:Heroes of the Storm/ToyStitches"
+                            available[key]=entry
+                            if key==canonical and available[alias] and available[alias].group==group.key then
+                                for i,old in ipairs(group.packs) do
+                                    if old.key==alias then entry.alias=alias;group.packs[i]=entry;break end
+                                end
+                            elseif key==alias and available[canonical] then available[canonical].alias=alias
+                            else group.packs[#group.packs+1]=entry;count=count+1 end
                         end
                     end
                 end
@@ -222,7 +232,7 @@ function A.GetChoices(selected)
     for _,g in ipairs(groups) do
         out[#out+1]={key=g.key,label=g.label.." ("..#g.packs..")",heading=true}
         for _,p in ipairs(g.packs) do
-            out[#out+1]={key=p.key,label=p.label,displayLabel=p.displayLabel,group=p.group}
+            out[#out+1]={key=selected==p.alias and selected or p.key,label=p.label,displayLabel=p.displayLabel,group=p.group}
         end
     end
     AppendShared(out)
@@ -425,7 +435,8 @@ end
 function A.GetPackStatus()
     RefreshCatalog()
     local countdown=0
-    for _,group in ipairs(groups) do countdown=countdown+#group.packs end
+    -- Diagnostics count physical packs, including saved aliases.
+    for _ in pairs(available) do countdown=countdown+1 end
     local fight=#fightOrder
     local manifest=ns.SoundPacks
     if type(manifest)~="table" or manifest.version~=1 then

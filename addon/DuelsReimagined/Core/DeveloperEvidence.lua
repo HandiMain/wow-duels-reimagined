@@ -1,8 +1,7 @@
 local _,ns=...
 -- Structured support evidence; no packet bodies, identities, or arbitrary
 -- strings cross the export boundary. Session-only, no polling or saved writes.
--- Reference: Polestar Core/Init.lua (288-357,400-449), UI/Report.lua (490-520);
--- Cinematic Diagnostics.lua (79-108). Independent bounded implementation.
+
 local E={};ns.DeveloperEvidence=E
 local function Set(s)
     local out={};for v in s:gmatch("%S+")do out[v]=true end;return out

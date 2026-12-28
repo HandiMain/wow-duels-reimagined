@@ -278,6 +278,59 @@ function H.RefreshLanguage()
     if not frame or not frame:IsShown() then return end
     FinishTurn();SnapWindow();Render()
 end
+local function BuildPages(f)
+    page=CreateFrame("Frame",nil,f);page:SetAllPoints(f);page:EnableMouse(false)
+    -- One two-page layout for every spread. Native text and controls remain
+    -- independent of the transparent manuscript illustration atlas.
+    heading=Text(page,"",25,red,true,true);At(heading,page,artX+105,139,342,51);S.ConstrainText(heading,342,51,18,true)
+    rightHeading=Text(page,"",23,red,true,true);At(rightHeading,page,artX+547,139,310,51);S.ConstrainText(rightHeading,310,51,17,true)
+    page.chapterEmblem=Emblem(page,0,artX+520,142,27)
+    local function Rule(x,y)
+        local line=page:CreateTexture(nil,"ARTWORK")
+        line:SetColorTexture(.47,.28,.11,.63);At(line,page,x,y,330,1)
+    end
+    Rule(artX+111,190);Rule(artX+521,190)
+    intro=Text(page,"",15,ink);At(intro,page,artX+111,200,330,132);S.ConstrainText(intro,330,132,12,true)
+    sketch=page:CreateTexture(nil,"ARTWORK")
+    sketch:SetTexture(sketchArt);At(sketch,page,artX+135,329,282,141)
+    if ns.Chrome then ns.Chrome.Sharp(sketch) end
+    note=Text(page,"",16,red,true,true);At(note,page,artX+111,474,330,44);S.ConstrainText(note,330,44,12,true)
+    for i=1,3 do
+        local x,y=artX+521,198+(i-1)*95
+        local row={title=Text(page,"",17,red,true),body=Text(page,"",14,ink)}
+        At(row.title,page,x,y,330,22);At(row.body,page,x,y+24,330,69)
+        S.ConstrainText(row.title,330,22,12);S.ConstrainText(row.body,330,69,10,true)
+        rows[#rows+1]=row
+        if i<3 then Rule(x,y+93) end
+    end
+    Rule(artX+521,485)
+    Emblem(page,11,artX+521,492,22)
+    tip=Text(page,"",12,muted);At(tip,page,artX+548,491,303,32);S.ConstrainText(tip,303,32,10,true)
+    -- One non-interactive leaf above the ink. Allocate the fixed samples
+    -- once; Motion owns all updates and stops completely between turns.
+    leaf=CreateFrame("Frame",nil,f)
+    leaf:SetAllPoints(f);leaf:SetFrameLevel(page:GetFrameLevel()+3);leaf:EnableMouse(false)
+    local function Shade()
+        local t=leaf:CreateTexture(nil,"ARTWORK")
+        t:SetColorTexture(.28,.13,.04,1);return t
+    end
+    local function Gradient(t,left)
+        if type(t.SetGradient)~="function" or type(CreateColor)~="function" then return false end
+        local dark,clear=CreateColor(.28,.13,.04,.62),CreateColor(.28,.13,.04,0)
+        return pcall(t.SetGradient,t,"HORIZONTAL",left and dark or clear,left and clear or dark)
+    end
+    for i=1,LEAF_BANDS do
+        local band={}
+        band.paper=leaf:CreateTexture(nil,"BACKGROUND");band.paper:SetTexture(bookArt)
+        band.leftShade,band.rightShade=Shade(),Shade()
+        band.gradient=Gradient(band.leftShade,true) and Gradient(band.rightShade,false)
+        band.leftShade:Hide();band.rightShade:Hide()
+        if not band.gradient then band.shades={Shade(),Shade(),Shade()} end
+        band.edge=leaf:CreateTexture(nil,"OVERLAY");band.edge:SetColorTexture(.97,.84,.57,1)
+        leafBands[i]=band
+    end
+    leaf:Hide();leaf:SetAlpha(0)
+end
 local function Build()
     if frame then return end
     chapters=ns.HandbookChapters(ns.Client.IsRetail())
@@ -331,57 +384,7 @@ local function Build()
             H.languageButton=language
         end
     end
-    page=CreateFrame("Frame",nil,f);page:SetAllPoints(f);page:EnableMouse(false)
-    -- One two-page layout for every spread. Native text and controls remain
-    -- independent of the transparent manuscript illustration atlas.
-    heading=Text(page,"",25,red,true,true);At(heading,page,artX+105,139,342,51);S.ConstrainText(heading,342,51,18,true)
-    rightHeading=Text(page,"",23,red,true,true);At(rightHeading,page,artX+547,139,310,51);S.ConstrainText(rightHeading,310,51,17,true)
-    page.chapterEmblem=Emblem(page,0,artX+520,142,27)
-    local function Rule(x,y)
-        local line=page:CreateTexture(nil,"ARTWORK")
-        line:SetColorTexture(.47,.28,.11,.63);At(line,page,x,y,330,1)
-    end
-    Rule(artX+111,190);Rule(artX+521,190)
-    intro=Text(page,"",15,ink);At(intro,page,artX+111,200,330,132);S.ConstrainText(intro,330,132,12,true)
-    sketch=page:CreateTexture(nil,"ARTWORK")
-    sketch:SetTexture(sketchArt);At(sketch,page,artX+135,329,282,141)
-    if ns.Chrome then ns.Chrome.Sharp(sketch) end
-    note=Text(page,"",16,red,true,true);At(note,page,artX+111,474,330,44);S.ConstrainText(note,330,44,12,true)
-    for i=1,3 do
-        local x,y=artX+521,198+(i-1)*95
-        local row={title=Text(page,"",17,red,true),body=Text(page,"",14,ink)}
-        At(row.title,page,x,y,330,22);At(row.body,page,x,y+24,330,69)
-        S.ConstrainText(row.title,330,22,12);S.ConstrainText(row.body,330,69,10,true)
-        rows[#rows+1]=row
-        if i<3 then Rule(x,y+93) end
-    end
-    Rule(artX+521,485)
-    Emblem(page,11,artX+521,492,22)
-    tip=Text(page,"",12,muted);At(tip,page,artX+548,491,303,32);S.ConstrainText(tip,303,32,10,true)
-    -- One non-interactive leaf above the ink. Allocate the fixed samples
-    -- once; Motion owns all updates and stops completely between turns.
-    leaf=CreateFrame("Frame",nil,f)
-    leaf:SetAllPoints(f);leaf:SetFrameLevel(page:GetFrameLevel()+3);leaf:EnableMouse(false)
-    local function Shade()
-        local t=leaf:CreateTexture(nil,"ARTWORK")
-        t:SetColorTexture(.28,.13,.04,1);return t
-    end
-    local function Gradient(t,left)
-        if type(t.SetGradient)~="function" or type(CreateColor)~="function" then return false end
-        local dark,clear=CreateColor(.28,.13,.04,.62),CreateColor(.28,.13,.04,0)
-        return pcall(t.SetGradient,t,"HORIZONTAL",left and dark or clear,left and clear or dark)
-    end
-    for i=1,LEAF_BANDS do
-        local band={}
-        band.paper=leaf:CreateTexture(nil,"BACKGROUND");band.paper:SetTexture(bookArt)
-        band.leftShade,band.rightShade=Shade(),Shade()
-        band.gradient=Gradient(band.leftShade,true) and Gradient(band.rightShade,false)
-        band.leftShade:Hide();band.rightShade:Hide()
-        if not band.gradient then band.shades={Shade(),Shade(),Shade()} end
-        band.edge=leaf:CreateTexture(nil,"OVERLAY");band.edge:SetColorTexture(.97,.84,.57,1)
-        leafBands[i]=band
-    end
-    leaf:Hide();leaf:SetAlpha(0)
+    BuildPages(f)
     local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)

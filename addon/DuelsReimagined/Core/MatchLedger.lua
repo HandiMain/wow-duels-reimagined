@@ -2,7 +2,8 @@ local _,ns=...
 -- Versioned, isolated storage model. No live SavedVariables or rating writes.
 local P={}
 ns.MatchLedger=P
-local VERSION,LIMIT=1,8192
+-- Keep the original trial budget separate from scoped Ranked storage.
+local VERSION,LIMIT,TRIAL_LIMIT=1,131072,8192
 -- Stable ID partitions, shared with delta sync. The partition hash is a
 -- routing hint only, never identity or evidence authentication.
 local SEGMENTS,MOD=128,2147483647
@@ -14,7 +15,7 @@ function P.SegmentForID(id)
     return ((h*131)%MOD)%SEGMENTS+1
 end
 -- Account/client evidence capacity; bounded, never silently evicted.
-function P.GetCapacity() return LIMIT end
+function P.GetCapacity(scope) return scope=="SIMULATED" and TRIAL_LIMIT or LIMIT end
 function P.GetSnapshot()
     return {scope="LOCAL",state="disabled",rankEligible=false,version=VERSION}
 end
@@ -25,14 +26,15 @@ local function Copy(t)
     return out
 end
 local function Key(r) return r.statement1.."\n"..r.statement2 end
-local function Open(client,stored,cap,scope)
+local function Open(client,stored,cap,scope,initial,size)
     scope=scope or "SIMULATED"
     if client~="forever" and client~="retail" then return nil,"client" end
-    if cap==nil then cap=LIMIT end
-    if type(cap)~="number" or cap<1 or cap>LIMIT or cap~=math.floor(cap) then return nil,"invalid_capacity" end
+    local maximum=P.GetCapacity(scope)
+    if cap==nil then cap=maximum end
+    if type(cap)~="number" or cap<1 or cap>maximum or cap~=math.floor(cap) then return nil,"invalid_capacity" end
     -- One canonical runtime owner. Segments are allocated only on first
     -- insert; old flat saved formats and global ordering remain unchanged.
-    local segments,count={},0
+    local segments,count=initial or {},size or 0
     local function Get(id)
         local g=P.SegmentForID(id)
         local bucket=g and segments[g]
@@ -144,15 +146,26 @@ local function Open(client,stored,cap,scope)
     end
     -- Scoped PEER disk adapter only. Stable match IDs, not claimed season
     -- times, select segments; a late correction cannot move an ID.
-    function D.SaveSegmented()
+    function D.SaveSegmented(packed)
         if scope~="PEER" then return nil,"wrong_scope" end
-        local out={version=3,scope=scope,client=client,count=count,segments={}}
+        local out={version=packed and 4 or 3,scope=scope,client=client,count=count,segments={}}
         for g,bucket in pairs(segments) do
             local dest={};out.segments[g]=dest
-            for id,variants in pairs(bucket) do dest[id]=CompactRow(variants) end
+            for id,variants in pairs(bucket) do dest[id]=packed and ns.ResultConfirmation.PackPeer(variants) or CompactRow(variants) end
         end
         return out
     end
+    -- Stage always replaces variant lists. Fork just the ID maps so
+    -- separate, short-lived duel sessions never share mutable buckets.
+    function D.Fork()
+        local buckets={}
+        for g,source in pairs(segments) do
+            local dest={};buckets[g]=dest
+            for id,v in pairs(source) do dest[id]=v end
+        end
+        return Open(client,nil,cap,scope,buckets,count)
+    end
+    function D.Count() return count end
     function D.ListSegmentIDs(g)
         if type(g)~="number" or g<1 or g>SEGMENTS or g~=math.floor(g) then return nil,"segment" end
         local ids={}
@@ -185,7 +198,7 @@ function P.OpenSimulated(client,stored,cap) return Open(client,stored,cap,"SIMUL
 function P.OpenPeer(client,stored,cap) return Open(client,stored,cap,"PEER") end
 -- Lossless v2 storage adapter. Decode all records before opening canonical
 -- v1; sparse arrays, extra keys, wrong IDs and noncanonical disputes fail.
-local function OpenCompact(client,stored,scope)
+local function OpenCompact(client,stored,scope,cap)
     if type(stored)~="table" or stored.version~=2 or stored.scope~=scope
         or stored.client~=client or type(stored.entries)~="table" then return nil,"invalid_compact" end
     for k in pairs(stored) do if k~="version" and k~="scope" and k~="client" and k~="entries" then return nil,"invalid_compact" end end
@@ -209,12 +222,12 @@ local function OpenCompact(client,stored,scope)
         end
         canonical.entries[id]=variants
     end
-    return Open(client,canonical,nil,scope)
+    return Open(client,canonical,cap,scope)
 end
 function P.OpenCompactSimulated(client,stored) return OpenCompact(client,stored,"SIMULATED") end
 function P.OpenCompactPeer(client,stored) return OpenCompact(client,stored,"PEER") end
-function P.OpenSegmentedPeer(client,stored)
-    if type(stored)~="table" or stored.version~=3 or stored.scope~="PEER" or stored.client~=client
+local function Segmented(client,stored,cap,packed,visit)
+    if type(stored)~="table" or stored.version~=(packed and 4 or 3) or stored.scope~="PEER" or stored.client~=client
         or type(stored.segments)~="table" or type(stored.count)~="number"
         or stored.count<0 or stored.count>LIMIT or stored.count~=math.floor(stored.count) then return nil,"invalid_segments" end
     for k in pairs(stored) do
@@ -223,17 +236,46 @@ function P.OpenSegmentedPeer(client,stored)
     -- Flatten only references to rows, never copy untrusted nested data.
     -- The existing compact decoder validates all statements and ordering.
     local flat={version=2,scope="PEER",client=client,entries={}}
+    local direct=packed and not visit and {}
+    if direct and (not Open(client,nil,cap,"PEER") or cap and stored.count>cap) then return nil,"invalid_capacity" end
     local count=0
     for g,bucket in pairs(stored.segments) do
         if type(g)~="number" or g<1 or g>SEGMENTS or g~=math.floor(g)
             or type(bucket)~="table" or next(bucket)==nil then return nil,"invalid_segment" end
         for id,row in pairs(bucket) do
             count=count+1
-            if count>stored.count or P.SegmentForID(id)~=g or flat.entries[id]~=nil
-                or type(row)~="table" then return nil,"invalid_segment" end
-            flat.entries[id]=row
+            if count>stored.count or P.SegmentForID(id)~=g then return nil,"invalid_segment" end
+            if packed then
+                local variants=ns.ResultConfirmation.UnpackPeer(client,id,row)
+                if not variants or (variants[2] and Key(variants[1])>=Key(variants[2])) then return nil,"invalid_segment" end
+                if visit then
+                    if not visit(id,variants) then return nil,"invalid_segment" end
+                else
+                    -- UnpackPeer already ran the original statement parser.
+                    direct[g]=direct[g] or {}
+                    direct[g][id]=variants
+                end
+            else
+                if type(row)~="table" or flat.entries[id]~=nil then return nil,"invalid_segment" end
+                flat.entries[id]=row
+            end
         end
     end
     if count~=stored.count then return nil,"invalid_count" end
-    return OpenCompact(client,flat,"PEER")
+    if visit then return true end
+    if direct then return Open(client,nil,cap,"PEER",direct,count) end
+    return OpenCompact(client,flat,"PEER",cap)
+end
+function P.OpenSegmentedPeer(client,stored,cap,packed)
+    return Segmented(client,stored,cap,packed)
+end
+-- Visit decoded copies only. Callers must discard all output on failure.
+function P.VisitPackedPeer(client,stored,population,accept)
+    if not ns.CompetitiveScope.Code(population,client) then return nil,"population" end
+    return Segmented(client,stored,nil,true,function(id,variants)
+        for _,r in ipairs(variants) do
+            if not ns.CompetitiveScope.SessionMatches(population,client,r.session) then return false end
+        end
+        return accept(id,variants)
+    end)
 end

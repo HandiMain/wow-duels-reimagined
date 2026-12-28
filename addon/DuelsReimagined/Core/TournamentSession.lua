@@ -7,7 +7,7 @@ local Store,Group,Comm,R,P=ns.CompetitiveStorage,ns.Group,ns.Communication,ns.To
 local active,unsubscribe,unroster,timer,queue,frame
 local syncTimer,fetch,seatTimer,seatLink
 local echoTimer,echo,graceTimer,graceTicking
-local RefreshGrace
+local RefreshGrace,reviewTimer
 local pageFlags
 local autoTimer
 local autoPending={}
@@ -76,6 +76,15 @@ local function OfferCeremony(event)
 end
 local function Changed()
     pageFlags=nil
+    if reviewTimer then reviewTimer:Cancel();reviewTimer=nil end
+    if active and active.role=="host" and active.engine.PrivateReview then
+        local r=active.engine.PrivateReview()
+        if r and r.remaining>0 then
+            reviewTimer=SessionTimer(r.remaining,function()return reviewTimer end,function()
+                reviewTimer=nil;Changed()
+            end)
+        end
+    end
     if ns.TournamentLobby then ns.TournamentLobby.Refresh() end
     if RefreshGrace then RefreshGrace() end
     if PublishAdvisory then PublishAdvisory() end
@@ -93,6 +102,7 @@ local function Read(fn,...)
     if type(fn)~="function" then return nil end
     local ok,v=pcall(fn,...)
     if not ok then return nil end
+    if ns.RuntimeSafety then return ns.RuntimeSafety.Plain(v) end
     if type(issecretvalue)=="function" then
         local safe,secret=pcall(issecretvalue,v)
         if not safe or secret then return nil end
@@ -167,15 +177,19 @@ local function Pump()
     local row=queue[1]
     if not row then return true end
     local a=Resolve(active.scope,active.actor.guid,nil,row.guid)
-    if not a then ClearQueue();return false,"Recipient unavailable." end
-    local ok,why=Comm.Send("T2",row.body,"WHISPER",a.name)
+    local ok,why=false,"Recipient unavailable."
+    if a then ok,why=Comm.Send("T2",row.body,"WHISPER",a.name) end
     active.sendStatus=ok and "Request sent; delivery not confirmed." or "Send refused; retry explicitly ("..tostring(why)..")."
-    if not ok then ClearQueue();return false,why end
-    table.remove(queue,1)
+    if ok then table.remove(queue,1)
+    else
+        -- Drop the failed recipient's remaining fragments, preserving replies
+        -- for other participants. The next send still rechecks the group.
+        for i=#queue,1,-1 do if queue[i].guid==row.guid then table.remove(queue,i) end end
+    end
     if #queue>0 then
         timer=SessionTimer(.25,function()return timer end,function()timer=nil;Pump()end)
     end
-    return true
+    return ok,why
 end
 local function Send(guid,bodies)
     if not L.CanCommunicate() or not Comm.IsAvailable() then return false,"Communication unavailable." end
@@ -281,7 +295,18 @@ local function EchoNext()
     if last then
         echoTimer=SessionTimer(30,function()return echoTimer end,function()
             echoTimer=nil
-            if echo then StopEcho();active.receipt="Exact log acknowledgement not confirmed; retry.";Changed() end
+            if echo and not echo.retried and active.progress and active.progress.control.term==echo.term
+                and active.progress.bracket.revision==echo.revision then
+                -- Replay exactly the same stream once. The receiver can resume at
+                -- its first missing part, or repeat a lost final receipt.
+                local reader=R.OpenPrivateProgressEcho(active.scope,active.actor,active.progress,echo.seq)
+                if reader then
+                    echo.reader=reader;echo.retried=true
+                    local sent=EchoNext()
+                    if sent then return end
+                end
+            end
+            StopEcho();active.receipt="Exact log acknowledgement not confirmed; retry.";Changed()
         end)
     else echoTimer=SessionTimer(.75,function()return echoTimer end,function()echoTimer=nil;EchoNext()end) end
     return true,"Sending exact organizer log acknowledgement."
@@ -303,7 +328,7 @@ local function TickGrace()
     graceTimer=nil
     if not active or active.role~="host" or not L.CanCommunicate() then StopGrace();return end
     local a=active.engine.PrivateOffer()
-    if not a then StopGrace();return end
+    if not a or a.awaitingResult then StopGrace();return end
     graceTicking=true
     Group.Refresh()
     local states=ConnectionStates()
@@ -339,7 +364,8 @@ local function TickGrace()
 end
 RefreshGrace=function()
     if graceTicking then return end
-    if not active or active.role~="host" or not L.CanCommunicate() or not active.engine.PrivateOffer()
+    local offer=active and active.role=="host" and L.CanCommunicate() and active.engine.PrivateOffer()
+    if not offer or offer.awaitingResult
         or type(C_Timer)~="table" or type(C_Timer.NewTimer)~="function" then StopGrace();return end
     if not graceTimer then graceTimer=SessionTimer(5,function()return graceTimer end,TickGrace) end
 end
@@ -351,7 +377,14 @@ local function RequestPage()
     if not ok then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_send_refused") end;StopFetch();return false,why end
     syncTimer=SessionTimer(30,function()return syncTimer end,function()
         syncTimer=nil
-        if fetch then if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_timeout") end;StopFetch();active.receipt="Progress request expired; refresh explicitly.";Changed() end
+        if fetch then
+            if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_timeout") end
+            if not fetch.retried then
+                fetch.retried=true
+                if RequestPage() then return end
+            end
+            StopFetch();active.receipt="Progress request expired; refresh explicitly.";Changed()
+        end
     end)
     return true,"Requesting organizer progress."
 end
@@ -390,6 +423,25 @@ local function SendResult()
     if not seat or seat.phase~="reported" then return false,"No observed result to send." end
     return SendMatch("U",seat.match,seat.term,seat.serial,seat.winner==active.actor.guid and "won" or "lost")
 end
+-- Send at most three times in a bounded window. Only retry the same saved
+-- observation, never infer an outcome or reuse it for another assignment.
+local function QueueResult(immediate)
+    if not L.CanCommunicate() or active.role~="player" then return end
+    local seat=active.engine.PrivateSeat()
+    if not seat or seat.phase~="reported" then return end
+    local id=ns.TournamentRecovery.PrivateSession(seat)
+    local row=autoPending.report
+    if row and row.event==seat.event and row.session==id then return end
+    autoPending.report=nil
+    ScheduleRefresh("report")
+    row=autoPending.report
+    if not row then return end
+    row.session=id
+    if immediate and not fetch and not echo and not active.matchRequest and not active.engine.PendingOwner() then
+        row.attempts=1
+        SendResult()
+    end
+end
 local function ReconcileSeat()
     local seat=active.engine.PrivateSeat();local v=active.progress
     local grace=active.remoteGrace
@@ -397,15 +449,16 @@ local function ReconcileSeat()
         local valid=false
         if v and v.control.event==grace.event and not v.control.paused and v.bracket.state=="running" then
             for _,round in ipairs(v.bracket.rounds) do for _,m in ipairs(round) do
-                if m.id==grace.match and m.state=="ready" and (m.a==grace.player or m.b==grace.player) then valid=true end
+                if m.id==grace.match and m.state=="ready" and (m.a==grace.player or m.b==grace.player)
+                    and not ns.TournamentBracket.PendingResult(m) then valid=true end
             end end
         end
         if not valid then ClearRemoteGrace() end
     end
     if not seat or not v or v.control.event~=seat.event then return end
     local row=OwnRow(v,active.actor.guid,seat.match)
-    local obsolete=v.control.term>seat.term or v.bracket.state=="completed"
-        or row and (row.wins[1]+row.wins[2]+1>seat.game or (row.replayedGame==seat.game and 1 or 0)>seat.attempt)
+    local obsolete=v.control.term>seat.term or v.bracket.state=="completed" or v.bracket.state=="unresolved"
+        or row and (row.wins[1]+row.wins[2]+1>seat.game or ns.TournamentBracket.Attempt(row,seat.game)>seat.attempt)
     if not row and v.bracket.state=="running" then
         for _,round in ipairs(v.bracket.rounds) do for _,m in ipairs(round) do
             if m.id==seat.match and m.state=="done" then obsolete=true end
@@ -419,6 +472,7 @@ local function ReconcileSeat()
         end
     end
     if obsolete or acknowledged then
+        autoPending.report=nil
         CloseSeatLink();active.offer=nil;active.both=nil
         if active.engine.ClearPrivateSeat() then active.receipt=acknowledged and "Observed result acknowledged in organizer log." or "Previous assignment ended; no result inferred." end
     end
@@ -434,6 +488,7 @@ local function ReceiveMatch(body,a)
         if not seat or seat.phase~="reported" or v.term~=q.term or v.serial~=q.serial
             or seat.term~=v.term or seat.serial~=v.serial then return end
         if active.engine.ClearPrivateSeat() then
+            autoPending.report=nil
             CloseSeatLink();active.offer=nil;active.both=nil;active.matchRequest=nil
             active.receipt="Organizer accepted result: "..v.status;Changed()
             ScheduleRefresh("sync")
@@ -446,13 +501,16 @@ local function ReceiveMatch(body,a)
         local progress=active.progress
         local row=OwnRow(progress,active.actor.guid,v.match)
         if not row or progress.control.event~=q.event or v.term~=progress.control.term
-            or v.game~=row.wins[1]+row.wins[2]+1 or v.attempt~=(row.replayedGame==v.game and 1 or 0)
+            or v.game~=row.wins[1]+row.wins[2]+1 or v.attempt~=ns.TournamentBracket.Attempt(row,v.game)
             or v.peer~=(row.a==active.actor.guid and row.b or row.a) then return end
         v.event=q.event;v.owner=q.owner;v.seen=n
         if seat and not SameSeat(seat,v) then return end
         active.matchRequest=nil;active.offer=v
-        active.both=seat and v.both and not v.reported or false
-        active.receipt=v.reported and "Organizer already has your report." or v.both and "Both players ready. Challenge your assigned opponent normally."
+        active.both=seat and seatLink and seatLink.IsActive() and v.both and not v.reported or false
+        active.receipt=v.reported and "Organizer already has your report."
+            or ns.TournamentBracket.PendingResult(row) and "Waiting for the other result."
+            or seat and seat.phase=="armed" and not seatLink and "Readiness expired. Ask the organizer to pause and reassign."
+            or active.both and "Both players ready. Challenge your assigned opponent normally."
             or v.ready and "Waiting for the other player." or "Assignment received. Confirm readiness."
         Changed()
     end
@@ -478,7 +536,7 @@ local function ReadySeat()
             if active~=owner then return end
             if active.engine.RecordPrivateSeat(winner) then
                 active.receipt="Local result observed; awaiting organizer receipt."
-                if L.CanCommunicate() then SendResult() end
+                QueueResult(true)
             else active.receipt="Observed result could not be saved; no result submitted." end
             Changed()
         end,
@@ -508,13 +566,14 @@ function L.RefreshIntent(lock,hasArchive)
     if lock and lock.status=="registered" then return "refresh" end
     if hasArchive then return "sync-archive" end
 end
-local refreshOrder={"refresh","sync","offer","sync-archive"}
+-- On reconnect, first check whether the organizer already logged the report.
+local refreshOrder={"refresh","sync","report","offer","sync-archive"}
 function L.NextRefresh(pending,lock,hasArchive)
     for _,command in ipairs(refreshOrder) do
         local row=pending[command]
         if row then
             local eligible=command=="sync-archive" and hasArchive or lock and row.event==lock.id and
-                (command=="refresh" or lock.status=="checked" and (command=="sync" or command=="offer"))
+                (command=="refresh" or lock.status=="checked" and (command=="sync" or command=="offer" or command=="report"))
             if eligible then return command,row end
             pending[command]=nil
         end
@@ -529,14 +588,21 @@ local function RunAuto()
     if not row then return end
     local now=Clock()
     if not now then StopAuto();return end
-    if now>=row.expires then autoPending[command]=nil
+    local seat=command=="report" and owner.engine.PrivateSeat()
+    -- A valid, progressing transfer may take longer than the retry window.
+    -- Each page has its own timeout. Never give a fourth send to a result.
+    if (fetch or echo) and command=="report" and row.attempts<3 then row.expires=now+120 end
+    if now>=row.expires or command=="report" and (not seat or seat.phase~="reported"
+        or seat.event~=row.event or ns.TournamentRecovery.PrivateSession(seat)~=row.session) then autoPending[command]=nil
     elseif fetch or echo or owner.engine.PendingOwner() or owner.matchRequest and now<owner.matchRequest.deadline then
         -- Wait for the existing transfer, without restarting the expiry budget.
     else
         row.attempts=row.attempts+1
         local ok=L.Command(command)
         if active~=owner then return end
-        if ok or row.attempts>=3 then autoPending[command]=nil end
+        if command=="report" then
+            if row.attempts>=3 then autoPending.report=nil end
+        elseif ok or row.attempts>=3 then autoPending[command]=nil end
     end
     if next(autoPending) then autoTimer=SessionTimer(3,function()return autoTimer end,RunAuto) end
 end
@@ -627,7 +693,9 @@ local function Receive(body,channel,sender)
     if not L.CanCommunicate() or channel~="WHISPER" then return end
     local a=Resolve(active.scope,active.actor.guid,sender)
     if not a then return end
-    if body:sub(1,2)=="Y|" then
+    -- Lobby messages are Y|event|... . A completion receipt is Y|population|...
+    -- and must reach the registration owner for sender, sequence and event checks.
+    if body:sub(1,2)=="Y|" and body:match("^Y|([^|]+)|")~=active.key then
         if ns.TournamentLobby then ns.TournamentLobby.Receive(a,body) end
         return
     end
@@ -671,6 +739,7 @@ local function Receive(body,channel,sender)
         if body:sub(1,2)=="Z|" and fetch then
             local ok,why=fetch.reader.Receive(sender,body)
             if ok and why~="partial" then
+                fetch.retried=nil
                 if syncTimer then syncTimer:Cancel();syncTimer=nil end
                 if why=="complete" then
                     if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer","tournament_sync_complete") end
@@ -716,7 +785,7 @@ local function Receive(body,channel,sender)
         end
         local ok,why=active.engine.Receive(sender,body)
         if ok and why~="partial" then
-            active.receipt=why
+            active.receipt=why=="cancelled" and "Tournament closed without a champion." or why
             if why=="cancelled" or why=="completed" then
                 StopHints();StopAuto();StopFetch();StopEcho();CloseSeatLink();active.offer=nil;active.both=nil;active.matchRequest=nil
                 active.progress=nil
@@ -734,6 +803,7 @@ local function Receive(body,channel,sender)
         end
     end
 end
+local stranded
 local function Open(role)
     if not Store.TournamentEnabled() then return false,"Tournaments are unavailable in this build." end
     if active then return false,"Close your current tournament session first." end
@@ -751,6 +821,7 @@ local function Open(role)
     local function resolve(sender) return Resolve(s,actor.guid,sender) end
     local engine,cache=R.OpenRegistrationSession(s,actor,Clock,resolve,store,role)
     if not engine then return false,"Journal unavailable or committed to another role/community." end
+    stranded=nil
     active={scope=s,key=key,actor=actor,role=role,engine=engine,cache=cache}
     queue={}
     unsubscribe=Comm.Subscribe("T2",Receive)
@@ -759,7 +830,10 @@ local function Open(role)
         if active~=owner then return end
         if not L.CanCommunicate() then
             StopHints();StopAuto();StopFetch();StopEcho();ClearQueue();StopGrace()
-            if not Roster() and seatLink and seatLink.IsWaiting() then CloseSeatLink();active.both=nil end
+            if not Roster() then
+                if active.role=="player" then active.organizerMissing=true end
+                if seatLink and seatLink.IsWaiting() then CloseSeatLink();active.both=nil end
+            end
             Changed()
         elseif active.role=="player" then
             local lock=active.engine.Status()
@@ -770,12 +844,20 @@ local function Open(role)
                 active.receipt="Organizer unavailable. Last snapshot is not live.";Changed()
             elseif active.organizerMissing then
                 active.organizerMissing=nil
+                QueueResult(false)
                 ScheduleRefresh(L.RefreshIntent(lock,#active.engine.PendingArchives()>0))
                 if #active.engine.PendingArchives()>0 then ScheduleRefresh("sync-archive") end
             elseif not lock and #active.engine.PendingArchives()>0 and not fetch and not echo and not autoTimer then
                 ScheduleRefresh("sync-archive")
             end
-        elseif active.role=="host" and not active.advisedSignature then PublishAdvisory()
+        elseif active.role=="host" then
+            -- A reconnect or missing player between samples breaks continuous
+            -- absence. Recheck the pair now, even if they drop again shortly.
+            if active.grace and graceTimer and not graceTicking then
+                graceTimer:Cancel()
+                TickGrace()
+            else RefreshGrace() end
+            if not active.advisedSignature then PublishAdvisory() end
         end
     end)
     if not frame then
@@ -785,15 +867,17 @@ local function Open(role)
             if event=="PLAYER_REGEN_DISABLED" then
                 StopHints();StopAuto();StopFetch();StopEcho();ClearQueue();StopGrace()
                 active.matchRequest=nil
+                if ns.TournamentLobby then ns.TournamentLobby.Refresh() end
             elseif event=="PLAYER_REGEN_ENABLED" then
                 if active.role=="player" then
-                    if active.engine.PrivateSeat() and active.engine.PrivateSeat().phase=="reported" then SendResult()
+                    if active.engine.PrivateSeat() and active.engine.PrivateSeat().phase=="reported" then QueueResult(true)
                     else
                         ScheduleRefresh(L.RefreshIntent(active.engine.Status(),#active.engine.PendingArchives()>0))
                         if #active.engine.PendingArchives()>0 then ScheduleRefresh("sync-archive") end
                     end
                 end
                 Changed()
+                if ns.TournamentLobbyUI and ns.TournamentLobbyUI.IsChatVisible() then ns.TournamentLobby.CheckMode() end
             else Stop() end
         end)
     end
@@ -803,6 +887,7 @@ local function Open(role)
     frame:RegisterEvent("PLAYER_LOGOUT")
     Changed()
     if role=="player" then
+        QueueResult(false)
         ScheduleRefresh(L.RefreshIntent(engine.Status(),#engine.PendingArchives()>0))
         if #engine.PendingArchives()>0 then ScheduleRefresh("sync-archive") end
     end
@@ -812,11 +897,53 @@ local function SelectedTarget()
     local id=Group.ReadPlayerIdentity("target")
     return id and Guid(id.guid) and Resolve(active.scope,active.actor.guid,nil,id.guid)
 end
+-- Deliberate last resort, only with the session closed. The organizer must
+-- be absent at both checks. A local exit cannot decide a match or end a cup.
+local function CanDetach(j)
+    local l=j and j.commitment
+    if active or not l or l.role~="participant" or Read(InCombatLockdown)~=false then return false end
+    local duel=ns.DuelDetection.GetSnapshot()
+    if not duel or duel.state~="idle" or duel.active or duel.challenge then return false end
+    local roster=Group.GetSnapshot()
+    if not roster or roster.stale or not roster.complete or not roster.members then return false end
+    for _,m in ipairs(roster.members) do
+        if m.guid==l.owner then return m.online==false end
+    end
+    return true
+end
+local function DetachAction(j)
+    local now=Clock()
+    if not now or not CanDetach(j) then stranded=nil;return end
+    local key=j.commitment.id.."/"..j.revision
+    if not stranded or stranded.key~=key or now<stranded.since then
+        stranded=nil;return "recover "..key,"Organizer missing?"
+    end
+    if now<stranded.since+1800 then return nil,nil,"Reopen this page after the 30-minute wait, or resume if the organizer returns." end
+    return "detach "..key.."/"..stranded.since,"Leave stalled event","This permanently leaves this event for you only. No result or reward is granted."
+end
 function L.Command(command)
+    if type(command)~="string" then return false end
+    if command:match("^recover ") or command:match("^detach ") then
+        if active or not Store.TournamentEnabled() then return false end
+        local j=Store.ReadTournamentLiveJournal()
+        if command~=DetachAction(j) then return false,"Check your tournament status again." end
+        if not stranded then
+            stranded={key=command:sub(9),since=Clock()}
+            Changed();return true,"Wait 30 minutes. Try to reconnect before leaving."
+        end
+        local lock=j.commitment
+        j.detached=j.detached or {}
+        j.detached[lock.id]={owner=lock.owner,population=lock.population,since=stranded.since,at=Clock(),seat=j.privateSeat}
+        j.revision=j.revision+1
+        j.commitment=nil;j.pending=nil;j.privateSeat=nil
+        if not Store.CommitTournamentLiveJournal(j.revision-1,j,"detach") then return false,"Could not leave. Your record is unchanged." end
+        stranded=nil;Changed();return true,"You left the stalled event. No winner was declared."
+    end
     if command=="status" then
         if not Store.TournamentEnabled() then return true,"Tournaments are unavailable." end
         if not active then return true,"No active tournament session." end
-        local detail=active.role=="player" and active.engine.Status() or active.engine.Snapshot()
+        local detail
+        if active.role=="player" then detail=active.engine.Status() else detail=active.engine.Snapshot() end
         local state=active.role=="player" and (detail and detail.status or "not registered")
             or detail and detail.ad and detail.ad.state or "no event"
         return true,active.role.." | "..state.." | "..(active.receipt or "No receipt").." | "..(active.sendStatus or "No sends")
@@ -850,6 +977,11 @@ function L.Command(command)
         elseif command=="start" then
             local ok=d.StartBracket(active.actor.guid);Changed()
             return not not ok,ok and "Tournament started." or "Wait for the scheduled start and at least two checked-in entrants."
+        elseif command:sub(1,8)=="resolve " then
+            local ok,state=d.PrivateResolve(command:sub(9))
+            Changed()
+            if not ok then return false,"Check the latest result before closing this match." end
+            return true,state=="closed" and "Tournament closed without a champion." or "Neither player advances. Other matches can continue."
         elseif command=="assign" then
             local p=L.GetProjection();local a=p and p.selected and d.PrivateAssign(p.selected)
             Changed();return a~=nil,a and "Assignment issued. Both players must request it and confirm readiness." or "No unassigned ready game."
@@ -914,7 +1046,8 @@ function L.Command(command)
             return SendMatch("W",row.id,active.progress.control.term,0)
         elseif command=="consent-replay" then
             local v=active.progress;local dispute=v and v.bracket.dispute
-            if not dispute or dispute.confirmed or v.control.paused then return false,"No replay-eligible disputed game." end
+            local p=L.GetProjection()
+            if not dispute or not p or not p.canConsentReplay then return false,"No replay needs your agreement." end
             return SendMatch("E",dispute.match,v.control.term,dispute.revision,dispute.game)
         elseif command=="offer" then
             local seat=d.PrivateSeat();local row=OwnRow(active.progress,active.actor.guid,seat and seat.match)
@@ -1001,6 +1134,10 @@ function L.GetProjection()
     local p={scope="TOURNAMENT",role=active.role,event=cp.ad,bracket=v.bracket,names={},broadcast=active.broadcast==true,
         source=v.source,held=v.control.paused,readyCount=0,state=active.role=="host" and "hosting" or "competing",
         now=Clock(),roster=cp.roster,finishedAt=v.finishedAt,finalized=v.finishedAt~=nil,players={}}
+    if active.role=="host" then
+        local r=active.engine.PrivateReview()
+        if r and (not r.unconfirmed or r.remaining==0) then p.review=r end
+    end
     local first,featured,own
     for _,m in ipairs(cp.roster) do
         p.names[m.guid]=m.name;p.players[m.guid]=m
@@ -1010,7 +1147,13 @@ function L.GetProjection()
     for _,round in ipairs(v.bracket.rounds) do
         for _,m in ipairs(round) do
             local mine=m.a==active.actor.guid or m.b==active.actor.guid
-            if mine and m.state=="done" and not m.bye and m.winner~=active.actor.guid then p.state="eliminated" end
+            local dispute=v.bracket.dispute
+            if v.bracket.state=="disputed" and dispute and dispute.match==m.id and not p.held
+                and not dispute.confirmed and m.state=="ready" and ns.TournamentBracket.CanReplay(m) then
+                p.replayAvailable=true
+                p.canConsentReplay=mine and not dispute.consents[active.actor.guid]
+            end
+            if mine and m.state=="done" and not m.bye and m.winner~=active.actor.guid then p.state=m.unresolved and "unresolved" or "eliminated" end
             if m.state=="ready" then
                 p.readyCount=p.readyCount+1;first=first or m
                 if m.id==active.featured then featured=m end
@@ -1024,6 +1167,11 @@ function L.GetProjection()
         for _,round in ipairs(v.bracket.rounds) do for _,m in ipairs(round) do if m.id==assigned.match then featured=m end end end
     end
     local selected=((not p.broadcast or seat) and own) or featured or first
+    if p.review and p.review.match then
+        for _,round in ipairs(v.bracket.rounds) do for _,m in ipairs(round) do
+            if m.id==p.review.match then selected=m end
+        end end
+    end
     p.selected=selected and selected.id
     p.featured=selected and selected.id
     if own then
@@ -1035,6 +1183,9 @@ function L.GetProjection()
         p.opponent=p.players[peer]
     end
     p.offer=active.offer~=nil;p.seat=seat and seat.phase or nil
+    p.awaitingResult=v.bracket.state=="running" and (assigned and assigned.awaitingResult or
+        own and (ns.TournamentBracket.PendingResult(own) or p.seat=="reported")) or false
+    p.expiredReady=p.seat=="armed" and not seatLink and not p.awaitingResult
     p.pending=fetch~=nil or echo~=nil or active.role=="player" and active.engine.PendingOwner()~=nil
     p.canCommunicate=L.CanCommunicate() and not active.organizerMissing
     p.syncing=fetch~=nil;p.acknowledging=echo~=nil;p.assigned=assigned~=nil
@@ -1050,8 +1201,14 @@ function L.GetProjection()
         p.offline={match=remote.match,player=remote.player,remaining=remaining,reported=true}
     end
     if seat and ns.DuelDetection and L.IsAssignedDuel(ns.DuelDetection.GetSnapshot()) then p.observedDuel=true end
-    if assigned and selected and assigned.match==selected.id then
-        p.assignmentStatus=assigned.ready1 and assigned.ready2 and "Both players ready" or "Waiting for players"
+    if p.awaitingResult then
+        p.assignmentStatus="Awaiting result confirmation"
+    elseif p.expiredReady then
+        p.assignmentStatus="Readiness expired"
+    elseif assigned and selected and assigned.match==selected.id then
+        -- The host knows which confirmations arrived, not whether a peer
+        -- subsequently reloaded or its local two-minute window expired.
+        p.assignmentStatus=assigned.ready1 and assigned.ready2 and "Both confirmations received" or "Waiting for players"
     elseif seat and selected and seat.match==selected.id then
         -- Presentation identity only; the journal/seat remains the owner.
         p.readyAssignment=ns.TournamentRecovery.PrivateSession(seat)
@@ -1093,10 +1250,23 @@ function L.GetSharingProjection()
     end
 end
 -- Narrow lobby adapter. Existing session owns identity and membership.
+local function LobbyOpen(p)
+    -- A finalized bracket still contains its original registration snapshot.
+    -- Only the actual finish time can date the last read-only view.
+    if not p or not p.event or not p.now or p.event.state=="cancelled" or p.role=="player" and not p.member then return false end
+    if p.finishedAt then return p.now<p.finishedAt+120 end
+    return p.event.state~="completed"
+end
+function L.LobbyExpired()
+    pageFlags=nil
+    if ns.TournamentUI and ns.TournamentUI.RefreshActive then
+        local refresh=ns.TournamentUI.RequestRefresh or ns.TournamentUI.RefreshActive
+        refresh()
+    end
+end
 function L.LobbyContext()
     local p=L.GetOverviewProjection()
-    if not p or not p.event or not p.now or p.event.state=="cancelled" or (p.role=="player" and not p.member) then return nil end
-    if p.event.state=="completed" and (not p.finishedAt or p.now>p.finishedAt+120) then return nil end
+    if not LobbyOpen(p) then return nil end
     local members={}
     for _,m in ipairs(p.roster or {})do members[m.guid]={guid=m.guid,name=m.name,level=m.level,checkedIn=m.checkedIn==true} end
     members[p.event.owner]={guid=p.event.owner,name=p.event.organizer,host=true}
@@ -1116,7 +1286,8 @@ function L.LobbyContext()
     local self=Group.ReadCompetitiveIdentity("player")
     if self and self.guid==active.actor.guid then members[self.guid].class=self.class;members[self.guid].online=true end
     return {event=p.event.id,role=p.role,owner=p.event.owner,me=active.actor.guid,name=active.actor.name,title=p.event.draft.name,
-        members=members,identities=identities,count=p.event.count,capacity=p.event.draft.capacity,online=p.canCommunicate==true,now=p.now,
+        members=members,identities=identities,count=p.event.count,capacity=p.event.draft.capacity,online=not p.finishedAt and p.canCommunicate==true,now=p.now,
+        expiresAt=p.finishedAt and p.finishedAt+120 or nil,
         meeting=p.event.draft.meeting,finalized=p.finalized,rosterComplete=p.role=="host" or p.roster~=nil,
         bestOf=p.event.draft.bestOf,location=p.event.draft.location,startAt=p.event.draft.startAt,
         checkin=p.role=="player" and p.member and not p.member.checkedIn and not p.bracket and p.now>=p.event.draft.startAt-1800 and p.now<p.event.draft.startAt,
@@ -1126,7 +1297,7 @@ function L.LobbySend(event,guid,body)
     if not active or not L.CanCommunicate() or not Comm.IsAvailable() then return false,"unavailable" end
     if timer or #queue>0 or fetch or echo or autoTimer or fanTimer or active.matchRequest then return false,"busy" end
     local c=L.LobbyContext()
-    if not c or c.event~=event or (c.role=="host" and not c.members[guid]) or (c.role=="player" and guid~=c.owner) then return false,"membership" end
+    if not c or not c.online or c.event~=event or (c.role=="host" and not c.members[guid]) or (c.role=="player" and guid~=c.owner) then return false,"membership" end
     local a=Resolve(active.scope,active.actor.guid,nil,guid)
     if not a then return false,"offline" end
     if type(body)~="string" or #body>237 or body:sub(1,2)~="Y|" then return false,"invalid" end
@@ -1142,7 +1313,7 @@ function L.PageFlags()
         if p and p.event and p.now then
             pageFlags.brackets=p.bracket~=nil
             pageFlags.manage=p.role=="host"
-            pageFlags.lobby=(p.role=="host" or p.member~=nil) and p.event.state~="cancelled"
+            pageFlags.lobby=LobbyOpen(p)
             pageFlags["my-tournament"]=p.role=="player" and p.member~=nil
         end
     end
@@ -1203,7 +1374,9 @@ function L.GetControlModel()
         if commitment then
             local role=commitment.role=="host" and "host" or "player"
             Add("Resume tournament",role)
-            return {active=false,context="resume",detail="Resume your saved tournament with your group.",actions=actions}
+            local command,label,hint=DetachAction(journal)
+            if command then Add(label,command,true) end
+            return {active=false,context=commitment.id,detail=hint or "Resume your saved tournament with your group.",actions=actions}
         elseif journal and next(journal.archiveReceipts or {}) then
             Add("Recover saved results","player")
             return {active=false,context="archive",detail="Group with the organizer to recover completed results.",actions=actions}
@@ -1232,11 +1405,29 @@ function L.GetControlModel()
         elseif p.bracket.state=="completed" then
             detail=detail.."\nFinal winner: "..(p.names[p.bracket.champion] or "Unknown")
             Add("Finalize tournament","finalize");Add("View bracket","view-bracket")
+            if p.review and p.review.unconfirmed then
+                detail=detail.."\nFinal confirmation missing for 30 minutes. Closing saves the log without a champion."
+                Add("Close without a champion","resolve "..p.review.token,true)
+            end
+        elseif p.review then
+            if p.review.remaining>0 then
+                detail=detail..(p.replayAvailable and "\nWaiting for both players to agree to a replay." or "\nWaiting for the missing result.")
+                    .."\nReview in "..p.review.remaining.." seconds."
+            else
+                detail=detail.."\nNeither player advances. An empty final ends without a champion."
+                Add("Close without a winner","resolve "..p.review.token,true)
+            end
+            Add("View bracket","view-bracket")
+        elseif p.bracket.state=="disputed" then
+            detail=detail..(p.replayAvailable and "\nWaiting for both duelists to agree to a replay."
+                or "\nConflicting results. No further replay is available.")
+            Add("View bracket","view-bracket");Add("Pause tournament","hold",true)
         else
             local a=d.PrivateOffer()
             if a then detail=detail.."\n"..(p.names[a.player1] or "Player").." vs "..(p.names[a.player2] or "Player").."\n"..(p.assignmentStatus or "Waiting for readiness")
             else Add("Assign featured match","assign") end
-            Add("Next featured match","feature");Add("View bracket","view-bracket");Add("Pause tournament","hold",true)
+            Add("Next featured match","feature");Add("View bracket","view-bracket")
+            if not p.awaitingResult then Add("Pause tournament","hold",true) end
             Add(p.broadcast and "Exit broadcast view" or "Broadcast view","broadcast")
         end
     else
@@ -1259,14 +1450,14 @@ function L.GetControlModel()
                 else
                     Add("Refresh bracket","sync")
                     if p.held or p.bracket.state=="completed" then Add("Acknowledge organizer log","ack")
-                    elseif p.bracket.state=="disputed" and p.bracket.dispute and not p.bracket.dispute.confirmed then
-                        Add("Agree to replay","consent-replay",true)
+                    elseif p.bracket.state=="disputed" then
+                        if p.canConsentReplay then Add("Agree to replay","consent-replay",true) end
                     else
                         local seat=d.PrivateSeat()
                         if seat and seat.phase=="reported" then Add("Send observed result","report")
-                        elseif p.match then
+                        elseif p.match and not p.awaitingResult then
                             Add(seat and "Check both players ready" or "Request match assignment","offer")
-                            if active.offer and not active.offer.reported then Add("Confirm readiness","ready") end
+                            if active.offer and not active.offer.reported and not p.expiredReady then Add("Confirm readiness","ready") end
                             Add("Withdraw from match","withdraw-match",true)
                         end
                     end
@@ -1286,9 +1477,11 @@ function L.GetControlModel()
 end
 function L.GetDiagnosticResources()
     local deferred=0;for _ in pairs(autoPending) do deferred=deferred+1 end
+    local chatTimers,chatQueue=0,0
+    if ns.TournamentLobby and ns.TournamentLobby.Resources then chatTimers,chatQueue=ns.TournamentLobby.Resources() end
     return {subscriptions=(unsubscribe and 1 or 0)+(unroster and 1 or 0),
-        timers=(timer and 1 or 0)+(syncTimer and 1 or 0)+(seatTimer and 1 or 0)+(echoTimer and 1 or 0)+(graceTimer and 1 or 0)+(autoTimer and 1 or 0)+(hintTimer and 1 or 0)+(remoteGraceTimer and 1 or 0)+(fanTimer and 1 or 0),
-        pending=deferred+(queue and #queue or 0)+#hintPending+(fetch and 1 or 0)+(echo and 1 or 0)+(active and active.matchRequest and 1 or 0),
+        timers=chatTimers+(reviewTimer and 1 or 0)+(timer and 1 or 0)+(syncTimer and 1 or 0)+(seatTimer and 1 or 0)+(echoTimer and 1 or 0)+(graceTimer and 1 or 0)+(autoTimer and 1 or 0)+(hintTimer and 1 or 0)+(remoteGraceTimer and 1 or 0)+(fanTimer and 1 or 0),
+        pending=chatQueue+deferred+(queue and #queue or 0)+#hintPending+(fetch and 1 or 0)+(echo and 1 or 0)+(active and active.matchRequest and 1 or 0),
         detectorSubscriptions=seatLink and 1 or 0}
 end
 -- No listeners or timer while disabled/idle. Combat clears unsent packets,

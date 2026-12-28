@@ -65,15 +65,23 @@ end
 -- Optional public aggregate, explicitly negotiated via the request nonce.
 -- Older V2 peers still receive/return the original appearance-only packet.
 -- No individual observations, opponent identities or timestamps travel.
+local HISTORY_LIMIT=ns.PersonalHistory and ns.PersonalHistory.GetCapacity() or 32768
 local function Counts(w,l,u)
-    local function Valid(n)return type(n)=="number" and n>=0 and n<=8192 and n==math.floor(n) end
-    if not Valid(w) or not Valid(l) or not Valid(u) or w+l+u>8192 then return nil end
+    local function Valid(n)return type(n)=="number" and n>=0 and n<=HISTORY_LIMIT and n==math.floor(n) end
+    if not Valid(w) or not Valid(l) or not Valid(u) or w+l+u>HISTORY_LIMIT then return nil end
     return {wins=w,losses=l,unknown=u,total=w+l+u,winRate=w+l>0 and w/(w+l) or nil}
 end
-local function DecodeCounts(value)
-    if type(value)~="string" or #value>14 then return nil end
-    local w,l,u=value:match("^(%d+),(%d+),(%d+)$")
-    return Counts(tonumber(w),tonumber(l),tonumber(u))
+local function EncodeCounts(data,nonce)
+    if type(data.stats)~="table" then return nil end
+    local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
+    if not stats or stats.total>8192 and nonce:sub(1,17)~="s1-e2-r1-u1-d1-h-" then return nil end
+    return (stats.total>8192 and "H" or "")..table.concat({stats.wins,stats.losses,stats.unknown},",")
+end
+local function DecodeCounts(value,nonce)
+    if type(value)~="string" or #value>18 then return nil end
+    local w,l,u=value:match("^H?(%d+),(%d+),(%d+)$")
+    local stats=Counts(tonumber(w),tonumber(l),tonumber(u))
+    if stats and EncodeCounts({stats=stats},nonce)==value then return stats end
 end
 -- Extended aggregates are opt-in through a backwards-compatible s1 nonce.
 -- A dash means not observed/available; no individual records or identifiers.
@@ -84,8 +92,8 @@ local function Details(value)
     for i,key in ipairs(detailKeys) do
         local n=value[key]
         if n~=nil then
-            local min=i==1 and -8192 or 0
-            local max=i>=4 and i<=6 and 86400 or 8192
+            local min=i==1 and -HISTORY_LIMIT or 0
+            local max=i>=4 and i<=6 and 86400 or HISTORY_LIMIT
             if type(n)~="number" or n~=n or n<min or n>max or n~=math.floor(n) then return nil end
             out[key]=n
         end
@@ -158,11 +166,14 @@ local function ReadRating(data)
         or not data.view or not data.view.ProfileSummary then return nil end
     local p=data.view.ProfileSummary(data.me,data.current)
     if not p or type(p.rank)~="table" or type(p.rank.provisional)~="boolean" then return nil end
-    return RatingReport({season=data.current,rating=p.rating,peak=p.peakRating,placed=p.rank.provisional and 0 or 1})
+    -- Glicko has no public peak before reveal. A pending placement is
+    -- still known Unranked, even with no numeric report to serialize.
+    if p.rank.provisional then return nil,true end
+    return RatingReport({season=data.current,rating=p.rating,peak=p.peakRating,placed=1})
 end
 local function ReadRankStatus(data)
-    local report=ReadRating(data)
-    if report and report.placed==0 then return nil,true end
+    local report,placing=ReadRating(data)
+    if placing then return nil,true end
     local unranked=false
     if not data.storageReason and not report then
         unranked=data.peerReason=="disabled" or data.peerReason=="no_evidence"
@@ -206,7 +217,9 @@ local function Build(api)
         local route=p.fullName
         if #route==0 or #route>160 or route:find("[%c|]") then return end
         if api.kind=="retail" and not route:find("-",1,true) then
-            local home=observed and api.home() or p.realm
+            -- Only a confirmed realm from the identity reader or the saved
+            -- observation may qualify a Retail name. Never guess after a failed read.
+            local home=p.realm
             if type(home)~="string" or home=="" then return end
             route=route.."-"..home
         end
@@ -214,7 +227,7 @@ local function Build(api)
         local key=api.normalize(route)
         if key then return {guid=p.guid,route=route,key=key} end
     end
-    local function Identity(unit) return Address(api.identity(unit),true) end
+    local function Identity(unit) return Address(api.identity(unit,true),true) end
     -- Explicit stop / world or combat transitions clear the bounded session.
     -- Target changes alone do not invalidate an explicitly addressed request.
     function D.EndTargetSession()
@@ -267,9 +280,9 @@ local function Build(api)
     local function Request()
         local now=Clock()
         if not Active(now) then return false,"Player address unavailable or communication restricted." end
-        if pending or now-lastRequest<GAP then return false,"A request is pending or cooling down." end
+        if pending or now-lastRequest<GAP then return false,"Please wait before sending again." end
         seq=seq+1
-        local nonce="s1-e2-r1-u1-d1-"..api.prefix.."-"..seq
+        local nonce="s1-e2-r1-u1-d1-h-"..api.prefix.."-"..seq
         if not Token(nonce,40) then return false,"Request identity unavailable." end
         local msg=table.concat({"R",nonce,api.kind,session.me.guid,session.peer.guid},"|")
         lastRequest=now;received=nil
@@ -287,6 +300,8 @@ local function Build(api)
         if not D.CanRequest(id,known) then return false,"Player address unavailable or communication restricted." end
         local now=Clock()
         if not Active(now) or session.peer.guid~=id then
+            -- Do not discard a valid in-flight reply for a click that cannot send.
+            if now and now-lastRequest<GAP then return false,"Please wait before sending again." end
             if not Begin(id,now,known) then return false,"Profile unavailable." end
         end
         if pending then return true,"Profile request pending." end
@@ -335,10 +350,10 @@ local function Build(api)
             end
             local budget=237-#suffix
             local baseResponse=response
-            if nonce:sub(1,3)=="s1-" and type(data.stats)=="table" then
-                local stats=Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
-                if stats then
-                    local extra=response.."|"..stats.wins..","..stats.losses..","..stats.unknown
+            local aggregate=EncodeCounts(data,nonce)
+            if nonce:sub(1,3)=="s1-" then
+                if aggregate then
+                    local extra=response.."|"..aggregate
                     if #extra<=budget then
                         response=extra
                         if nonce:sub(1,6)=="s1-e2-" then
@@ -352,9 +367,8 @@ local function Build(api)
                 local rating=EncodeRating(data.rating)
                 if not rating and data.rating==nil and data.unranked==true and nonce:sub(1,12)=="s1-e2-r1-u1-" then rating="U" end
                 if rating then
-                    local stats=type(data.stats)=="table" and Counts(data.stats.wins,data.stats.losses,data.stats.unknown)
-                    local counts=stats and table.concat({stats.wins,stats.losses,stats.unknown},",") or "-"
-                    local detail=stats and EncodeDetails(data.details) or "-"
+                    local counts=aggregate or "-"
+                    local detail=aggregate and EncodeDetails(data.details) or "-"
                     local extended=table.concat({baseResponse,counts,detail,rating},"|")
                     if #extended<=budget then response=extended
                     else
@@ -372,7 +386,7 @@ local function Build(api)
             if not model then return end
             local stats,rating,unranked
             if #fields>=13 and not (#fields==15 and fields[13]=="-") then
-                stats=DecodeCounts(fields[13]);if not stats then return end
+                stats=DecodeCounts(fields[13],nonce);if not stats then return end
             end
             if #fields>=14 and not (#fields==15 and fields[14]=="-") then
                 if not stats then return end
@@ -436,6 +450,7 @@ local function ReadProfile(compact)
         local duelLevel=data.duelLevel and data.duelLevel.level
         if compact then
             return {scope="LOCAL",guid=data.me,duelLevel=duelLevel,rating=report,unranked=unranked,stats=stats,
+                levelXP=data.duelLevel and data.duelLevel.levelXP,nextLevelXP=data.duelLevel and data.duelLevel.nextLevelXP,
                 appearance={pins=pins},showcase=showcase}
         end
         local titles=ns.DuelistTitles.Model(awards)
@@ -510,7 +525,11 @@ P.HasReceipt=live.HasReceipt
 P.HasCached=live.HasCached
 P.Cached=live.Cached
 P.CanRequest=live.CanRequest
-function P.RequestFor(id,known)local ok,why=live.RequestFor(id,known);Notify();return ok,why end
+function P.RequestFor(id,known)
+    local ok,why=live.RequestFor(id,known)
+    if ok or why~="Please wait before sending again." then Notify() end
+    return ok,why
+end
 function P.CanCommunicate()
     local ok,ended=live.CanCommunicate()
     if ended then Notify() end

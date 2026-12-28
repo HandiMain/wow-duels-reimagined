@@ -141,6 +141,13 @@ for key,expected in pairs(fixedCases) do
     _G.DuelsReimaginedDB[key]=nil
 end
 Check(Settings.GetDefault("duelHUDSessionStats")==true,"session statistics default enabled")
+for key,case in pairs({resultDuration={"normal","extended"},noticeDuration={"normal","short"},
+    recordFrequency={"five","off"},showDuelInvite={true,false},showCombatTotals={true,false},achievementNotices={true,false}}) do
+    Check(Settings.GetPreferenceScope(key)=="character" and Settings.Get(key)==case[1],"character default "..key)
+    Settings.Set(key,case[2]);Check(Settings.Get(key)==case[2] and Settings.IsModified(key),"changed "..key)
+    Settings.Set(key,"invalid");Check(Settings.Get(key)==case[2],"invalid preference "..key)
+    Settings.Reset(key);Check(Settings.Get(key)==case[1] and not Settings.IsModified(key),"reset "..key)
+end
 -- Player defaults, not forced rewrites of existing user preferences.
 for _,key in ipairs({"duelHUDEnabled","duelHUDSessionStats","duelHUDFamiliar","duelHUDLevels","showdownCountdown",
     "boundaryEnabled","prepEnabled","duelCountdownVisual","duelResultVisual","playerTooltipEnabled",

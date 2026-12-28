@@ -11,7 +11,8 @@ local ns={Client={Kind=function()return "retail" end},
         Send=function(tag,body,channel,target) sent=sent+1;assert(tag=="D1" and channel=="WHISPER" and target=="Beta-Other");return true end,
         Subscribe=function(tag,fn) assert(tag=="D1");cb=fn end},
     DuelDetection={Subscribe=function(fn)duel=fn end}}
-GetTime=function()return 100 end
+local clock=100
+GetTime=function()return clock end
 GetServerTime=function()return 123456789 end
 GetNormalizedRealmName=function()return "Home" end
 issecretvalue=function()return false end
@@ -30,6 +31,21 @@ duel({scope="LOCAL",state="challenge",challenge={opponent={guid="Player-2-BBB"}}
 assert(sent==1 and P.GetSnapshot().state=="checking" and not P.GetSnapshot().rankEligible,"incoming challenger nameplate probe without targeting")
 passed,failed=lifecycleTests.OpponentDiscovery()
 assert(passed==15 and failed==0 and sent==1 and P.GetSnapshot().state=="checking","QA did not change pending live probe")
+-- An outstanding lookup blocks the first request. Recheck only
+-- the same open popup and honor the transport cooldown on the retry.
+do
+    local challenge={time=107,opponent={guid="Player-2-BBB"}}
+    ns.DuelDetection.GetSnapshot=function()return {scope="LOCAL",state="challenge",challenge=challenge}end
+    local before=sent
+    assert(not P.RetryInvite("Player-2-BBB",106))
+    assert(not P.RetryInvite("Player-3-CCC",107))
+    assert(not P.RetryInvite("Player-2-BBB",107))
+    assert(sent==before)
+    clock=109
+    assert(P.RetryInvite("Player-2-BBB",107) and sent==before+1)
+    ns.DuelDetection.GetSnapshot=function()return {scope="LOCAL",state="accepted"}end
+    assert(not P.RetryInvite("Player-2-BBB",107) and sent==before+1)
+end
 print("Opponent discovery simulated protocol and live wiring mock: PASS")
 
 -- Deterministic isolated clocks: a refresh preserves the prior confirmation;
@@ -514,8 +530,11 @@ print("Final competitive foundations: PASS")
 -- and simulated native request/countdown/finish events. No WoW or SV writes.
 for _,client in ipairs({"forever","retail"}) do
     local function Scenario(requestRanked,receiverPrefersUnranked,delay,drop,reverse,native,stagger,gate)
+        local fault=gate and gate.fault
+        local lostStep=false
+        local finished
         local now,queue,peers=100,{},{}
-        local epoch=1797292800
+        local epoch=1798416000
         local first=reverse and 2 or 1
         local names={"Alpha-Home","Beta-Home"}
         local ids={"Player-1-AAA","Player-2-BBB"}
@@ -532,7 +551,7 @@ for _,client in ipairs({"forever","retail"}) do
             now=to
         end
         GetTime=function()return now end
-        GetServerTime=function()return epoch+math.floor(now)end
+        GetServerTime=function()return epoch+(gate and gate.board and 604800 or 0)+math.floor(now)end
         InCombatLockdown=function()return false end
         C_Timer={After=schedule}
         CreateFrame=function()return {RegisterEvent=function()end,SetScript=function()end}end
@@ -547,16 +566,48 @@ for _,client in ipairs({"forever","retail"}) do
                 Settings={Get=function(key)if key=="competitiveConsent" then return true elseif key=="practiceDuels" then return row.prefs end end},
                 Group={ReadPlayerIdentity=function(unit)if unit=="player" then return {guid=ids[k]} elseif unit=="target" then return peer end end},
                 DuelDetection={Subscribe=function(fn)row.listener=fn end,GetSnapshot=function()return row.d end},
-                OpponentDiscovery={NormalizeSender=function(sender)return sender end,GetSnapshot=function()
-                    return {state="compatible",protocol="1",opponent=peer,expiresAt=160,
+                OpponentDiscovery={NormalizeSender=function(sender)return sender end,
+                    Subscribe=function(cb)row.discovered=cb end,GetSnapshot=function()
+                    return {state="compatible",protocol="1",opponent=peer,expiresAt=gate and gate.reconnect and now+60 or 160,
                         rankOffer=peers[other].P.GetRankOffer()}
                 end},
                 Communication={IsAvailable=function()return true end,Subscribe=function(tag,fn)row.subscriptions[tag]=fn end,
                     Send=function(tag,body,channel,route)
                         assert(channel=="WHISPER" and route==names[other])
+                        assert(#body<=237)
+                        if gate and gate.board and tag=="S1" then
+                            if body:sub(1,2)=="N|" then gate.changed=true end
+                            if gate.loss and not gate.dropped and body:sub(1,2)=="R|" and body:find("|D|",1,true) then
+                                gate.dropped=true;return true
+                            end
+                        end
+                        if tag=="A1" and gate and gate.loseStep==body:sub(1,1) and not lostStep then
+                            lostStep=true;return true
+                        end
+                        if gate and gate.receiptLoss and tag=="R1" and k==first and body:sub(1,2)=="K|" then
+                            if not row.lostReceipt or gate.receiptLoss=="all" then
+                                row.lostReceipt=true;return true
+                            end
+                        end
+                        if finished and gate and gate.outage and k==first and now<finished+gate.outage then
+                            return true
+                        end
+                        local practice=tag=="R1" and body:sub(1,2)=="3|"
+                        if practice then
+                            row.sent=(row.sent or 0)+1
+                            local echo=body:find("|"..ids[other].."|",1,true)<body:find("|"..ids[k].."|",1,true)
+                            if fault=="oneway" and k==first and echo or fault=="noacks" and echo or fault=="retry" and row.sent==1 then return true end
+                            if fault=="wrong_sender" then
+                                peers[other].subscriptions.R1(body,channel,"Stranger-Home");return true
+                            end
+                        end
                         if not (drop and tag=="A1") then schedule(.02,function()
                             local receive=peers[other].subscriptions[tag]
                             if receive then receive(body,channel,names[k])end
+                            if practice and fault=="duplicate" then receive(body,channel,names[k]) end
+                            if practice and fault=="conflict" then
+                                schedule(3,function()receive((body:gsub("|1|(%d+)$","|9|%1")),channel,names[k])end)
+                            end
                         end)end
                         return true
                     end},
@@ -574,6 +625,9 @@ for _,client in ipairs({"forever","retail"}) do
                     row.records[#row.records+1]=record;return true
                 end}
             row.level=gate and gate[k] or 3
+            row.practice={}
+            if fault=="version" and k==2 then n.CompetitiveManifest.fingerprint=string.rep("b",64) end
+            if fault=="population" and k==2 then pop.region="US" end
             row.unlocks=0
             n.Notifications={RankedUnlocked=function()row.unlocks=row.unlocks+1 end}
             n.CompetitiveStorage={ReadDuelProgression=function()
@@ -582,16 +636,84 @@ for _,client in ipairs({"forever","retail"}) do
                 PeerEpoch=function()return epoch end,ActivePeerSchedule=function()return {}end,BeginLocalRun=function()return "run-"..k end,
                 ReadLocalCapacity=function()return {peerEpoch=epoch,history={state="ready"},ledger={state="ready"}}end,
                 OpenPeerNode=function()return node end,CommitPeerNode=function()return true end,
+                CommitPractice=function(r,id,owner,key)
+                    assert(id=="run-"..k..":1" and owner==ids[k] and key==population)
+                    assert(n.ResultConfirmation.ValidatePracticeRecord(r) and not n.ResultConfirmation.ValidatePeerRecord(r))
+                    row.practice[#row.practice+1]=r;return true
+                end,
                 RecordLocalObservation=function(_,r,candidate)
                     if gate and gate.cross and row.level==2 then row.level=3 end
                     row.observed[#row.observed+1]={mode=r.duelMode,candidate=candidate};return true
                 end}
+            if gate and gate.real then
+                -- Separate synthetic character/account globals for each copy
+                -- of the production storage adapter, including a fresh reload.
+                local env=setmetatable({_G={}},{__index=_G})
+                for _,name in ipairs({"PersonalHistory","MatchLedger","CompetitiveRules","SeasonRules",
+                        "RatingEngine","LeaderboardSync","Challenges","SyncProtocol"}) do
+                    assert(loadfile(core..name..".lua"))("DuelsReimagined",n)
+                end
+                local function BootStorage()
+                    local path=core.."CompetitiveStorage.lua"
+                    local chunk=setfenv and setfenv(assert(loadfile(path)),env) or assert(loadfile(path,"t",env))
+                    chunk("DuelsReimagined",n)
+                    n.CompetitiveStorage.MarkLoaded()
+                    return n.CompetitiveStorage
+                end
+                local store=BootStorage()
+                local run=assert(store.BeginLocalRun())
+                local wins=row.level==2 and 4 or 16
+                for id=1,wins do
+                    assert(store.RecordLocalObservation(run,{scope="LOCAL",client=client,id=id,kind="standard",
+                        opponent=peer,rankEligible=false,outcome="won",acceptedAt=id,endedAt=id+1,observedAt=epoch+id,
+                        endType="knockout",reason="matching_result_and_finish",outcomeObserved=true,
+                        finishObserved=true,resultObserved=true,conflict=false}))
+                end
+                assert(store.ReadDuelProgression().level==row.level)
+                if gate.board then
+                    -- Disjoint histories on the two accounts before their first shared duel.
+                    row.reboot=BootStorage
+                    local old=assert(store.OpenPeerNode())
+                    local prefix=n.CompetitiveScope.TokenPrefix(population,client)
+                    for j=1,gate.board[k] do
+                        local z=(k-1)*1000+j
+                        local x,y=ids[k],"Player-3-"..z
+                        local session=prefix.."g1r88-"..z.."-1:"..prefix.."g1r89-"..z.."-1"
+                        local time=epoch+j*500
+                        local rec=assert(n.ResultConfirmation.DecodePeerStatements(client,table.concat({"4",client,session,x,y,"won",j,time},"|"),table.concat({"4",client,session,y,x,"lost",j,time},"|")))
+                        assert(old.Observe(rec,time,time))
+                    end
+                    assert(store.CommitPeerNode(old))
+                end
+                local record=store.RecordLocalObservation
+                store.RecordLocalObservation=function(runID,r,candidate)
+                    row.observed[#row.observed+1]={mode=r.duelMode,candidate=candidate}
+                    return record(runID,r,candidate)
+                end
+                row.reload=function()
+                    local loaded=BootStorage()
+                    local view=assert(loaded.ReadPractice())
+                    assert(loaded.ReadDuelProgression().totalXP==wins*125+(k==first and 125 or 50))
+                    if requestRanked then
+                        assert(loaded.ReadLocalCapacity().ledger.used==1 and view.cutoff and not view.rankEligible)
+                        assert(row.P.GetResultRating(1)=="placement")
+                    else
+                        assert(loaded.ReadLocalCapacity().ledger.used==0 and not view.cutoff and not view.rankEligible)
+                    end
+                    for _,v in ipairs(view.entries) do row.practice[#row.practice+1]=v.record end
+                end
+            end
             assert(loadfile(core.."CompetitiveLifecycle.lua"))("DuelsReimagined",n)
             row.P=n.CompetitiveLifecycle
+            if gate and (gate.zone or gate.board) then
+                CreateFrame=function()return {RegisterEvent=function()end,SetScript=function(_,_,cb)row.event=cb end}end
+            end
             row.P.Initialize()
         end
         local a,b=peers[first],peers[3-first]
         local eligible=a.level>=3 and b.level>=3
+        local agreedPractice=(not requestRanked or native) and not drop and a.level>0 and b.level>0
+            and not (gate and gate.full) and fault~="version" and fault~="population"
         local ok,reason=a.P.RankedAvailability(a.peer.guid)
         assert(ok==eligible,"both characters must qualify")
         if a.level==3 and b.level==2 then assert(reason=="Opponent needs Duel Level 3") end
@@ -613,7 +735,7 @@ for _,client in ipairs({"forever","retail"}) do
         end
         assert(a.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked") and b.P.GetChallengeMode()==nil)
         advance(100+delay)
-        if not drop and eligible then
+        if not drop and eligible or agreedPractice then
             assert(b.P.GetChallengeMode()==(requestRanked and not native and "Ranked" or "Unranked"))
             assert(a.P.GetSnapshot().peerState=="ready" and b.P.GetSnapshot().peerState=="ready")
         end
@@ -622,28 +744,133 @@ for _,client in ipairs({"forever","retail"}) do
         for _,row in ipairs({a,b})do
             publish(row,{scope="LOCAL",state="accepted",active={id=1,kind="standard",rankedWidget=row==a and requestRanked and not native,opponent=row.peer}})
         end
+        finished=now
         local ranked=eligible and requestRanked and not drop and not native
         for _,row in ipairs({a,b})do
             local s=row.P.GetSnapshot()
             assert(s.duelMode==(ranked and "Ranked candidate" or "Unranked"))
             assert(not ranked or s.peerState=="accepted")
             publish(row,{scope="LOCAL",state="idle",last={scope="LOCAL",client=client,id=1,kind="standard",opponent=row.peer,
-                outcome=row==a and "won" or "lost",endType="knockout",reason="matching_result_and_finish",rankEligible=false,
+                acceptedAt=now-1,endedAt=now,outcome=row==a and "won" or "lost",endType=fault=="retreat" and "retreat" or "knockout",reason="matching_result_and_finish",rankEligible=false,
                 outcomeObserved=true,finishObserved=true,resultObserved=true,conflict=false}})
             assert(row.P.GetRematchMode(1)==(ranked and "ranked" or "unranked"))
-            if (drop or not eligible) and row==b then assert(row.P.GetLastRequestedMode(1)==nil)
+            if (drop or not eligible) and not agreedPractice and row==b then assert(row.P.GetLastRequestedMode(1)==nil)
             else assert(row.P.GetLastRequestedMode(1)==(requestRanked and not native and "Ranked" or "Unranked"))end
             assert(row.P.GetSnapshot().lastCountdownMode==(ranked and "Ranked candidate" or "Unranked"))
             assert((row.observed[1].candidate~=nil)==ranked)
+            if agreedPractice then
+                assert(row.P.GetResultRating(1)=="unranked" and not row.P.GetSnapshot().peerState)
+                assert(row.observed[1].mode=="practice")
+            end
         end
-        advance(now+13)
+        if fault=="rematch" then
+            local retries=0
+            if gate.busyInvite then
+                local discovery=b.ns.OpponentDiscovery
+                local saved=discovery.GetSnapshot
+                local at=now
+                discovery.GetSnapshot=function()
+                    local d=saved()
+                    if retries<2 then d.rankOffer=nil end
+                    return d
+                end
+                discovery.RetryInvite=function(guid,time)
+                    assert(guid==b.peer.guid and time==at)
+                    retries=retries+1
+                    if retries==1 then return false,"cooldown",.75 end
+                    return true
+                end
+            end
+            for _,row in ipairs({a,b}) do
+                publish(row,{scope="LOCAL",state="challenge",challenge={time=now,direction=row==a and "outgoing" or "incoming",
+                    opponent=row.peer,kind="standard",rankedWidget=row==a}})
+            end
+            advance(now+(gate.busyInvite and 3 or 1))
+            if gate.busyInvite then assert(retries==2 and b.P.GetChallengeMode()=="Ranked") end
+            for _,row in ipairs({a,b}) do
+                assert(row.P.GetSnapshot().peerState=="ready")
+                publish(row,{scope="LOCAL",state="accepted",active={id=2,kind="standard",rankedWidget=row==a,opponent=row.peer}})
+                assert(row.P.GetRankedCountdownCycle()==2)
+            end
+        end
+        if gate and gate.board then
+            advance(now+7)
+            if gate.combat then
+                InCombatLockdown=function()return true end
+                for _,r in ipairs(peers) do r.event(nil,"PLAYER_REGEN_DISABLED") end
+                advance(now+gate.combat)
+                InCombatLockdown=function()return false end
+                for _,r in ipairs(peers) do r.event(nil,"PLAYER_REGEN_ENABLED") end
+            elseif gate.loading then
+                for _,r in ipairs(peers) do r.event(nil,"PLAYER_ENTERING_WORLD",false,false) end
+            end
+            advance(now+340)
+            assert(not gate.loss or gate.dropped)
+            assert(not gate.stale or gate.changed)
+            local firstBoard
+            for k,r in ipairs(peers) do
+                assert(r.P.GetDiagnosticResources().timers==0)
+                local store=r.reboot()
+                local v=assert(store.ReadPeerView(GetServerTime()))
+                local count=#v.evidence.matched
+                if gate.combat and gate.combat>300 then
+                    assert(count==gate.board[k]+1,"expired sync restarted")
+                else
+                    assert(count==gate.board[1]+gate.board[2]+1,"incomplete standings: "..count)
+                    local board=assert(v.view.Leaderboard())
+                    assert(board.total==2 and board.knownRanked==2)
+                    for i,m in ipairs(board.rows) do
+                        assert(m.position==i and v.view.ProfileSummary(m.id).position==i)
+                        assert(not firstBoard or firstBoard[i].id==m.id and firstBoard[i].rating==m.rating)
+                    end
+                    firstBoard=board.rows
+                    local later=assert(store.ReadPeerView(epoch+r.ns.SeasonRules.DURATION+1))
+                    assert(later.view.Leaderboard().total==0 and later.view.Leaderboard(1).total==2)
+                end
+            end
+            return
+        end
+        if gate and gate.loseStep then assert(lostStep) end
+        if gate and gate.zone then advance(now+gate.zone);b.event(nil,"PLAYER_ENTERING_WORLD",false,false) end
+        advance(now+(gate and gate.real and 45 or 13))
+        if gate and gate.reconnect then
+            assert(b.P.GetResultRating(1)=="unconfirmed")
+            advance(now+300)
+            b.discovered();b.discovered()
+            advance(now+45)
+        end
+        if gate and gate.real and ranked then
+            assert(a.P.GetResultRating(1)=="placement" and b.P.GetResultRating(1)=="placement")
+            -- The original losing request can still be backing off. Require
+            -- both sync owners to drain within their normal five-minute limit.
+            advance(now+275)
+        end
+        if gate and gate.receiptLoss then assert(a.lostReceipt) end
+        local saved=agreedPractice and not (gate and gate.receiptLoss=="all") and (not fault or fault=="duplicate" or fault=="retry" or fault=="rematch")
+        for _,row in ipairs({a,b}) do
+            if row.reload then row.reload() end
+            assert(#row.practice==(saved and 1 or 0),tostring(fault).." practice result count")
+            assert(#row.observed==1 and (row.sent or 0)<=6 and row.P.GetDiagnosticResources().timers==0)
+            if fault=="rematch" then assert(row.P.GetRankedCountdownCycle()==2) end
+        end
+        if saved then assert(a.practice[1].id==b.practice[1].id and a.practice[1].statement2==b.practice[1].statement2) end
         if gate and gate.cross then
             assert(a.P.RankedAvailability(a.peer.guid) and b.P.RankedAvailability(b.peer.guid))
             assert(a.unlocks+b.unlocks==1 and not ranked)
         else assert(a.unlocks+b.unlocks==0) end
         assert(a.prefs==not requestRanked and b.prefs==receiverPrefersUnranked)
+        if gate and gate.real and ranked then
+            -- The real store and current result label were checked after reopen.
+            assert(a.reload and b.reload and #a.practice==0 and #b.practice==0)
+            return
+        end
         assert(#a.records==(ranked and 1 or 0) and #b.records==(ranked and 1 or 0))
         if ranked then assert(a.records[1].id==b.records[1].id and a.records[1].winner==b.records[1].winner)end
+    end
+    for _,gate in ipairs({{board={45,45},stale=true},{board={6,7},combat=6},{board={6,7},combat=301},
+            {board={4,4},loading=true},{board={4,5},loss=true}}) do
+        gate[1],gate[2],gate.real=3,3,true
+        Scenario(true,false,2,false,false,false,false,gate)
     end
     for _,reverse in ipairs({false,true})do
         for _,ranked in ipairs({false,true})do
@@ -653,9 +880,39 @@ for _,client in ipairs({"forever","retail"}) do
     for _,gate in ipairs({{2,2},{2,3,cross=true},{3,2,cross=true},{0,3},{3,0},{3,3,full=true}}) do
         for _,rev in ipairs({true,false}) do Scenario(true,true,2,false,rev,false,false,gate) end
     end
+    for _,gate in ipairs({{2,2},{2,3,cross=true},{3,2,cross=true},{3,3},{0,2},{2,0}}) do
+        for _,rev in ipairs({true,false}) do
+            for _,native in ipairs({true,false}) do Scenario(false,false,2,false,rev,native,false,gate) end
+        end
+    end
+    for _,rank in ipairs({true,false}) do
+        Scenario(rank,false,2,false,false,false,false,{3,3,real=true,zone=1})
+    end
+    Scenario(true,false,2,false,false,false,false,{3,3,real=true,outage=310,reconnect=true})
+    for _,gap in ipairs({8,15}) do
+        Scenario(true,false,2,false,false,false,false,{3,3,real=true,outage=gap})
+    end
+    for _,loss in ipairs({"once","all"}) do
+        Scenario(false,false,2,false,false,false,false,{3,3,real=true,receiptLoss=loss})
+    end
+    for _,step in ipairs({"O","A","C"}) do
+        for _,rank in ipairs({true,false}) do
+            Scenario(rank,false,2,false,false,false,false,{3,3,loseStep=step})
+        end
+    end
+    for _,fault in ipairs({"duplicate","retry","noacks","oneway","conflict","wrong_sender","retreat","version","population"}) do
+        Scenario(false,true,2,false,false,false,false,{2,2,fault=fault})
+    end
+    Scenario(false,true,2,false,false,false,false,{3,3,fault="rematch"})
+    Scenario(false,true,2,false,false,false,false,{3,3,fault="rematch",busyInvite=true})
+    Scenario(false,true,2,false,false,false,false,{2,2,real=true})
+    Scenario(false,false,2,false,true,true,false,{2,3,real=true})
+    Scenario(false,true,2,false,true,false,false,{3,2,real=true,fault="noacks"})
+    Scenario(false,false,2,true,false,false,false,{2,2})
     Scenario(true,true,.35,false,false,false,true) -- initial V arrives before native request
     Scenario(true,true,42,false,false,false) -- delayed native acceptance
     Scenario(true,true,2,true,false,false) -- transport failure, never rating
     Scenario(true,true,2,false,false,true) -- native outgoing /duel stays unranked
 end
 print("Ranked challenge lifecycle mock: PASS (both clients, four selections, both directions, delayed native acceptance, failed transport, native duel, confirmed records and exact-mode rematch)")
+print("Practice lifecycle mock: PASS (both clients, native/widget, mixed levels, agreement, retry, lost echoes, conflicts, mismatches and immediate Ranked rematch)")

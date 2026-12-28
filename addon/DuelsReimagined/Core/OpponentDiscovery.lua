@@ -58,8 +58,8 @@ end
 function P.ProjectLocalRank(view,season,guid,own,reason)
     if not Guid(guid) then return end
     local p=view and season and view.ProfileSummary(guid,season)
+    if p and p.rank and p.rank.provisional then return p.rank end
     if p and p.rank and type(p.rating)=="number" then
-        if p.rank.provisional then return p.rank end
         return p.rank,p.rating
     end
     if own and (reason=="no_evidence" or reason=="disabled" or view and season and
@@ -72,7 +72,7 @@ local function LocalRankWire()
     local time=Call(GetServerTime)
     local me=ns.Group.ReadPlayerIdentity("player")
     if not store or not time or not me then return end
-    local data,why,schedule=store.ReadPeerView(time)
+    local data,why,schedule=store.ReadPeerView(time,true)
     local season=data and data.replay and data.replay.season or schedule and schedule.season
     if not season then return end
     local rank,rating=P.ProjectLocalRank(data and data.view,season,me.guid,true,why)
@@ -197,7 +197,9 @@ local function Build(api)
         local recent=state.state=="compatible" and state.opponent and state.opponent.guid==peer.guid
             and state.expiresAt and now<state.expiresAt
         if not force and recent then return true,"recent_reply" end
-        if pending or now-lastProbe<GAP then return false,"cooldown" end
+        if pending or now-lastProbe<GAP then
+            return false,"cooldown",math.max(0,lastProbe+GAP-now,pending and pending.deadline-now or 0)
+        end
         -- Only a still-valid confirmation for the watched target can be renewed silently.
         renewal=renewal==true and recent and confirmed~=nil and watched==peer.guid
         local available,why=api.available()
@@ -512,22 +514,35 @@ ns.Communication.Subscribe("D1",function(body,channel,sender)
 end)
 -- Automatic discovery only for a positively identified visible opponent.
 -- Never substitute an unrelated target when the challenge identity is unknown.
-ns.DuelDetection.Subscribe(function(s)
+local function ProbeInvite(s,expected,force)
     if s.scope~="LOCAL" or s.state~="challenge" then return end
     local o=s.challenge and s.challenge.opponent
-    if o and Guid(o.guid) then
-        local function Probe(unit)
-            local p=ns.Group.ReadPlayerIdentity(unit)
-            if p and p.guid==o.guid then live.Probe(unit,o.guid);return true end
-        end
-        for _,unit in ipairs({"target","focus","mouseover","softfriend","softenemy"}) do
-            if Probe(unit) then return end
-        end
-        if type(o.display)=="string" and Probe(o.display) then return end
-        -- The accepting player may never have targeted the challenger.
-        for i=1,40 do if Probe("nameplate"..i) then return end end
+    if not o or not Guid(o.guid) or expected and expected~=o.guid then return end
+    local function Probe(unit)
+        local p=ns.Group.ReadPlayerIdentity(unit)
+        if p and p.guid==o.guid then return live.Probe(unit,o.guid,force) end
     end
-end)
+    for _,unit in ipairs({"target","focus","mouseover","softfriend","softenemy"}) do
+        local ok,why,delay=Probe(unit)
+        if ok~=nil then return ok,why,delay end
+    end
+    if type(o.display)=="string" then
+        local ok,why,delay=Probe(o.display)
+        if ok~=nil then return ok,why,delay end
+    end
+    for i=1,40 do
+        local ok,why,delay=Probe("nameplate"..i)
+        if ok~=nil then return ok,why,delay end
+    end
+end
+ns.DuelDetection.Subscribe(function(s) ProbeInvite(s) end)
+-- The existing agreement timer owns this retry. Never probe a replacement
+-- opponent or send anything once the native invitation has closed.
+function P.RetryInvite(guid,at)
+    local s=ns.DuelDetection.GetSnapshot()
+    if not at or not s.challenge or s.challenge.time~=at then return end
+    return ProbeInvite(s,guid,true)
+end
 local frame=CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:SetScript("OnEvent",live.Reset)

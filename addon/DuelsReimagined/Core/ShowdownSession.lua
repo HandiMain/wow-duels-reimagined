@@ -24,7 +24,7 @@ local function Previous(s,series)
 end
 local function Build(api,factory)
     local A,engine={},nil
-    local cap,pending,recovery,resumed
+    local cap,pending,recovery,resumed,recheck
     local seq=api.seed or 0
     local lastProbe,lastReply,lastHeard,nextHeartbeat=-math.huge,-math.huge,0,0
     local activeId,lastSeen,assignedAttempt
@@ -128,7 +128,7 @@ local function Build(api,factory)
         return engine.Cancel()
     end
     function A.Interrupt(why)
-        recovery=nil;pending=nil;cap=nil
+        recovery=nil;pending=nil;cap=nil;recheck=nil
         engine.Interrupt(why);Changed()
     end
     -- Recovery only between rounds, with equal committed round evidence.
@@ -219,6 +219,11 @@ local function Build(api,factory)
         if not d or d.scope~=api.observationScope then return end
         local s=State()
         local item=d.active or d.challenge
+        do
+            local prior=not item and Previous(d,s)
+            recheck=prior and not Engaged(s) and not Compatible(prior.guid)
+                and {guid=prior.guid,cycle=d.last.id,started=Now(),step=1} or nil
+        end
         if item and Engaged(s) then
             local exact=item.duelMode=="showdown" and item.showdownSession==s.id
                 and item.showdownRound==s.round and item.opponent and item.opponent.guid==s.peer.guid
@@ -254,6 +259,22 @@ local function Build(api,factory)
         if cap and now>=cap.untilTime then cap=nil;Changed()end
         engine.Tick()
         local s=State()
+        -- Retry only the previous opponent while still selected. Regeneration
+        -- and the peer's result can arrive after the original capability probe.
+        if recheck then
+            local d,target=api.duel(),api.target()
+            if Engaged(s) or Compatible(recheck.guid) or not target or target.guid~=recheck.guid
+                or not d.last or d.last.id~=recheck.cycle or d.state~="idle" then recheck=nil
+            elseif now-recheck.started>=({1,4,10})[recheck.step] then
+                recheck.step=recheck.step+1
+                if recheck.step>3 then recheck=nil end
+                A.Probe()
+            end
+        end
+        -- Both Ready clicks are still required. Only exchange confirmation
+        -- here. StartRound remains an explicit player action.
+        if s.state=="preparing" and s.initiator
+            and s.ready and s.peerReady and api.safe() then engine.ArmRound();s=State() end
         if Active(s) and now-lastHeard>=PEER_TIMEOUT then engine.Interrupt("peer_not_reachable");s=State()end
         if Active(s) and now>=nextHeartbeat then
             nextHeartbeat=now+HEARTBEAT
@@ -268,7 +289,7 @@ local function Build(api,factory)
         end
     end
     function A.NeedsTick()
-        return pending~=nil or cap~=nil or recovery~=nil or Active(State())==true
+        return recheck~=nil or pending~=nil or cap~=nil or recovery~=nil or Active(State())==true
     end
     return A
 end
@@ -486,6 +507,12 @@ function L.RunSelfTest(emit)
         function f.advance(n)
             for _=1,n do now=now+1;a[1].Tick();a[2].Tick();f.flush()end
         end
+        function f.rematch()
+            for i=1,2 do
+                d[i]={scope="SIMULATED",state="idle",last=Evidence(i,2,nil,nil,nil,i==1)}
+                a[i].OnDuel(d[i])
+            end
+        end
         function f.link(i,value)links[i]=value end
         function f.range(i,value)range[i]=value end
         function f.launches(i)return launchCount[i]end
@@ -502,7 +529,8 @@ function L.RunSelfTest(emit)
             local before=launchCount[1]
             assert(not f.a.StartRound());assert(not f.a.ArmRound())
             assert(f.a.Ready());assert(f.b.Ready());f.flush()
-            assert(f.a.ArmRound());f.flush()
+            f.advance(1) -- automatic acknowledgement after both Ready clicks
+            assert(not f.a.ArmRound())
             assert(f.a.Snapshot().state=="armed" and f.b.Snapshot().state=="armed")
             assert(launchCount[1]==before and launchCount[2]==0 and not f.b.StartRound())
             assert(not f.a.CanAssign(me[2].guid,"outgoing",false))
@@ -550,6 +578,12 @@ function L.RunSelfTest(emit)
             assert(f.deliver() and f.a.IsPeerCompatible(f.me[2].guid))
             assert(not f.a.Receive(reply.body,reply.sender))
             f.advance(91);assert(not f.a.IsPeerCompatible(f.me[2].guid))
+            -- The accepting client is briefly unavailable on the rematch.
+            -- It should recover without requiring a target change.
+            f.link(2,false);f.rematch();assert(f.a.Probe());f.flush();f.advance(5)
+            assert(not f.a.IsPeerCompatible(f.me[2].guid))
+            f.link(2,true);f.advance(6)
+            assert(f.a.IsPeerCompatible(f.me[2].guid) and f.b.IsPeerCompatible(f.me[1].guid))
         end)
         Case(kind.." actual adapter round bridge and full series rematch",function()
             local f=Fixture(kind);f.start(3);f.play(true);f.play(false);f.play(true)

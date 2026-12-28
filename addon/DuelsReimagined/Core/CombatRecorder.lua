@@ -24,8 +24,7 @@ local function Int(v,max) return Finite(v) and v>=0 and v<=max and v%1==0 end
 local function Clean(v,max) if type(v)=="string" then return v:gsub("[%c|]"," "):sub(1,max) end end
 
 -- Personal loadout snapshots. Read once at the confirmed countdown; never
--- query live equipment to fill an older record. Reference: Polestar's
--- active combat config / activeRank reads and Social Diary's worn-item snapshot.
+-- query live equipment to fill an older record.
 local loadoutSlots={1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17}
 local function ItemLink(v)
     if type(v)~="string" or #v>1024 or v:find("[%c]") then return nil end

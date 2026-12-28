@@ -1,8 +1,27 @@
 local _,ns=...
 -- Versioned season policy. No calendar is activated until a release defines an epoch.
-local P={ID="elo-season-1",START=1000,PLACEMENT_CREDIT=20,MIN_RIVALS=3,DURATION=84*86400}
+local P={ID="elo-season-1",START=1000,PLACEMENT_CREDIT=20,MIN_RIVALS=1,DURATION=84*86400}
 ns.SeasonRules=P
 P.BALANCED_ID="elo-season-2"
+P.GLICKO_ID="g1-season-1"
+function P.PracticeAge(days)
+    if days<0 or days>120 then return 0 end
+    return days<=30 and 100 or days<=60 and 75 or days<=90 and 50 or 25
+end
+-- Glicko uses the same quarter-credit units and division thresholds as Elo.
+-- Apply evidence ceilings only to the public projection, never the estimate.
+function P.GlickoRating(skill,rd,credit,reliable,afterReveal)
+    local gap=skill-P.START
+    local raw=gap>=0 and P.START+4*gap or 1000000/(P.START-4*gap)
+    local rating=math.max(1,math.floor(raw+.5))
+    local master=reliable>=3 and rd<=190 or credit>=48 and rd<=155
+    if not master then return math.min(2599,rating) end
+    if credit<60 or afterReveal<40 or rd>120 then return math.min(2999,rating) end
+    return rating
+end
+function P.Placed(credit,rivals)
+    return credit>=P.PLACEMENT_CREDIT and rivals>=P.MIN_RIVALS
+end
 local function Int(v,lo,hi) return type(v)=="number" and v>=lo and v<=hi and v==math.floor(v) end
 function P.Schedule(epoch,asOf)
     if not Int(epoch,1,4102444800) or not Int(asOf,epoch,4102444800) then return nil end
@@ -31,7 +50,7 @@ local names={"Contender","Veteran","Duelist","Master"}
 local roman={"I","II","III","IV"}
 local grandmasterRating=3000
 function P.Rank(rating,credit,rivals)
-    if credit<P.PLACEMENT_CREDIT or rivals<P.MIN_RIVALS then return {name="Unranked",label="Unranked",provisional=true} end
+    if not P.Placed(credit,rivals) then return {name="Unranked",label="Unranked",provisional=true} end
     if rating<1400 then return {name="Aspirant",label="Aspirant",provisional=false} end
     if rating>=grandmasterRating then return {name="Grandmaster",label="Grandmaster",provisional=false} end
     local i=math.floor((rating-1400)/400)+1

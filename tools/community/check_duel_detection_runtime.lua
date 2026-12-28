@@ -20,6 +20,7 @@ local function Setup(interface,missing,formats,widgetTest)
         return p and p.name,p and p.second
     end
     _G.UnitFullName=UnitName
+    _G.UnitLevel=function(unit)return unit=="player" and 50 or unit=="target" and 40 or HIDDEN end
     _G.UnitGUID=function(unit) return people[unit] and people[unit].guid end
     _G.UnitClass=function(unit) local p=people[unit];return p and p.class,p and p.class end
     _G.UnitFactionGroup=function(unit) return people[unit] and "Alliance" end
@@ -139,6 +140,7 @@ x.fire("DUEL_FINISHED")
 Check(Snap(x).state=="finishing","finish before result waits")
 Msg(x,"Alpha has defeated Beta-Other in a duel")
 local last=Snap(x).last
+Check(last.levelGap==-10,"use opponent WoW level minus player level")
 Check(last.outcome=="won" and last.outcomeObserved and last.finishObserved
     and last.resultObserved and last.opponent.guid=="Player-2" and
     last.scope=="LOCAL" and last.rankEligible==false,"local knockout win")
@@ -470,6 +472,9 @@ for _,interface in ipairs({120105,16001}) do
     x.setDead("player",false);Check(x.D.LaunchWidgetChallenge(false,"Player-2"),"alive again")
     Msg(x,"Duel starting: 3");x.setDead("player",true);x.fire("PLAYER_DEAD")
     Check(Snap(x).active~=nil and not Snap(x).last,"active duel evidence unaffected")
+    x.advance(3)
+    Check(not Snap(x).active and Snap(x).last.outcome=="unknown" and not Snap(x).last.outcomeObserved,
+        "an outside kill without native evidence releases the slot without awarding a result")
 end
 print("Duel life-state guard: PASS (dead/ghost, secret, unavailable, resurrection, unconfirmed cleanup, active evidence)")
 

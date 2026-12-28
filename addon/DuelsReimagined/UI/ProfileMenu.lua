@@ -8,6 +8,7 @@ local tags={"SELF","PLAYER","ENEMY_PLAYER","PARTY","RAID_PLAYER","RAID","FRIEND"
     "CHAT_ROSTER","COMMUNITIES_WOW_MEMBER","COMMUNITIES_GUILD_MEMBER","TARGET","FOCUS"}
 local registered={}
 local function Plain(v)
+    if ns.RuntimeSafety then return ns.RuntimeSafety.Plain(v) end
     if type(issecretvalue)=="function" then
         local ok,secret=pcall(issecretvalue,v)
         if not ok or secret then return nil end
@@ -26,17 +27,19 @@ local function Safe()
     return not ns.CompetitivePreview.IsActive()
 end
 local function UnitIdentity(unit)
-    local identity=ns.Group.ReadPlayerIdentity(unit)
-    return identity and Guid(identity.guid)
+    local identity=ns.Group.ReadPlayerIdentity(unit,true)
+    return identity and Guid(identity.guid),identity
 end
 local function Resolve(context)
     context=Plain(context)
     if type(context)~="table" then return nil end
-    local rawUnit,rawGuid=context.unit,context.guid
+    local ok,rawUnit,rawGuid=pcall(function()return context.unit,context.guid end)
+    if not ok then return nil end
     local unit,explicit=Plain(rawUnit),Guid(rawGuid)
     -- If a supplied value was restricted or malformed, do not substitute a
     -- different source, infer from a name, or switch the player's target.
     local function Accessible(v)
+        if ns.RuntimeSafety then return ns.RuntimeSafety.Accessible(v) end
         if type(issecretvalue)~="function" then return true end
         local ok,secret=pcall(issecretvalue,v)
         return ok and not secret
@@ -63,9 +66,14 @@ local function Add(_,root,context)
     -- Building the menu does not read profile history or send a request.
     root:CreateButton(L("View Duelist Profile"),function()
         if not Safe() then Tell(L("Finish combat, layout editing or solo testing first."));return end
-        if unit and UnitIdentity(unit)~=id then Tell(L("Player is no longer available."));return end
-        if not ns.CompetitiveUI.OpenContextProfile(id) then
-            Tell(L("Profile unavailable. Select the player and ask them to target you, or view a known local record."))
+        local observed
+        if unit then
+            local current,identity=UnitIdentity(unit)
+            if current~=id then Tell(L("Player is no longer available."));return end
+            observed=identity
+        end
+        if not ns.CompetitiveUI.OpenContextProfile(id,observed) then
+            Tell(L("Profile unavailable."))
         end
     end)
 end

@@ -1,6 +1,5 @@
 local _, ns = ...
 local function Tr(v)return ns.Localization and ns.Localization.Text(v) or v end
-local function Fmt(v,...)return (ns.Localization and ns.Localization.Format or string.format)(v,...)end
 local function BindText(region,source)
     if ns.Localization then ns.Localization.Bind(region,source) else region:SetText(source) end
     return region
@@ -35,8 +34,7 @@ local illustrationTiles = {
 local Picker = {}
 ns.WarGamesArenaPicker = Picker
 
--- These paths are documented by Details!' arena-info list and Blizzard's
--- legacy PVPFrame/LFG frame. Each refers to the NAMED arena, not its region.
+-- Legacy Blizzard paths must identify the named arena, not its region.
 -- Paths are validated against this Retail client's file index before use.
 local LOAD = "Interface\\Glues\\LoadingScreens\\"
 local LFG = "Interface\\LFGFrame\\"

@@ -145,6 +145,25 @@ function U.Create(parent,changed,openProfile,wheel,design)
     function f.Collapse()selected=nil;requested=nil;historyPage=1 end
     function f.Reset()f.Collapse();sort="Most duels";page=1 end
     function f.Select(id)requested=id;historyPage=1 end
+    local function PaintHighlights(d,w,L,F,Name,WL)
+        if header then Place(header,f,0,0,w,32) end
+        Place(mark,f,design and 8 or 0,1,29,29);Place(title,f,design and 44 or 36,0,170,32);Place(subtitle,f,design and 218 or 210,0,w-(design and 226 or 210),32);Fit(subtitle,w-(design and 226 or 210),32)
+        local cardW=math.floor((w-16)/3)
+        for i,p in ipairs(cards) do
+            local x=(i-1)*(cardW+8);local cw=i==3 and w-x or cardW
+            Place(p,f,x,38,cw,84);Place(p.icon,p,6,12,56,56)
+            Place(p.title,p,68,6,cw-75,19);Fit(p.title,cw-75,19)
+            Place(p.name,p,68,27,cw-75,25);Fit(p.name,cw-75,25)
+            Place(p.detail,p,68,54,cw-75,20);Fit(p.detail,cw-75,20)
+            p.item=model.highlights[p.key];p.name:SetText(p.item and Name(p.item) or L("Not established"))
+            p.detail:SetText(p.item and (p.key=="greatest" and F("%d duels",p.item.total) or WL(p.item)) or L("5 encounters required"))
+            Enable(p.hit,p.item~=nil);p.icon:SetAlpha(p.item and 1 or .55)
+        end
+        Place(sortButton,f,w-126,130,126,26);sortButton.label:SetText(L(sort))
+        Place(hint,f,0,130,w-134,26)
+        hint:SetText(d.scope=="SIMULATED" and F("LOCAL TEST — %s",L(model.reason or "no rivalry data saved")) or L(model.reason or "Select a rival to view head-to-head history"))
+        Fit(hint,w-134,26)
+    end
     function f.Paint(d,filter,w)
         local L,F=ns.RivalriesUI.PresentationText,ns.RivalriesUI.PresentationFormat
         local Name,Rate,WL,Streak,DateText=paintHelpers.Name,paintHelpers.Rate,paintHelpers.WL,paintHelpers.Streak,paintHelpers.DateText
@@ -170,23 +189,7 @@ function U.Create(parent,changed,openProfile,wheel,design)
             extra=story and 65 or 0
             dh=155+extra+visible*48+(hpCount>1 and 31 or 0)
         end
-        if header then Place(header,f,0,0,w,32) end
-        Place(mark,f,design and 8 or 0,1,29,29);Place(title,f,design and 44 or 36,0,170,32);Place(subtitle,f,design and 218 or 210,0,w-(design and 226 or 210),32);Fit(subtitle,w-(design and 226 or 210),32)
-        local cardW=math.floor((w-16)/3)
-        for i,p in ipairs(cards) do
-            local x=(i-1)*(cardW+8);local cw=i==3 and w-x or cardW
-            Place(p,f,x,38,cw,84);Place(p.icon,p,6,12,56,56)
-            Place(p.title,p,68,6,cw-75,19);Fit(p.title,cw-75,19)
-            Place(p.name,p,68,27,cw-75,25);Fit(p.name,cw-75,25)
-            Place(p.detail,p,68,54,cw-75,20);Fit(p.detail,cw-75,20)
-            p.item=model.highlights[p.key];p.name:SetText(p.item and Name(p.item) or L("Not established"))
-            p.detail:SetText(p.item and (p.key=="greatest" and F("%d duels",p.item.total) or WL(p.item)) or L("5 encounters required"))
-            Enable(p.hit,p.item~=nil);p.icon:SetAlpha(p.item and 1 or .55)
-        end
-        Place(sortButton,f,w-126,130,126,26);sortButton.label:SetText(L(sort))
-        Place(hint,f,0,130,w-134,26)
-        hint:SetText(d.scope=="SIMULATED" and F("LOCAL TEST — %s",L(model.reason or "no rivalry data saved")) or L(model.reason or "Select a rival to view head-to-head history"))
-        Fit(hint,w-134,26)
+        PaintHighlights(d,w,L,F,Name,WL)
         if columns then Place(columns,f,0,158,w,23) end
         local xs={0,.35,.46,.60,.73};local ws={.35,.11,.14,.13,.27}
         for i,h in ipairs(headers) do Place(h,f,w*xs[i]+(i==1 and 8 or 0),161,w*ws[i]-(i==1 and 8 or 0),19) end

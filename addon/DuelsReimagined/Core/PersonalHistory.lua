@@ -3,14 +3,30 @@ local _,ns=...
 local P={}
 ns.PersonalHistory=P
 -- Separate character observation capacity; not a shared community ledger.
-local LIMIT,PAGE=8192,128
+local LIMIT,PAGE=32768,128
+-- Previous builds kept awarding XP after the last stored row.
+function P.LegacyOverflowBoundary() return 8192 end
 function P.GetPageSize() return PAGE end
 function P.GetCapacity() return LIMIT end
 -- Only normalized, local outcomes qualify. Legacy awards stay earned.
 local awards={won=125,lost=50,they_fled=25}
 local legacyAwards={won=125,lost=100}
+-- Opponent's WoW character level minus ours. Only new knockout wins
+-- vary. Unknown levels and close matches keep the normal reward.
+function P.WinXP(gap)
+    if not gap then return awards.won end
+    if gap<=-10 then return 25 end
+    if gap<=-7 then return 50 end
+    if gap<=-5 then return 75 end
+    if gap<=-3 then return 100 end
+    if gap>=7 then return 150 end
+    return awards.won
+end
+function P.PossibleTotal(count,xp)
+    return xp>=count*awards.they_fled and xp<=count*150 and xp%awards.they_fled==0
+end
 function P.OverflowXP(x)
-    return awards.won*x.wins+legacyAwards.lost*x.losses
+    return (x.winXP or awards.won*x.wins)+legacyAwards.lost*x.losses
         +awards.lost*(x.defeats or 0)+awards.they_fled*(x.retreatWins or 0)
 end
 -- Preserve the Level 3 eligibility policy. After 2,000 XP, n completed
@@ -94,6 +110,12 @@ local function Build(client,me,ledger,cap,scope)
         end
         local id=run..":"..r.id
         local row={id=id,cycle=r.id,run=run,kind=r.kind,opponent=peer,outcome=out,duration=r.endedAt-r.acceptedAt}
+        if r.levelGap~=nil then
+            local gap=r.levelGap
+            if scope~="LOCAL" or not peer or out~="won" or type(gap)~="number"
+                or gap%1~=0 or math.abs(gap)>254 then return false,"invalid_level_gap" end
+            row.levelGap=gap
+        end
         if r.duelMode~=nil and r.duelMode~="practice" then return false,"invalid_mode" end
         if r.duelMode=="practice" and agreement~=nil then return false,"practice_cannot_rank" end
         if r.rankReason~=nil and not rankReasons[r.rankReason] then return false,"invalid_rank_reason" end
@@ -153,6 +175,7 @@ local function Build(client,me,ledger,cap,scope)
             end
         end
         if scope=="LOCAL" then source.result.observedAt=row.time end
+        source.result.levelGap=row.levelGap
         source.result.duelMode=row.duelMode
         source.result.rankReason=row.rankReason
         source.result.endReason=row.endReason
@@ -201,6 +224,7 @@ local function Build(client,me,ledger,cap,scope)
         local xp,completed=0,0
         for i,r in ipairs(rows) do
             local amount=(i<=(legacyCount or 0) and legacyAwards or awards)[r.outcome]
+            if r.outcome=="won" and i>(legacyCount or 0) then amount=P.WinXP(r.levelGap) end
             if amount then
                 xp=xp+amount
                 completed=completed+1

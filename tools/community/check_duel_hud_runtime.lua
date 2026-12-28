@@ -258,6 +258,25 @@ Select("player");assert(root:GetHeight()==158)
 Select("rival");assert(root:GetHeight()==288 and ranked:IsVisible())
 local rival=ID("target")
 assert(watchedOpponent==rival.guid,"idle selected opponent watched")
+H.UpdateGain({totalXP=125})
+assert(not H.gain:IsShown())
+H.UpdateGain({totalXP=275})
+assert(H.gain.text=="+150 XP" and not H.gain:IsShown())
+H.UpdateGain({totalXP=275});assert(not H.gain:IsShown())
+do
+    prefs.reduceMotion=true
+    H.UpdateGain({totalXP=400})
+    local prior=H.gainTimer
+    assert(prior and prior.delay==1.8 and H.gain:IsShown() and H.gain.text=="+125 XP")
+    H.UpdateGain({totalXP=450});prior.fn()
+    assert(prior.cancelled and H.gain:IsShown() and H.gain.text=="+50 XP")
+    H.gainTimer.fn();assert(not H.gain:IsShown() and not H.gainTimer)
+    prefs.reduceMotion=false
+end
+Publish({state="requested",challenge={direction="outgoing",kind="unclassified",requestConfirmed=true}})
+assert(VisibleText("rival") and H.nativeView.unit.guid==rival.guid and not watchedOpponent)
+Select("bystander");assert(VisibleText("rival") and not VisibleText("bystander"))
+Publish({state="idle"});Select("rival");assert(not H.nativeView)
 Publish({state="requested",challenge={direction="outgoing",opponent=rival,requestConfirmed=true}})
 assert(root:GetHeight()==244 and VisibleText("Challenge pending") and VisibleText("Cancel Request") and not ranked:IsVisible() and watchedOpponent==nil)
 Select("bystander");assert(VisibleText("rival") and not VisibleText("bystander"))
@@ -431,8 +450,8 @@ do
     assert(not rankButton.lock:IsVisible() and VisibleText("Duel Level 3"))
     before=probes
 end
-assert(practiceButton and rankButton.usable and rankButton.selected and not practiceButton.selected,
-    "unconfirmed peer must not override local ranked preference")
+assert(practiceButton and not rankButton.usable and not rankButton.selected and practiceButton.selected and not prefs.practiceDuels,
+    "unconfirmed peer temporarily disables Ranked and preserves preference")
 rankReason="Opponent needs Duel Level 3"
 Reply("compatible","matching_reply",peer,"L|1000|"..string.rep("a",64))
 assert(not rankButton.usable and rankButton.lock:IsVisible() and not rankButton.selected)
@@ -443,7 +462,7 @@ assert(prefs.practiceDuels==true,"Unranked stays clickable with a locked opponen
 prefs.practiceDuels=false
 rankReason="Opponent prefers Unranked";rankSelectable=true;rankAvailable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
-assert(Recognition("Addon detected - Opponent prefers Unranked",amber))
+assert(Recognition("You chose Ranked. They prefer Unranked.",amber))
 assert(rankButton.selected and rankButton.usable and VisibleText("Challenge Ranked"))
 practiceButton.scripts.OnClick();H.Refresh()
 assert(prefs.practiceDuels==true and practiceButton.selected and not rankButton.selected)
@@ -451,6 +470,7 @@ rankAvailable=true;rankReason="Ranked available"
 Reply("compatible","preference_updated",peer,"R|1000|"..string.rep("a",64))
 assert(prefs.practiceDuels==true and practiceButton.selected and VisibleText("Challenge Unranked"),
     "remote ranked preference cannot change our unranked selection")
+assert(Recognition("You chose Unranked. They prefer Ranked.",green))
 rankAvailable=true;rankReason="Opponent prefers Unranked";rankSelectable=true
 Reply("compatible","preference_updated",peer,"U|1000|"..string.rep("a",64))
 rankButton.scripts.OnClick();H.Refresh()
@@ -474,7 +494,7 @@ assert(#launches==2 and launches[2]=="ranked")
 -- Local gates do not change the stored preference or the mode highlight.
 rankAvailable=false;rankSelectable=false;rankReason="Ranked testing disabled";H.Refresh()
 practiceButton.scripts.OnClick();H.Refresh();rankButton.scripts.OnClick();H.Refresh()
-assert(prefs.practiceDuels==false and rankButton.selected and rankButton.usable
+assert(prefs.practiceDuels==true and not rankButton.selected and not rankButton.usable
     and VisibleText("Challenge Unranked"))
 print("Independent duel preferences: PASS (remote changes, local selection, explicit fallback, stale launch guards)")
 rankAvailable=true;rankSelectable=true;rankReason="Ranked available";H.Refresh()
@@ -494,16 +514,30 @@ Reply("compatible","matching_reply",peer)
 Publish({state="challenge",challenge={direction="incoming",opponent=peer}})
 assert(not VisibleText("Addon detected - Ranked testing disabled") and VisibleText("Waiting for Blizzard countdown"))
 prefs.practiceDuels=true
+StaticPopup_FindVisible=function(key)if key=="DUEL_REQUESTED" then return UIParent end end
+Publish({state="challenge",challenge={kind="standard",direction="incoming",time=now,opponent=peer}})
+assert(H.requestBadge:IsShown() and VisibleText("Checking opponent...") and not VisibleText("Incoming Unranked Duel"))
+assert(H.InviteFallback({time=now-9},{state="unranked"})=="Incoming Unranked Duel")
+assert(H.InviteFallback({time=now},{peerState="settling"})=="Previous result pending")
+ns.CompetitiveLifecycle.GetChallengeMode=function()return "Ranked"end
+ns.CompetitiveLifecycle.GetSnapshot=function()return {peerState="challenge"}end
+H.Refresh()
+assert(VisibleText("Waiting for Ranked") and not VisibleText("Ranked ready"))
 ns.CompetitiveLifecycle.GetChallengeMode=function()return "Ranked"end
 ns.CompetitiveLifecycle.GetSnapshot=function()return {peerState="ready",requestedMode="Ranked"}end
 H.Refresh()
+assert(H.requestBadge:IsShown() and VisibleText("Ranked ready"))
+prefs.showDuelInvite=false;H.Refresh();assert(not H.requestBadge:IsShown())
+prefs.showDuelInvite=true;H.Refresh();assert(H.requestBadge:IsShown())
 assert(VisibleText("Incoming Ranked Duel") and prefs.practiceDuels==true,"incoming ranked request ignores preference")
 ns.CompetitiveLifecycle.GetChallengeMode=function()return "Unranked"end
 H.Refresh();assert(VisibleText("Incoming Unranked Duel"))
 prefs.practiceDuels=false
+StaticPopup_FindVisible=nil
 ns.CompetitiveLifecycle.GetChallengeMode=nil
 ns.CompetitiveLifecycle.GetSnapshot=function()return {}end
 Publish({state="idle"})
+assert(not H.requestBadge:IsShown())
 assert(root:GetHeight()==288 and #frames==frameCount)
 print("Opponent recognition mock: PASS (exact peer, no reply, expiry, local gates, incompatibility, advisory preference, incoming mode, no extra probes or frames)")
 prefs.duelHUDAdaptive=false;H.Refresh();Select(nil);FlushTimers()
@@ -536,7 +570,7 @@ print("Session HUD mock: PASS (opt-in, resize, no simulation, pending cancellati
 probeCooldown=true
 for i=1,25 do Select("peer"..i) end
 local liveRetries=0
-for _,timer in ipairs(pendingTimers) do if not timer.cancelled and timer.delay==8.1 then liveRetries=liveRetries+1 end end
+for _,timer in ipairs(pendingTimers) do if not timer.cancelled and timer.delay==3.1 then liveRetries=liveRetries+1 end end
 assert(liveRetries==1 and H.GetDiagnosticResources().timers==2)
 local beforeRetry=probes
 H.Fold(true);FlushTimers();assert(probes==beforeRetry and H.GetDiagnosticResources().timers==0)

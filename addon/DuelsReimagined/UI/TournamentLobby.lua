@@ -90,13 +90,19 @@ local function New(parent,floating)
         local m=Model(v);if user and m then m.Draft(self:GetText())end
         v.placeholder:SetShown(self:GetText()=="" and not self:HasFocus())
     end)
-    v.edit:SetScript("OnEditFocusGained",function()v.placeholder:Hide()end)
+    v.edit:SetScript("OnEditFocusGained",function(self)
+        local p=Model(v).Snapshot()
+        if p and self:GetText()~=p.draft then self:SetText(p.draft) end
+        v.placeholder:Hide()
+    end)
     v.edit:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
     v.edit:SetScript("OnHide",function(self)self:ClearFocus()end)
     v.edit:SetScript("OnEditFocusLost",function()U.Refresh()end)
     local function Submit(kind,retry)
-        local ok,why=Send(v,kind,retry);if ok then v.edit:ClearFocus()end
-        U.Refresh();v.note:SetText(Tr(ok and "Message submitted." or why or "Unavailable."))
+        local ok,why=Send(v,kind,retry)
+        if ok then v.edit:ClearFocus()end
+        U.Refresh()
+        if not ok then v.note:SetText(Tr(why or "Unavailable.")) end
     end
     v.edit:SetScript("OnEnterPressed",function()Submit("N")end)
     v.send=Button(v.chat,"Send",function()Submit("N")end,true)
@@ -170,6 +176,7 @@ local function SafeName(name)return tostring(name or ""):gsub("|","||")end
 function U.NameLabel(p,name,kind)
     local m=Member(p,name)
     local tag=(m and m.host and ("  "..Tr("HOST")) or "")..(kind=="P" and ("  "..Tr("PINNED")) or kind=="A" and ("  "..Tr("ANNOUNCEMENT")) or "")
+    if p.mute and p.mute[name] then tag=tag.."  "..Tr("Muted") end
     return EscapeColor(U.NameColor(p,name)).."["..SafeName(name).."]|r"..(tag~="" and EscapeColor(C.gold)..tag.."|r" or "")
 end
 local function ClassIcon(t,p,name)
@@ -266,11 +273,28 @@ local function PaintMessages(v,p,w,h)
     v.content:SetSize(math.max(1,w),math.max(1,y,h))
     if bottom then v.scroll:SetVerticalScroll(v.scroll:GetVerticalScrollRange())else v.scroll:SetVerticalScroll(math.min(v.scroll:GetVerticalScroll(),v.scroll:GetVerticalScrollRange()))end
 end
+-- WoW reuses these frames. Hiding them alone keeps text and click closures alive.
+local function ClearRoom(v)
+    v.roomID=nil
+    v.edit:SetText("");v.edit:ClearFocus()
+    for _,t in ipairs({v.note,v.title,v.eventName,v.infoText,v.pinned.detail,v.meeting.detail,v.event.detail}) do t:SetText("") end
+    for _,r in ipairs(v.rows) do
+        r.body:SetText("");r.quote:SetText("");r.name.label:SetText("")
+        r:SetScript("OnClick",nil);r.name:SetScript("OnClick",nil);r:Hide()
+    end
+    for _,r in ipairs(v.people) do
+        r.name.label:SetText("");r.name:SetScript("OnClick",nil);r:Hide()
+    end
+    v.scroll:SetVerticalScroll(0)
+end
 local function Paint(v,p,w,h)
+    if v.roomID and v.roomID~=p.event then ClearRoom(v) end
+    v.roomID=p.event
     local f=v.frame;local left,right,cw=U.Columns(w,v.floating)
     At(v.head,f,5,5,w-10,59);At(v.logo,v.head,9,11,38,34)
     Label(v.title,v.head,57,6,w-225,25,p.title)
-    Label(v.status,v.head,57,33,w-225,19,Tr(p.online and "Tournament lobby - transport available" or "Read-only - communication unavailable"),p.online and green or C.muted)
+    local status=not p.online and "Read-only - communication unavailable" or p.mode and "Announcements only." or "Tournament chat"
+    Label(v.status,v.head,57,33,w-225,19,Tr(status),p.online and green or C.muted)
     At(v.toggle,v.head,w-154,14,68,29);At(v.close,v.head,w-80,14,61,29)
     v.toggle.label:SetText(v.floating and (v.minimized and "+" or "-") or Tr("Float"))
     if v.minimized then
@@ -313,7 +337,9 @@ local function Paint(v,p,w,h)
     At(v.latest,chat,iw-68,ph-101,76,23);v.latest.label:SetText(p.unread>0 and Fmt("%d new",p.unread) or Tr("Latest"))
     local replyHint
     if p.reply then for _,m in ipairs(p.messages)do if m.id==p.reply then replyHint=Fmt("Replying to %s",U.NameLabel(p,m.name));break end end end
-    Label(v.note,chat,9,ph-101,iw-85,24,p.pending and Fmt("Message: %s",Tr(p.pending.status)) or replyHint or Tr("Name: profile / Message: reply / Right-click: mute."))
+    local pending=p.pending and p.pending.status
+    local hint=pending=="failed" and "Unconfirmed. Retry or discard." or pending=="queued" and "Queued" or pending and "Waiting for organizer"
+    Label(v.note,chat,9,ph-101,iw-85,24,hint and Tr(hint) or replyHint or Tr("Name: profile / Message: reply / Right-click: mute."))
     At(v.edit,chat,8,ph-73,iw-79,31);At(v.send,chat,iw-65,ph-73,72,31)
     At(v.placeholder,chat,18,ph-72,iw-100,29);v.placeholder:SetText(Tr("Type a message to the tournament..."))
     if not v.edit:HasFocus() and v.edit:GetText()~=p.draft then v.edit:SetText(p.draft)end
@@ -328,20 +354,34 @@ local function Paint(v,p,w,h)
     At(v.clear,chat,8,ph-36,95,28);v.clear:SetShown(not host and p.reply~=nil and not p.pending)
     At(v.retry,chat,8,ph-36,65,28);At(v.discard,chat,79,ph-36,70,28)
     local failed=p.pending~=nil and p.pending.status=="failed"
-    v.retry:SetShown(failed);v.retry:SetEnabled(CanInput(p)==true);v.discard:SetShown(failed)
+    v.retry:SetShown(failed);v.retry:SetEnabled(CanInput(p)==true and not p.mode);v.discard:SetShown(failed)
     f:Show()
+end
+function U.IsChatVisible()
+    for _,v in pairs(views) do
+        if v.frame:IsShown() and not v.minimized and (not v.frame.IsVisible or v.frame:IsVisible()) then return true end
+    end
+    return false
+end
+local function PaintViews()
+    if not next(views) then return end
+    local p=ns.TournamentLobby.Live().Snapshot()
+    for _,v in pairs(views)do
+        if v.roomID and (not p or v.roomID~=p.event) then ClearRoom(v) end
+        if not p then v.frame:Hide()
+        elseif v.frame:IsShown() then Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight()) end
+    end
 end
 function U.Refresh()
     if refreshing then return end;refreshing=true
-    for _,v in pairs(views)do if v.frame:IsShown()then
-        local m=Model(v);local p=m and m.Snapshot()
-        if not p then v.frame:Hide()else Paint(v,p,v.frame:GetWidth(),v.frame:GetHeight())end
-    end end
+    local ok,err=pcall(PaintViews)
     refreshing=nil
+    if not ok then error(err,0) end
 end
 function U.ShowFull(parent,w,h)
     if not views.full then views.full=New(parent,false)end
     local v=views.full;local p=Model(v).Snapshot();h=math.max(520,h-8)
+    if p and (not v.frame:IsShown() or v.roomID~=p.event) then ns.TournamentLobby.CheckMode() end
     At(v.frame,parent,0,0,w,h);if p then Paint(v,p,w,h)else v.frame:Hide()end
     return h
 end
@@ -358,6 +398,7 @@ function U.ToggleFloating()
     if v.frame:GetHeight()<100 then v.frame:SetHeight(v.expandedH or 520)end
     local p=Model(v).Snapshot()
     if p then
+        ns.TournamentLobby.CheckMode()
         local main=ns.Window and ns.Window.frame
         v.frame:SetFrameStrata("DIALOG")
         if main then v.frame:SetFrameLevel(math.max(20,main:GetFrameLevel()+70))end

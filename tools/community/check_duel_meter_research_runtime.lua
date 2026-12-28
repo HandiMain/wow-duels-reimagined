@@ -2,8 +2,15 @@
 -- Not live WoW verification; exercises the temporary beta-only runtime owner.
 local ns={Client={Kind=function()return "retail" end},DuelDetection={}}
 assert(loadfile("addon/DuelsReimagined/Core/RuntimeSafety.lua"))("DuelsReimagined",ns)
-assert(loadfile("addon/DuelsReimagined/Core/DuelMeterResearch.lua"))("DuelsReimagined",ns)
-local function Fixture(kind)
+assert(loadfile("tools/community/fixtures/DuelMeterResearch.lua"))("DuelsReimagined",ns)
+local function LoadMeter(target)
+    assert(loadfile("addon/DuelsReimagined/Core/DuelMeter.lua"))("DuelsReimagined",target)
+end
+LoadMeter(ns)
+local standalone={Client=ns.Client,DuelDetection={},RuntimeSafety=ns.RuntimeSafety}
+LoadMeter(standalone)
+assert(standalone.DuelMeter.EnableAutomatic and not standalone.DuelMeter.Arm and not standalone.DuelMeterResearch)
+local function Fixture(kind,automaticOnly)
     local combat,grouped,now,reads=false,false,100,0
     local secret={}
     local frame,listener,timer
@@ -31,22 +38,32 @@ local function Fixture(kind)
             return frame
         end}
     local d={GetSnapshot=function()return snapshot end,Subscribe=function(fn)listener=fn;return function()listener=nil end end}
-    local p=ns.DuelMeterResearch.NewProbe(api,d,function()return kind end)
+    local p
+    if automaticOnly then
+        local target={RuntimeSafety=ns.RuntimeSafety,Client={Kind=function()return kind end},DuelDetection=d}
+        local path="addon/DuelsReimagined/Core/DuelMeter.lua"
+        local env=setmetatable({_G=api},{__index=_G})
+        local load=setfenv and setfenv(assert(loadfile(path)),env) or assert(loadfile(path,"t",env))
+        load("DuelsReimagined",target)
+        assert(not target.DuelMeterResearch and not target.DuelMeter.Arm)
+        p=target.DuelMeter
+    else p=ns.DuelMeterResearch.NewProbe(api,d,function()return kind end) end
     local function Publish(s)snapshot=s;if listener then listener(s)end end
     local function Event(e)if frame and frame.events[e] then frame.event(frame,e)end end
     local f={p=p,api=api,secret=secret,row=localRow}
-    function f.Accept(kind,direction,mode)
-        Publish({scope="LOCAL",state="accepted",active={id=11,kind=kind or "standard",direction=direction or "incoming",duelMode=mode,player={guid="Player-1-Me",display="Hidden Me Name"},opponent={guid="Player-1-Peer",display="Hidden Peer Name"}}})
+    function f.Accept(kind,direction,mode,opponent,cycle)
+        Publish({scope="LOCAL",state="accepted",active={id=cycle or 11,kind=kind or "standard",direction=direction or "incoming",duelMode=mode,player={guid="Player-1-Me",display="Hidden Me Name"},opponent=opponent or {guid="Player-1-Peer",display="Hidden Peer Name"}}})
     end
     function f.Combat(on,advance)
         combat=on;now=now+(advance or 1);Event(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
     end
-    function f.End(kind,mode)
-        Publish({scope="LOCAL",state="idle",last={id=11,kind=kind,duelMode=mode,finishObserved=true,outcomeObserved=true,outcome="won"}})
+    function f.End(kind,mode,outcome)
+        Publish({scope="LOCAL",state="idle",last={id=11,kind=kind,duelMode=mode,finishObserved=true,outcomeObserved=true,outcome=outcome or "won"}})
     end
     function f.SetSessions(v)sessions=v end
     function f.Fire()local t=timer;assert(t and not t.cancelled);now=now+1;t.fn();return t end
     function f.Reset()Event("DAMAGE_METER_RESET")end
+    function f.Death()Event("PLAYER_DEAD")end
     function f.Reads()return reads end
     function f.Elapse(n)now=now+n end
     function f.ResourcesEmpty(automatic)return (automatic and listener~=nil or not automatic and listener==nil) and next(frame.events)==nil and not p.IsActive() and p.GetDiagnosticResources().timers==0 and p.GetDiagnosticResources().subscriptions==0 end
@@ -123,15 +140,20 @@ do
     local f=Fixture("retail")
     f.api.GetBuildInfo=function()return f.secret,"71535","date",120107 end
     assert(not f.p.EnableAutomatic(function()end))
+    local rapid=Fixture("retail")
+    local old
+    assert(rapid.p.EnableAutomatic(function(_,cycle,v)old=cycle;assert(not v) end))
+    rapid.Accept();rapid.Combat(true);rapid.End();rapid.Combat(false)
+    rapid.Accept("standard","incoming",nil,nil,12)
+    assert(old==11 and rapid.p.IsCollecting(12))
+    rapid.Death();assert(old==12 and not rapid.p.IsActive())
     local g=Fixture("retail")
     local meter=g.api.C_DamageMeter
-    local read=meter.GetCombatSessionSourceFromID
-    meter.GetCombatSessionSourceFromID=nil
+    meter.GetCombatSessionFromID=nil
     assert(g.p.EnableAutomatic(function()end))
     assert(g.p.GetAutomaticStatus()=="Waiting for compatible meter APIs")
     g.Accept();assert(not g.p.IsCollecting(11) and g.Reads()==0)
     assert(g.p.GetAutomaticStatus():find("Meter API or enums unavailable",1,true))
-    meter.GetCombatSessionSourceFromID=read
     local h=Fixture("retail")
     h.api.Enum.DamageMeterType.DamageTaken=h.api.Enum.DamageMeterType.DamageDone
     assert(h.p.EnableAutomatic(function()end))
@@ -142,6 +164,63 @@ do
     j.Accept();assert(not j.p.IsCollecting(11) and j.Reads()==0)
     assert(j.p.GetAutomaticStatus():find("unavailable or disabled",1,true))
     print("Meter patch compatibility: PASS (old/new hotfix, changed patch/interface, unreadable build, missing APIs, duplicate enum, disabled meter)")
+end
+-- Local amounts remain independent of missing recipient and spell information.
+do
+    local function LocalTotals(d,t,h,outcome,automaticOnly,category)
+        local f=Fixture("retail",automaticOnly)
+        local calls,sample,received=0,0,nil
+        local meter=f.api.C_DamageMeter
+        meter.GetCombatSessionSourceFromID=nil
+        f.api.Enum.DamageMeterType.EnemyDamageTaken=nil
+        meter.GetCombatSessionFromID=function(_,kind)
+            calls=calls+1
+            local v=({[0]=d,[7]=t,[2]=h})[kind]
+            if type(v)=="table" then v=v[sample] end
+            if v=="missing" then return nil end
+            if v=="secret" then v=f.secret end
+            local rows={}
+            if v=="emptyZero" then return {combatSources=rows,durationSeconds=10,totalAmount=0} end
+            if v~=nil then rows[1]={isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=v} end
+            return {combatSources=rows,durationSeconds=10,totalAmount=kind==0 and category or nil}
+        end
+        assert(f.p.EnableAutomatic(function(_,cycle,totals)received={cycle=cycle,totals=totals};return true end))
+        f.Accept("standard","incoming",nil,{display="Rival"})
+        f.Combat(true);f.Elapse(9);f.End("standard",nil,outcome);f.Combat(false)
+        f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=10}})
+        for i=1,5 do if f.p.IsActive() then sample=i;f.Fire() end end
+        assert(received and received.cycle==11 and calls==3*sample and f.ResourcesEmpty(true))
+        return received.totals,sample
+    end
+    for _,outcome in ipairs({"won","lost"}) do
+        local inconsistent=LocalTotals(52000000,73419,0,outcome,true,105000)
+        assert(inconsistent.damage==nil and inconsistent.taken==73419 and inconsistent.healing==0)
+        local recovered=LocalTotals({52000000,52000000,52000000,105000,105000},73419,12,outcome,true,105000)
+        assert(recovered.damage==105000 and recovered.taken==73419 and recovered.healing==12)
+        assert(LocalTotals(52000000,0,0,outcome,true,52000000).damage==52000000,"no arbitrary cap")
+        local standaloneTotals=LocalTotals(0,73419,0,outcome,true)
+        assert(standaloneTotals.damage==0 and standaloneTotals.taken==73419 and standaloneTotals.healing==0)
+        local v,n=LocalTotals(0,73419,0,outcome)
+        assert(v.damage==0 and v.taken==73419 and v.healing==0 and n==5)
+        v=LocalTotals("emptyZero",73419,"emptyZero",outcome)
+        assert(v.damage==0 and v.taken==73419 and v.healing==0)
+        v=LocalTotals(nil,73419,"missing",outcome)
+        assert(v.damage==nil and v.taken==73419 and v.healing==nil)
+        v=LocalTotals(105000,0,"secret",outcome)
+        assert(v.damage==105000 and v.taken==0 and v.healing==nil)
+        v=LocalTotals(nil,nil,1600,outcome)
+        assert(v.damage==nil and v.taken==nil and v.healing==1600)
+        v=LocalTotals(0,0,0,outcome)
+        assert(v.damage==0 and v.taken==0 and v.healing==0)
+        v=LocalTotals(200,100,{0,0,0,1800,1800},outcome)
+        assert(v.damage==200 and v.taken==100 and v.healing==1800)
+        v=LocalTotals(200,100,{[4]=1800,[5]=1800},outcome)
+        assert(v.healing==1800)
+        v=LocalTotals(200,100,{1,2,3,4,5},outcome)
+        assert(v.damage==200 and v.taken==100 and v.healing==nil)
+        assert(not LocalTotals(nil,"missing","secret",outcome))
+    end
+    print("Independent meter totals: PASS (victory and defeat, AFK, zero, unavailable, late and changing healing)")
 end
 -- Stable fresh session evidence; the callback is transient and cycle-bound.
 do
@@ -164,11 +243,12 @@ do
     local g=Fixture("forever");assert(not g.p.EnableAutomatic(function()end))
     assert(g.p.GetAutomaticStatus()=="Unsupported client or callback")
     local bad=Fixture("retail")
-    assert(bad.p.EnableAutomatic(function(_,_,totals)assert(not totals)end))
+    local mixed
+    assert(bad.p.EnableAutomatic(function(_,_,totals)mixed=totals;return true end))
     bad.Accept();bad.Combat(true);bad.Elapse(20);bad.End();bad.Combat(false)
     bad.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
     for i=1,5 do bad.Fire() end
-    assert(bad.p.GetAutomaticStatus():find("damage source attribution mismatch",1,true))
+    assert(mixed and mixed.damage==120 and mixed.taken==120 and mixed.healing==120,"never sum the peer's 90 into our 120")
 end
 -- Reproduce the live result: exact local source, known rival, unequal
 -- native views, unidentified enemy row and absent healing/taken values.
@@ -190,11 +270,13 @@ do
     local peer={isLocalPlayer=false,sourceGUID="Player-1-Peer",totalAmount=57586}
     local unknown={totalAmount=100}
     local got=assert(Estimate({peer,unknown},own))
-    assert(got.damage==57586 and got.taken==nil and got.healing==nil)
-    assert(not Estimate({peer,{isLocalPlayer=false,sourceGUID="Player-1-Third",totalAmount=100}},own))
-    assert(not Estimate({unknown},own))
+    assert(got.damage==58294 and got.taken==nil and got.healing==nil)
+    assert(Estimate({peer,{isLocalPlayer=false,sourceGUID="Player-1-Third",totalAmount=100}},own).damage==58294)
+    assert(Estimate({unknown},own).damage==58294)
     assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me"}}))
-    assert(not Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294},{totalAmount=100}}))
+    assert(Estimate({peer,unknown},{{isLocalPlayer=true,sourceGUID="Player-1-Me",totalAmount=58294},{totalAmount=100}}).damage==58294)
+    assert(not Estimate({peer},{own[1],own[1]}),"ambiguous local source")
+    assert(not Estimate({peer},{{isLocalPlayer=true,sourceGUID="Player-1-Other",totalAmount=42}}))
 end
 -- December 17 live failure: local totals, exact rival plus another readable
 -- enemy, incoming spell names corroborate rival. Do not sum enemy rows.
@@ -222,15 +304,15 @@ do
     local other={isLocalPlayer=false,sourceGUID="Creature-0-0-0-0-1-0",totalAmount=19126}
     local mixed={peer,other}
     local got=assert(Mixed(true,mixed,own,taken))
-    assert(got.damage==73114 and got.taken==22301 and got.healing==nil)
-    got=assert(Mixed(false,mixed,own,taken));assert(got.damage==73114 and got.taken==22301,"exact recipient does not need a spell target name")
+    assert(got.damage==92240 and got.taken==22301 and got.healing==nil)
+    got=assert(Mixed(false,mixed,own,taken));assert(got.damage==92240 and got.taken==22301,"local totals do not need a spell target name")
     got=assert(Mixed(true,{other},own,taken))
-    assert(got.damage==nil and got.taken==22301,"no exact rival row means no outgoing estimate")
+    assert(got.damage==92240 and got.taken==22301,"the local total covers all recipients")
     got=assert(Mixed(true,mixed,{{isLocalPlayer=true,sourceGUID="Player-1-Me"}},taken))
     assert(got.damage==nil and got.taken==22301,"missing local total is not zero")
-    got=assert(Mixed(true,mixed,own,{}));assert(got.damage==73114 and got.taken==nil,"missing incoming row is not zero")
+    got=assert(Mixed(true,mixed,own,{}));assert(got.damage==92240 and got.taken==nil,"missing incoming row is not zero")
     got=assert(Mixed(true,{peer,peer,other},own,taken))
-    assert(got.damage==nil,"duplicate rival rows cannot establish outgoing association")
+    assert(got.damage==92240,"duplicate rival rows cannot change the local amount")
 end
 -- Loss without any outgoing damage: the native segment runs beyond
 -- DUEL_FINISHED, but remains within the independently observed combat span.
@@ -262,8 +344,8 @@ do
     assert(got and got.damage==nil and got.taken==73419 and got.healing==1458)
     assert(report:find("Observed combat span: 14.00; post-duel combat tail: 5.00",1,true))
     assert(not Defeat(30,true),"cannot extend session beyond measured combat")
-    assert(not Defeat(14,false),"no opponent association")
-    assert(not Defeat(14,true,true),"ambiguous local source rejected")
+    assert(Defeat(14,false).taken==73419,"no attacker name required")
+    assert(Defeat(14,true,true).taken==73419,"ignore another player's own damage taken")
     assert(not Defeat(30,true,false,16),"bounded recovery expiry")
 end
 print("S24 research probe: PASS (Retail/Forever mocks, native incoming/outgoing eligibility, excluded modes, explicit arm, no combat reads, bounded retries, reused/ambiguous sessions, secret values, privacy, reset and timeout cleanup)")
@@ -302,7 +384,7 @@ do
         for i=1,5 do
             if not f.p.IsActive() then break end
             if samples then duration=samples[i] end
-            if changing then peerRow.totalAmount=changing[i] end
+            if changing then outgoing=changing[i] end
             f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=duration}})
             f.Fire();count=i
         end
@@ -316,20 +398,40 @@ do
     assert(mainReport:find("Observed combat span: 17.01; post-duel combat tail: 0.00",1,true))
     assert(secondReport:find("Observed combat span: 23.54; post-duel combat tail: 6.53",1,true))
     local fast,report,reads=Pair(true)
-    assert(fast and fast.damage==77756 and reads==3 and report:find("early stable completion",1,true))
+    assert(fast and fast.damage==104819 and reads==3 and report:find("early stable completion",1,true))
     local revised,_,revisedReads=Pair(true,nil,nil,{77755,77756,77756,77756,77756})
     assert(revised and revised.damage==77756 and revisedReads==4,"a changed amount resets the stable streak")
     assert(not Pair(true,nil,{17,17,18,17,18}),"changing final duration must not display")
     assert(not Pair(true,nil,{20,20,20,20,20}),"countdown must not widen the final combat window")
-    assert(not Pair(true,nil,nil,{77755,77756,77755,77756,77755}),"changing final amount must not display")
+    local unsettled=assert(Pair(true,nil,nil,{77755,77756,77755,77756,77755}))
+    assert(unsettled.damage==nil and unsettled.taken==37301 and unsettled.healing==11742,"hide only the changing amount")
     local shorter,_,shortReads=Pair(true,nil,{15,15,15,15,15})
     assert(shorter and shortReads==5,"stable but duration not close to observed combat span uses full budget")
-    assert(main.damage==77756 and main.taken==37301 and main.healing==11742)
+    assert(main.damage==104819 and main.taken==37301 and main.healing==11742)
     assert(second.damage==37301 and second.taken==77756 and second.healing==2271)
-    assert(main.damage==second.taken and main.taken==second.damage)
-    assert(Pair(true,"unreadable-pet").damage==77756)
+    assert(main.damage==second.taken+27063 and main.taken==second.damage)
+    assert(Pair(true,"unreadable-pet").damage==104819)
     for _,mode in ipairs({"third-player","unreadable-rival","unreadable-amount","missing-rival","excess"})do
-        assert(not Pair(true,mode),mode.." must not be attributed")
+        assert(Pair(true,mode).damage==104819,mode.." must not change the local player's total")
     end
-    print("Paired pet duel evidence: PASS (exact rival recipient, mirrored totals, unknown ownership, secret identities/amount, additional player and excess mismatch)")
+    print("Paired pet duel evidence: PASS (all-target local damage, separate incoming damage, unknown ownership, secret identities and independent stability)")
 end
+
+-- Combat may remain flagged for several frames following the event, on
+-- either side of the final result. Do not query the meter while flagged.
+for _,early in ipairs({true,false}) do
+    local f=Fixture("retail",true)
+    local outcome
+    assert(f.p.EnableAutomatic(function(_,cycle,v) assert(cycle==11);outcome=v;return true end))
+    f.Accept();f.Combat(true);f.Elapse(19)
+    if not early then f.End("standard",nil,"lost") end
+    f.api.UnitAffectingCombat=function()return true end
+    f.Combat(false)
+    if early then f.End("standard",nil,"lost") end
+    f.SetSessions({{sessionID=4,durationSeconds=17},{sessionID=5,durationSeconds=20}})
+    f.Fire();f.Fire();assert(f.Reads()==1 and f.p.IsCollecting(11),"combat flag still settling")
+    f.api.UnitAffectingCombat=function()return false end
+    for i=1,7 do if f.p.IsActive() then f.Fire() end end
+    assert(outcome and outcome.damage==120 and outcome.taken==120 and f.ResourcesEmpty(true))
+end
+print("Delayed combat flags: PASS (defeat, both event orders, no unsafe reads)")

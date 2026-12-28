@@ -1,13 +1,13 @@
 ## Interface: 120107, 16001
 ## Title: Duels Reimagined
-## Notes: A dueling companion for World of Warcraft.
+## Notes: Seasonal Ranked 1v1 duels, rivalries and tournaments.
 ## Author: Handi
 ## Version: 1.0.0
 ## X-DR-Channel: beta
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
 ## SavedVariables: DuelsReimaginedDB, DuelsReimaginedCompetitiveDB
-## SavedVariablesPerCharacter: DuelsReimaginedCharacterDB, DuelsReimaginedCharacterPreferences, DuelsReimaginedCharacterRecovery
+## SavedVariablesPerCharacter: DuelsReimaginedCharacterDB, DuelsReimaginedCharacterPreferences, DuelsReimaginedCharacterRecovery, DuelsReimaginedPracticeDB
 ## IconTexture: Interface\AddOns\DuelsReimagined\Media\Icons\DuelsDRIcon.png
 
 # Shared client detection loads before any gameplay or settings module.
@@ -48,7 +48,7 @@ Core\PreparationRules.lua
 Core\DuelReadiness.lua
 Core\DuelPreparation.lua
 Core\CombatReviewMetrics.lua
-Core\DuelMeterResearch.lua
+Core\DuelMeter.lua
 Core\BurstReview.lua
 Core\CombatRecorder.lua
 Core\LoadoutEvolution.lua
@@ -162,6 +162,7 @@ UI\PreparationUI.lua
 UI\VersusClash.lua
 UI\DuelCountdown.lua
 UI\DuelResult.lua
+UI\RankReveal.lua
 UI\TournamentCeremony.lua
 UI\ShowdownUI.lua
 UI\EditMode.lua

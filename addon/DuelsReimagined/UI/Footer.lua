@@ -36,7 +36,7 @@ discord:SetScript("OnLeave",function()discordIcon:SetVertexColor(.345,.396,.949)
 ns.Widgets.PressFeedback(discord,nil,{corner=5,clickAlpha=.34})
 ns.Tooltips.Bind(discord,function()return {
     title=L("Duels Reimagined Discord"),
-    detail=L("Community invite is coming soon."),
+    detail="Handi’s Tavern • "..ns.CommunitySharing.DiscordInvite(),
 }end)
 
 local function FooterButton(label, width, detail)
@@ -94,7 +94,7 @@ reload:SetScript("OnClick", function()
     if Settings.NeedsReload() and type(ReloadUI) == "function" then ReloadUI() end
 end)
 
--- A real in-addon popup, but never an invented external invite.
+-- Shared copy dialog for the fixed community destinations.
 local modal = CreateFrame("Frame", "DuelsReimaginedDiscordPopup", frame)
 modal:SetAllPoints(frame)
 modal:SetFrameLevel(frame:GetFrameLevel() + 65)
@@ -116,13 +116,13 @@ ns.Chrome.Sharp(logo)
 local heading = Style.Text(dialog, "Duels Reimagined Discord", 18, C.pale)
 heading:SetPoint("TOP", logo, "BOTTOM", 0, -10)
 heading:SetJustifyH("CENTER")
-local message = Style.Text(dialog, "COMING SOON", 14, C.gold)
+local message = Style.Text(dialog, "", 14, C.gold)
 message:SetPoint("TOP", heading, "BOTTOM", 0, -7)
 message:SetWidth(380)
 message:SetJustifyH("CENTER")
 message:SetWordWrap(true)
 
--- One existing popup owner now supports a safe, selectable GitHub URL.
+-- Only show links from the fixed list below.
 -- The WoW client cannot open browsers or set the OS clipboard directly.
 local linkText = ""
 local copyBox = CreateFrame("EditBox", nil, dialog)
@@ -159,27 +159,22 @@ local function OpenDialog()
     return true
 end
 function Footer.ShowPopup()
-    dialog:SetHeight(202)
-    logo:Show()
-    heading:SetText(L("Duels Reimagined Discord"))
-    heading:ClearAllPoints()
-    heading:SetPoint("TOP", logo, "BOTTOM", 0, -10)
-    message:SetText(L("COMING SOON"))
-    copyBox:Hide()
-    OpenDialog()
+    return Footer.ShowCommunityLink("Handi’s Tavern", ns.CommunitySharing.DiscordInvite())
 end
 function Footer.ShowCommunityLink(title, url)
     if type(title) ~= "string" or type(url) ~= "string" then return end
-    -- Only explicit public URLs belonging to this repository are allowed.
-    local prefix = "https://github.com/HandiMain/wow-duels-reimagined/issues/new?template="
-    if url ~= prefix .. "bug-report.yml" and
+    local share=ns.CommunitySharing
+    local prefix=share.ProjectPage().."/issues/new?template="
+    local isDiscord=url==share.DiscordInvite()
+    if not isDiscord and url ~= prefix .. "bug-report.yml" and
        url ~= prefix .. "feature-request.yml" and
-       url ~= "https://github.com/HandiMain/wow-duels-reimagined/releases" then return end
-    dialog:SetHeight(218)
-    logo:Hide()
-    heading:SetText(L(title))
+       url ~= share.DownloadPage() then return end
+    dialog:SetHeight(isDiscord and 272 or 232)
+    logo:SetShown(isDiscord)
+    heading:SetText(isDiscord and "Handi’s Tavern  •  Discord" or L(title))
     heading:ClearAllPoints()
-    heading:SetPoint("TOP", dialog, "TOP", 0, -30)
+    if isDiscord then heading:SetPoint("TOP", logo, "BOTTOM", 0, -10)
+    else heading:SetPoint("TOP", dialog, "TOP", 0, -30) end
     message:SetText(L("Select the link, press Ctrl+C, then paste it into your browser."))
     copyBox:Show()
     linkText = url
@@ -193,7 +188,7 @@ function Footer.ShowCommunityLink(title, url)
 end
 function Footer.ShowReleaseLink()
     return Footer.ShowCommunityLink("Duels Reimagined releases",
-        "https://github.com/HandiMain/wow-duels-reimagined/releases")
+        ns.CommunitySharing.DownloadPage())
 end
 copyBox:SetScript("OnEscapePressed", Footer.ClosePopup)
 copyBox:SetScript("OnEnterPressed", Footer.ClosePopup)
@@ -204,6 +199,7 @@ ns.Tooltips.Bind(close, function() return {
 } end)
 modal:SetScript("OnMouseDown", Footer.ClosePopup)
 modal:Hide()
+modal:SetScript("OnHide", function() copyBox:ClearFocus() end)
 frame:HookScript("OnHide", function() modal:Hide() end)
 if type(UISpecialFrames) == "table" then
     table.insert(UISpecialFrames, "DuelsReimaginedDiscordPopup")
@@ -281,7 +277,7 @@ ns.Theme.Refresh()
 
 -- Search uses the same enabled gates as the corresponding footer buttons.
 ns.Search.Register("footer:discord", "Discord community", "Footer",
-    "Open the Coming Soon community dialog", Footer.ShowPopup)
+    "Handi’s Tavern • Discord", Footer.ShowPopup)
 ns.Search.Register("footer:reset-window", "Reset window", "Footer",
     "Restore window dimensions and menu scale defaults", function()
         if reset:IsEnabled() then

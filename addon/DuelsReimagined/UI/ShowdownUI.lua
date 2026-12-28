@@ -332,7 +332,7 @@ function U.RefreshLive(s)
     local board=(s.state=="preparing" or s.state=="arming" or s.state=="armed" or s.state=="fighting" or s.state=="confirming" or s.state=="paused")
         and (not combat and not duel or assigned)
     if board and ns.TournamentHUD.ShowShowdownLive(s,Status(s)) then SetBoard(true)else SetBoard(false)end
-    if combat or duel or s.state=="fighting" or s.state=="confirming" then
+    if (combat and s.state~="complete") or duel or s.state=="fighting" or s.state=="confirming" then
         if livePanel and root then root:Hide()end;livePanel=nil;liveKey=nil;return
     end
     local R=ns.DuelResult
@@ -353,7 +353,11 @@ function U.RefreshLive(s)
         if R and R.CancelShowdownFinale then R.CancelShowdownFinale() end
         finaleKey=nil
     end
+    if combat then HideLive();return end
     Build()
+    if s.state=="preparing" or s.state=="arming" or s.state=="armed" then
+        key=s.id..":ready:"..tostring(s.round)
+    end
     local changed=liveKey~=key
     livePanel=true;liveKey=key
     PaintIcon(fields.leftIcon,s.me.class);PaintIcon(fields.rightIcon,s.peer.class)
@@ -388,8 +392,8 @@ function U.RefreshLive(s)
             fields.line3:SetText(Tr("Confirm when you are ready for this round."))
             Buttons("Ready",Act("Ready"),"Leave series",Act("Leave"))
         elseif s.peerReady and s.initiator then
-            fields.line3:SetText(Tr("Both players are ready. Confirm this round."))
-            Buttons("Confirm round",Act("ArmRound"),"Leave series",Act("Leave"))
+            fields.line3:SetText(Tr("Both ready. Confirming the round…"))
+            Buttons("Waiting…",nil,"Leave series",Act("Leave"))
         else
             fields.line3:SetText(Tr("Waiting for your opponent."))
             Buttons("Ready",nil,"Leave series",Act("Leave"))
