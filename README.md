@@ -1,5 +1,7 @@
 # Duels Reimagined ⚔️
 
+**[⬇ Download Duels Reimagined](https://github.com/HandiMain/wow-duels-reimagined/releases/latest/download/DuelsReimagined.zip)** · **v1.0.0** · [Release notes](https://github.com/HandiMain/wow-duels-reimagined/releases/latest)
+
 ## Ranked 1v1 duels for WoW Retail and Forever
 
 **Duels Reimagined gives outdoor duels their own seasonal Ranked ladder.** Drop a flag outside Stormwind or Orgrimmar, fight through placements and see how far you can climb from Aspirant to Grandmaster.
@@ -92,9 +94,15 @@ For a walkthrough, open the Duelist’s Handbook. For diagnostics or layout reco
 _Every rivalry starts with one flag. See you outside the gates._
 
 
-## Release status
+## Install by hand
 
-Pre-release testing is underway. Follow the [CurseForge project](https://www.curseforge.com/wow/addons/duels-reimagined) for downloads once approved and released.
+1. Download **DuelsReimagined.zip** using the link at the top of this page.
+2. Extract the **DuelsReimagined** folder into your WoW installation.
+   - Retail — `_retail_/Interface/AddOns/`
+   - Forever — `_forever_/Interface/AddOns/`
+3. Check that `DuelsReimagined.toc` sits directly inside `AddOns/DuelsReimagined/`. Restart WoW and type `/duels` to open the Hall.
+
+For updates, close WoW and replace the old DuelsReimagined folder. Leave your WTF folder alone to keep your progress.
 
 ## License
 

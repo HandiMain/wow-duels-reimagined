@@ -1,11 +1,11 @@
 local _,ns=...
 -- Every version owns its authored text, its artwork and real Search targets.
--- This launch preview is not a public release. The changelog owns development
+-- The changelog owns development
 -- history; published records must use stable IDs and an approved release date.
 ns.PatchNotesData={
     {
-        key="player-testing", id="development-2026-12-09",
-        version="v1.0.0", navTitle="Launch preview", candidate = true,
+        key="release-1-0-0", id="release-1-0-0",
+        version="v1.0.0", navTitle="Season 1", date="2026-12-28", demo=false,
         title="Welcome to Duels Reimagined",
         summary="A new home for competitive dueling.",
         overview="A new home for competitive dueling.",

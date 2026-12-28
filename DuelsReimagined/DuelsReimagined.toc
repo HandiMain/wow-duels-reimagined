@@ -3,7 +3,7 @@
 ## Notes: Seasonal Ranked 1v1 duels, rivalries and tournaments.
 ## Author: Handi
 ## Version: 1.0.0
-## X-DR-Channel: beta
+## X-DR-Channel: release
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
 ## SavedVariables: DuelsReimaginedDB, DuelsReimaginedCompetitiveDB
