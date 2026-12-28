@@ -28,11 +28,7 @@ Open **The Hall** to check your streak, replay your rank reveal and see exactly 
 
 **Community leaderboard** — Compare your rating and win rate with other duelists. Standings come from shared Ranked results, so two players may see different lists.
 
-## Find the moment the fight turned
-
-Did you use your trinket just before the stun that cost you the duel? Open **Combat Review** and follow the spell timeline. Save favorite fights, compare burst windows and revisit the gear and talents captured at the start.
-
-Eligible duels are recorded automatically as a timeline of abilities. Some opponent details require their addon to share them. If a spell is missing, it may simply have gone unseen.
+## How did the rematch go?
 
 **Match History** groups repeat fights into encounters. Search by opponent, filter by class or look back at a whole session. Reset tonight’s score whenever you want and keep your career history.
 
@@ -42,7 +38,7 @@ Check your head-to-head record, class matchups, favorite dueling spots, fastest 
 
 Complete daily and weekly challenges, chase milestones and collect addon titles, borders and victory effects. Your first title, **The Challenger**, comes from finishing your first duel. Yes, even if you lose.
 
-**Inspect a rival.** Choose View Duelist Profile from a supported player menu to request their public look and stats. Your full match history and private review notes stay yours.
+**Inspect a rival.** Choose View Duelist Profile from a supported player menu to request their public look and stats. Your full match history stays private.
 
 ![Showdown countdown for a best-of-three or best-of-five series](https://media.forgecdn.net/attachments/2520/565/03-showdown-jpg.jpg)
 
@@ -50,7 +46,7 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 
 - **Before the duel** — Check health, spot missing buffs and choose Ranked or Unranked from the Duel Widget.
 - **During the fight** — Chasing a mage halfway across Elwynn? The Boundary Assistant gives you a compass, distance estimate and warnings to help you stay near the flag.
-- **After the fight** — See the result, duration, damage dealt and taken, healing and any rating change. Available stats depend on what WoW lets the addon see.
+- **After the fight** — See the result, duration and any visible rating change. On Retail, the banner also shows damage dealt, damage taken and healing when WoW provides those totals.
 - **Still tied?** Ask for a rematch or start a best-of-three or best-of-five Showdown. The countdown and scoreboard keep both players on the same round.
 
 ![Tournament browser, registration, hosting and Hall of Champions](https://media.forgecdn.net/attachments/2520/571/09-tournaments-jpg.jpg)
@@ -72,7 +68,7 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 ## Before you drop the flag
 
 **Does my opponent need the addon?**  
-Ordinary duels work without it. You can still keep a local history and review what WoW records. For Ranked, shared profiles, Showdowns and organized tournaments, use Share Addon to invite your friends.
+Ordinary duels work without it. You can still track results, build rivalries and earn Duel XP. For Ranked, shared profiles, Showdowns and organized tournaments, use Share Addon to invite your friends.
 
 **Can I practice without losing points?**  
 Yes. Choose Unranked or use **/duel**. Your WoW character level can affect XP, but it never changes your rating.
@@ -81,7 +77,7 @@ Yes. Choose Unranked or use **/duel**. Your WoW character level can affect XP, b
 Yes. Your history and progression are saved locally. Resetting a practice session clears tonight’s score and leaves your career intact.
 
 **What’s different on Forever?**  
-Ranked duels are available on both clients. War Games are Retail only. Combat Review can show different details depending on what each client makes available.
+Ranked duels are available on both clients. War Games and automatic damage and healing totals are Retail only.
 
 ---
 
