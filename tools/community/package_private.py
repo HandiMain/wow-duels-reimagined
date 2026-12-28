@@ -62,7 +62,7 @@ def collect(ref):
     if len(set(v.casefold() for v in tracked.values())) != len(tracked):
         raise ValueError("Duplicate or case-conflicting archive paths")
     data = {}
-    with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", sha, "--", PREFIX, *NOTICES))) as src:
+    with tarfile.open(fileobj=io.BytesIO(git("-c", "core.autocrlf=false", "archive", "--format=tar", sha, "--", PREFIX, *NOTICES))) as src:
         for member in src:
             if member.isdir():
                 continue
