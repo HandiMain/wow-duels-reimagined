@@ -65,16 +65,18 @@ function U.New(parent,jump,formatter)
             Put(hint,root,12,39,w-24,40,L(pending and "Finalizing combat statistics…" or "Damage and healing were not recorded for this duel."),C.muted,true)
             root:SetHeight(88);return y+98
         end
-        Put(hint,root,12,38,w-24,37,L(view.status=="partial" and "Partial combat statistics • only attributable values are shown." or "Recorded combat statistics • Blizzard damage meter."),C.muted,true)
-        local cols=w>=680 and 4 or 2
+        local label=view.status=="partial" and "Partial combat statistics • only attributable values are shown." or "Recorded combat statistics • Blizzard damage meter."
+        if view.estimate then label=view.metrics.mixed and "Combat totals include other players" or "Estimated combat totals" end
+        Put(hint,root,12,38,w-24,37,L(label),C.muted,true)
+        local cols=view.estimate and (w>=450 and 3 or 1) or w>=680 and 4 or 2
         local cw=(w-24-(cols-1)*8)/cols
         for i,d in ipairs(view.rows)do
             local p=cards[i]
             At(p,root,12+((i-1)%cols)*(cw+8),80+math.floor((i-1)/cols)*82,cw,74);p:Show()
             Put(p.label,p,5,7,cw-10,23,L(d.label))
-            Put(p.value,p,5,34,cw-10,32,d.amount==nil and L("Not recorded") or M.Format(d.amount),d.amount==nil and C.muted or palette[i])
+            Put(p.value,p,5,34,cw-10,32,d.amount==nil and L(view.estimate and "Not available" or "Not recorded") or M.Format(d.amount),d.amount==nil and C.muted or palette[i])
         end
-        local yy=80+math.ceil(4/cols)*82
+        local yy=80+math.ceil(#view.rows/cols)*82
         if view.dps~=nil then
             local t=sections[1] or Text(root,12,C.text,"LEFT",true);sections[1]=t
             Put(t,root,12,yy,w-24,26,F("Damage per second: %s • observed combat duration %.1fs",M.Format(view.dps),view.seconds));t:Show();yy=yy+30
@@ -115,7 +117,7 @@ function U.New(parent,jump,formatter)
                 end
             end
         end
-        local words=formatter and formatter(view)
+        local words=not view.estimate and formatter and formatter(view)
         if words then
             local text=sections[section] or Text(root,12,C.text,"LEFT",true);sections[section]=text
             local h=math.max(42,math.ceil(#words/math.max(12,(w-24)/8))*17+12)

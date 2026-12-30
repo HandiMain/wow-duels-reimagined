@@ -216,7 +216,7 @@ function N.Comparison(model)
     if model.current.interrupts~=model.previous.interrupts then
         words[#words+1]=F("Recorded interrupted cast events: %d versus %d. Their cause is not established.",model.current.interrupts,model.previous.interrupts)
     end
-    if model.metrics and ns.CombatReviewMetrics then
+    if model.metrics and not model.metrics.estimate and ns.CombatReviewMetrics then
         for _,r in ipairs(model.metrics.rows)do
             if r.key=="damage" and r.left~=r.right then
                 words[#words+1]=F("Recorded damage: %s versus %s. Totals depend on duel length.",ns.CombatReviewMetrics.Format(r.left),ns.CombatReviewMetrics.Format(r.right))

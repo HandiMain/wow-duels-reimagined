@@ -35,12 +35,24 @@ local function Build(api)
         if type(now)~='number' or now~=now or now<0 or now==math.huge or now>=s.expires then Clear('Review exchange expired.');return nil end
         return s
     end
+    local function Excluded(d)
+        return d.kind=='death_duel' or d.reason=='death_duel_excluded'
+            or d.duelMode=='tournament' or d.tournamentSession
+            or d.duelMode=='showdown' or d.showdownSession
+    end
+    -- StartDuel hooks (including the widget) report outgoing challenges
+    -- as unclassified. Only a known outgoing origin with a confirmed
+    -- matching end can use that path. An orphan countdown never qualifies.
+    local function NativeOutgoing(d)
+        return d.kind=='unclassified' and d.direction=='outgoing'
+    end
     local function Ready(x)
         if not x or x.armed or not x.record or not api.available() then return false end
         local now=api.now();if type(now)~='number' or now~=now or now<0 or now==math.huge or now>=x.expires then return false end
         local snap=api.snapshot()
         local r=snap and snap.last
         return snap and snap.scope=='LOCAL' and snap.state=='idle' and r and r.id==x.cycle
+            and not Excluded(r) and (not x.outgoing or NativeOutgoing(r))
             and r.opponent and r.opponent.guid==x.peer and r.outcome==x.record.outcome
             and r.finishObserved==true and r.resultObserved==true and r.outcomeObserved==true and r.conflict==false
             and api.revision()==x.revision
@@ -48,8 +60,9 @@ local function Build(api)
     function M.CanCommunicate()local ok,v=pcall(function()return Ready(Current())end);return ok and v==true end
     function M.Begin(active)
         Clear('Recording this duel locally.')
-        if type(active)~='table' or active.kind~='standard' or active.duelMode=='tournament'
-            or active.tournamentSession or active.duelMode=='showdown' or active.showdownSession then return false end
+        if type(active)~='table' or Excluded(active) then return false end
+        local outgoing=NativeOutgoing(active) and api.client()=='retail'
+        if active.kind~='standard' and not outgoing then return false end
         local me,peer=active.player,active.opponent
         local epoch,now,client=api.epoch(),api.now(),api.client()
         if not me or not peer or not Guid(me.guid) or not Guid(peer.guid) or me.guid==peer.guid
@@ -66,7 +79,7 @@ local function Build(api)
         local sender=api.normalize(route)
         if not sender then return false end
         s={code=tostring(epoch)..'-'..tostring(active.id),me=me.guid,peer=peer.guid,target=route,
-            sender=sender,client=client,armed=true,cycle=active.id,epoch=epoch,countdown=active.countdown,expires=now+1810}
+            sender=sender,client=client,armed=true,outgoing=outgoing,cycle=active.id,epoch=epoch,countdown=active.countdown,expires=now+1810}
         return true
     end
     function M.Finish(record,saved)
@@ -77,7 +90,26 @@ local function Build(api)
             or record.client~=x.client then Clear('No completed matching recording; nothing shared.');return false end
         local rev,n=api.revision(),api.now()
         if not Int(rev,1,2147483647) or type(n)~='number' or n~=n or n<0 or n==math.huge then Clear('Review revision unavailable.');return false end
-        x.revision=rev;x.record=Copy(record);x.expires=n+TTL
+        -- Keep the J2 wire and packet budget compatible. Only the explicit
+        -- share action sends this projection. No gear, notes or meter data.
+        local send={elapsed=record.elapsed,outcome=record.outcome,restricted=math.min(1000000,record.restricted+(record.unavailable or 0)),
+            omitted=math.min(1000000,record.omitted+math.max(0,#record.rows-MAX_ROWS)),rows={}}
+        local refs,nextRef={},0
+        for i=1,math.min(#record.rows,MAX_ROWS) do
+            local j=i
+            if #record.rows>MAX_ROWS and i>MAX_ROWS/2 then
+                if i==MAX_ROWS/2+1 then refs={} end
+                j=#record.rows-MAX_ROWS+i
+            end
+            local row=record.rows[j]
+            local ref=row.ref
+            if ref then
+                if not refs[ref] then nextRef=nextRef+1;refs[ref]=nextRef end
+                ref=refs[ref]
+            end
+            send.rows[i]={id=row.id,event=row.event,ms=row.ms,ref=ref}
+        end
+        x.revision=rev;x.record=send;x.expires=n+TTL
         -- Transport can still be unavailable just after the duel; recheck on explicit sharing.
         last='Recording ready. Share it after combat to compare spell events.'
         return true
@@ -112,7 +144,7 @@ local function Build(api)
         local now=api.now();if x.lastAttempt and now-x.lastAttempt<5 then return false,'Wait at least five seconds between explicit transfer attempts.' end
         if type(api.after)~='function' then return false,'Paced transfer unavailable.' end
         local packets=Pack(x);if not packets then return false,'Recording too large.' end
-        local i=1;local transfer={};x.transfer=transfer;x.sending=true;x.attempts=(x.attempts or 0)+1;x.lastAttempt=now
+        local i=1;local transfer={};x.transfer=transfer;x.sending=true;x.sent=nil;x.attempts=(x.attempts or 0)+1;x.lastAttempt=now
         last='Submitting bounded post-duel recording.'
         local function Step()
             -- A stale callback must not touch the new session or its timer.
@@ -123,7 +155,7 @@ local function Build(api)
             local ok,accepted=pcall(api.send,packets[i],x.target)
             if not ok or not accepted then x.sending=false;last='Transfer refused; explicitly retry after combat.';Evidence('review_refused');return end
             i=i+1
-            if i>#packets then x.sending=false;last='Packets submitted; receipt not confirmed.';Evidence('review_submitted');return end
+            if i>#packets then x.sending=false;x.sent=true;last='Packets submitted; receipt not confirmed.';Evidence('review_submitted');return end
             local ticket={};x.stepTicket=ticket
             local ok,t=pcall(api.after,.35,function()
                 if s~=x or x.transfer~=transfer or x.stepTicket~=ticket then return end
@@ -176,9 +208,17 @@ local function Build(api)
         local a=x.received
         return {localCountdown=x.countdown,peerCountdown=a.countdown,localElapsed=x.record.elapsed,peerElapsed=a.elapsed,rows=Copy(a.rows),restricted=a.restricted,omitted=a.omitted}
     end
-    function M.Status(translate)
+    function M.Status(translate,revision)
         local x=Current();translate=translate or function(v)return v end
-        return translate(last)..(x and x.received and (' | '..translate('Peer data received.')) or '')
+        if not revision then return translate(last) end
+        if not x or x.armed or x.revision~=revision then return translate('Sharing unavailable'),false end
+        local state=x.sending and 'Sharing your recording…' or x.sent and 'Recording sent.'
+            or x.lastAttempt and 'Sharing stopped.' or 'Ready'
+        local message=translate(state)
+        if x.received then message=message..' • '..translate("Opponent's recording received.") end
+        -- Only an open Dual Review needs to notice completion, retry or
+        -- expiry. This reads the local clock, never the network or archive.
+        return message,true,not x.sending and (x.attempts or 0)<3 and (not x.lastAttempt or api.now()-x.lastAttempt>=5)
     end
     function M.GetDiagnosticResources()
         return {sessions=s and 1 or 0,timers=s and s.timer and 1 or 0,
@@ -211,7 +251,9 @@ local function Available()
     return Read(InCombatLockdown)==false and Read(IsInInstance)==false and ns.Client.IsSupported()
         and not (ns.CompetitivePreview and ns.CompetitivePreview.IsActive()) and ns.Communication.IsAvailable()==true
 end
-local function Revision()local _,r=ns.Settings.GetAcademyReview();return r end
+-- The recorder already validated the saved record. During packet pacing
+-- compare only its revision instead of copying the entire fight per packet.
+local function Revision()return ns.Settings.GetAcademyReviewIDs(false)[1] end
 local live=Build({evidence=function(code) if ns.Diagnostics and ns.Diagnostics.ObserveTrace then pcall(ns.Diagnostics.ObserveTrace,"peer",code) end end,now=function()return Read(GetTime)end,epoch=function()return Read(GetServerTime)end,
     client=ns.Client.Kind,identity=ns.Group.ReadPlayerIdentity,normalize=ns.OpponentDiscovery.NormalizeSender,
     available=Available,snapshot=ns.DuelDetection.GetSnapshot,revision=Revision,

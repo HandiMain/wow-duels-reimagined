@@ -34,8 +34,8 @@ function P.GetResultRating(id)
     if lastRematchMode=="unranked" then return "unranked" end
     local r=lastRankPresentation
     if pendingRating and pendingRating==node and r and r.cycle==id and Store.ReplayPending() then return "pending" end
-    if r and r.cycle==id and r.placement then return "placement" end
-    if r and r.cycle==id and r.delta~=nil then return "confirmed",r.delta,r.rating end
+    if r and r.cycle==id and r.placement then return "placement",nil,nil,nil,r.hint end
+    if r and r.cycle==id and r.delta~=nil then return "confirmed",r.delta,r.rating,nil,r.hint end
     if known and known.recover and known.recover.cycle==id then
         return "pending",nil,nil,known.recover.untilTime
     end
@@ -217,7 +217,7 @@ end
 local function RefreshCommittedRating(view)
     local r=lastRankPresentation
     if not r or r.cycle~=lastRematchID then return end
-    r.delta,r.rating,r.placement,r.milestone=nil,nil,nil,nil
+    r.delta,r.rating,r.placement,r.milestone,r.hint=nil,nil,nil,nil,nil
     if r.localStatement then
         -- A sync can contain many matches. Require this character's exact
         -- statement and an undisputed clock before correcting this banner.
@@ -250,6 +250,13 @@ local function RefreshCommittedRating(view)
                     local placement,_,_,event=Store.DisplayChange(row,r.me)
                     r.placement=placement
                     r.milestone=event
+                end
+                if row.weight==0 then
+                    r.hint=row.reason=="pair_week" and "week" or "day"
+                elseif r.placement then
+                    if row.weight and row.weight<4 then r.hint="partial" end
+                elseif row.limit and delta==0 then
+                    r.hint=row.winner==r.me and row.limit or "protected"
                 end
                 if not r.placement then r.delta,r.rating=delta,rating end
             end

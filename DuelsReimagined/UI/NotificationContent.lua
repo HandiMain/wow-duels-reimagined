@@ -13,7 +13,7 @@ function C.Title(m)
     return m.version and Fmt("Version %s reported",m.version) or Tr(m.title or "Notification")
 end
 function C.Body(m)
-    if m.version and m.mine then return Fmt("You have %s. Two peers report a newer version.\nCheck the official release page.",m.mine) end
+    if m.version and m.mine then return Fmt("Other players have a newer version.\nYou have %s.",m.mine) end
     return m.localizedBody and (m.body or "") or Tr(m.body or "")
 end
 function C.RatingText(m)

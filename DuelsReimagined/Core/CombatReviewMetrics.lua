@@ -1,5 +1,5 @@
 local _,ns=...
--- Single schema and read-only projection for attributable combat metrics.
+-- Verified breakdowns and clearly labelled public result estimates have separate policies.
 -- A client/build policy is an explicit release decision backed by live
 -- evidence. The list is deliberately empty until that verification passes.
 -- The research instrument cannot grant a policy or attach its candidates.
@@ -50,6 +50,26 @@ local function Distribution(input,total)
     if not near(sum,total) then return nil end
     return out
 end
+-- Banner estimates never qualify as verified spell breakdowns. Bind the
+-- three allowed columns to the exact saved recording, even after a reload.
+local BANNER={retail="RETAIL_BANNER_120107",forever="FOREVER_BANNER_16001"}
+local function Banner(r,input)
+    local source=type(r)=="table" and BANNER[r.client]
+    if not source or r.scope~="LOCAL" or r.state~="Completed"
+        or not allowedOutcome(r,{retreat=true}) or not M.SameRecording(r,input)
+        or type(input.totals)~="table" or input.source~=source or input.version~=1
+        or input.rule~=source or input.build~=r.evidence.build
+        or (input.mixed~=nil and type(input.mixed)~="boolean") then return nil end
+    local build=r.evidence.build
+    if not build:match("^%d+$") or tonumber(build)<71423 or tonumber(build)>2147483647 then return nil end
+    if r.client=="forever" and build~="71619" then return nil end
+    local out={version=1,source=source,client=r.client,build=build,rule=source,
+        scope="LOCAL",state="Completed",historyID=r.historyID,historyOwner=r.historyOwner,
+        elapsed=r.elapsed,outcome=r.outcome,evidence={build=build},totals={},spells={},
+        mixed=input.mixed==true or nil}
+    for _,key in ipairs({"damage","taken","healing"}) do out.totals[key]=amount(input.totals[key]) end
+    if next(out.totals) then return out end
+end
 local function Build(profiles)
     local P={}
     local function Profile(r)
@@ -62,6 +82,9 @@ local function Build(profiles)
         return p,build
     end
     function P.Validate(r,input)
+        if profiles==verifiedProfiles and type(input)=="table" and input.source and input.source==BANNER[input.client] then
+            return Banner(r,input)
+        end
         local p,build=Profile(r)
         if not p or type(input)~="table" or input.version~=1 or input.source~="BLIZZARD_METER"
             or input.client~=r.client or input.build~=build or input.rule~=p.rule
@@ -92,7 +115,9 @@ local function Build(profiles)
         local m=P.Get(r)
         if not m then return {status="unavailable",rows={}} end
         local view={status="recorded",rows={},spells={},distribution=m.distribution,seconds=m.seconds,metrics=m}
-        for _,d in ipairs(definitions)do
+        view.estimate=m.source==BANNER[m.client]
+        for i=1,view.estimate and 3 or #definitions do
+            local d=definitions[i]
             local v=m.totals[d.key];view.rows[#view.rows+1]={key=d.key,label=d.label,amount=v}
             if v==nil then view.status="partial" end
             if m.spells[d.key] then
@@ -108,12 +133,13 @@ local function Build(profiles)
         if not x.metrics or not y.metrics or x.metrics.client~=y.metrics.client or x.metrics.build~=y.metrics.build
             or x.metrics.rule~=y.metrics.rule then return nil end
         local rows={}
-        for i,d in ipairs(definitions)do
+        if x.metrics.mixed or y.metrics.mixed then return nil end
+        for i,d in ipairs(x.rows)do
             local l,r=x.rows[i].amount,y.rows[i].amount
-            if l~=nil and r~=nil then rows[#rows+1]={key=d.key,label=d.label,left=l,right=r} end
+            if l~=nil and r~=nil then rows[#rows+1]={key=d.key,label=d.label,left=l,right=r,estimate=x.estimate} end
         end
         if x.dps and y.dps then rows[#rows+1]={key="dps",label="Damage per second",left=x.dps,right=y.dps} end
-        return #rows>0 and {rows=rows} or nil
+        return #rows>0 and {rows=rows,estimate=x.estimate} or nil
     end
     function P.Status(r)
         local v=P.Project(r)
@@ -134,7 +160,7 @@ function M.Format(v)
     if not whole then return text end
     return whole:reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")..frac
 end
--- Exact identity contract for an eventual asynchronous attachment.
+-- Exact identity contract for asynchronous result attachment.
 -- Require the original local history key; never attach by latest record.
 function M.SameRecording(a,b)
     return type(a)=="table" and type(b)=="table" and a.scope=="LOCAL" and b.scope=="LOCAL"
@@ -142,4 +168,37 @@ function M.SameRecording(a,b)
         and type(a.historyOwner)=="string" and a.historyOwner==b.historyOwner and a.client==b.client
         and a.elapsed==b.elapsed and a.outcome==b.outcome and type(a.evidence)=="table" and type(b.evidence)=="table"
         and type(a.evidence.build)=="string" and a.evidence.build==b.evidence.build
+end
+
+-- The automatic recorder finishes synchronously. The meter settles later.
+-- Hold one small receipt, never search by time or use the latest recording.
+local pending
+function M.Expect(cycle,id,record)
+    pending=nil
+    if not ns.Client or ns.Client.CombatReviewEnabled~=true or not id or not cycle
+        or not record or not BANNER[record.client] or not M.SameRecording(record,record)
+        or record.historyID:match(":(%d+)$")~=tostring(cycle)
+        or not ns.DuelMeter or not ns.DuelMeter.IsCollecting(cycle) then return end
+    pending={cycle=cycle,id=id,key={scope="LOCAL",state="Completed",historyID=record.historyID,
+        historyOwner=record.historyOwner,client=record.client,elapsed=record.elapsed,
+        outcome=record.outcome,evidence={build=record.evidence.build}}}
+end
+function M.Waiting(id)
+    return pending~=nil and pending.id==id and ns.DuelMeter.IsCollecting(pending.cycle)
+end
+function M.Deliver(cycle,owner,outcome,build,totals)
+    local p=pending
+    if not p or cycle~=p.cycle or not owner or p.key.historyOwner~=owner
+        or p.key.outcome~=outcome or p.key.evidence.build~=build then return false end
+    pending=nil
+    local saved=false
+    if type(totals)=="table" and ns.Client.CombatReviewEnabled==true then
+        local input={}
+        for k,v in pairs(p.key) do input[k]=v end
+        input.source=BANNER[p.key.client];input.rule=input.source;input.build=build;input.version=1;input.totals=totals;input.mixed=totals.mixed
+        local clean=Banner(p.key,input)
+        if clean then saved=ns.Settings.AttachAcademyReviewMetrics(p.id,p.key,clean)==true end
+    end
+    if ns.CombatReviewPage and ns.CombatReviewPage.MeterChanged then ns.CombatReviewPage.MeterChanged(p.id) end
+    return saved
 end

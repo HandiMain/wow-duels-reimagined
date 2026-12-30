@@ -65,7 +65,7 @@ function A.RefreshRecording()
             review=ns.CombatReviewDashboard.New(canvas,function()Offset(0);Layout()end)
             review.frame:SetPoint("TOPLEFT",canvas,"TOPLEFT",0,0)
         end
-        empty:Hide();status:SetText(L("Personal review"))
+        empty:Hide();status:SetText(L("Experimental"))
         review.SetRecord(record,revision,note)
         if root:IsVisible() and record.scope=="LOCAL" and record.state=="Completed"
             and ns.Feedback and ns.Feedback.Acknowledge then
@@ -73,9 +73,20 @@ function A.RefreshRecording()
         end
     else
         if review then review.ResetSelection();review.frame:Hide() end
-        empty:Show();status:SetText(L("Automatic duel review"))
+        empty:Show();status:SetText(L("Experimental"))
     end
     Layout()
+end
+function A.RecordingSaved()
+    if not active or not root or not root:IsVisible() then return end
+    if not hasReview or not review then A.RefreshRecording();return end
+    -- A new duel should appear in the library without discarding the
+    -- player's current selection, zoom or unfinished note.
+    review.RefreshLibrary()
+    Layout()
+end
+function A.MeterChanged(id)
+    if active and review and review.UpdateTotals and review.UpdateTotals(id) then Layout() end
 end
 function A.Show(key)
     active=key=="combat-review"

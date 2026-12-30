@@ -69,6 +69,7 @@ function Context.Bookmark(favorite)
     return {title=L("Save duel"),detail=L("Bookmark this recording so it stays in Saved Duels after rotating out of your latest five recent recordings.")}
 end
 local reviewHelp={
+    Replay="Watch your spells in order. Dual Review adds your opponent's spells if they share.",
     Timeline="Follow observed abilities and combat moments in chronological order. Select a moment to inspect it.",
     ["Duel Breakdown"]="Explore observed ability usage and important moments. Missing evidence is not treated as a mistake.",
     Comparison="Compare two recordings from the same game client. Different duel lengths and evidence coverage affect the comparison.",

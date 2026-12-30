@@ -166,7 +166,7 @@ function U.New(parent,makeOverview,changed)
         if state.expanded[3] and not state.current then
             for _,g in ipairs(E.Performance(r,other))do
                 local function Value(v)if g.time then return F("%.2fs",v/1000)end;return outcomes[v] and L(outcomes[v]) or tostring(v)end
-                index=index+1;y=Row(index,y,w,L(g.label),L("Selected duel  |  Comparison target"),Value(g.left),Value(g.right),false,false)
+                index=index+1;y=Row(index,y,w,(g.estimate and "≈ " or "")..L(g.label),L("Selected duel  |  Comparison target"),Value(g.left),Value(g.right),false,false)
             end
         end
         return Note(w,y,L(state.error or (model.same and "Same readable loadout snapshot. This does not imply identical gameplay." or "Enchant and gem differences refer to recorded link fields only. Other link changes may include metadata.")))

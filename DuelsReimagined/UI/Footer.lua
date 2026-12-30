@@ -140,6 +140,23 @@ copyBox:SetScript("OnTextChanged", function(self, userInput)
     if userInput and self:GetText() ~= linkText then self:SetText(linkText) end
 end)
 copyBox:Hide()
+local function SelectLink(url)
+    linkText=url
+    copyBox:SetText(url)
+    copyBox:SetFocus()
+    copyBox:HighlightText()
+end
+-- Both destinations are fixed locally. Version reports cannot supply a URL.
+local function ReleaseChoice(label,offset,getUrl)
+    local button=Style.Action(dialog,label,"footer")
+    button:SetSize(174,30)
+    button:SetPoint("TOP",dialog,"TOP",offset,-104)
+    button:SetScript("OnClick",function() SelectLink(getUrl()) end)
+    button:Hide()
+    return button
+end
+local curse=ReleaseChoice("CurseForge",-93,function() return ns.CommunitySharing.DownloadPage() end)
+local github=ReleaseChoice("GitHub Releases",93,function() return ns.CommunitySharing.ProjectPage().."/releases/latest" end)
 local close = Style.Action(dialog, "Close", "footer")
 if ns.Localization then ns.Localization.Bind(close.label,"Close") end
 close:SetSize(112, 30)
@@ -169,7 +186,13 @@ function Footer.ShowCommunityLink(title, url)
     if not isDiscord and url ~= prefix .. "bug-report.yml" and
        url ~= prefix .. "feature-request.yml" and
        url ~= share.DownloadPage() then return end
-    dialog:SetHeight(isDiscord and 272 or 232)
+    local downloads=url==share.DownloadPage()
+    dialog:SetHeight(downloads and 256 or isDiscord and 272 or 232)
+    curse:SetShown(downloads)
+    github:SetShown(downloads)
+    copyBox:ClearAllPoints()
+    if downloads then copyBox:SetPoint("TOP",dialog,"TOP",0,-148)
+    else copyBox:SetPoint("TOP",message,"BOTTOM",0,-16) end
     logo:SetShown(isDiscord)
     heading:SetText(isDiscord and "Handi’s Tavern  •  Discord" or L(title))
     heading:ClearAllPoints()
@@ -177,17 +200,14 @@ function Footer.ShowCommunityLink(title, url)
     else heading:SetPoint("TOP", dialog, "TOP", 0, -30) end
     message:SetText(L("Select the link, press Ctrl+C, then paste it into your browser."))
     copyBox:Show()
-    linkText = url
-    copyBox:SetText(url)
     if OpenDialog() then
-        copyBox:SetFocus()
-        copyBox:HighlightText()
+        SelectLink(url)
         return true
     end
     return false
 end
 function Footer.ShowReleaseLink()
-    return Footer.ShowCommunityLink("Duels Reimagined releases",
+    return Footer.ShowCommunityLink("Get update",
         ns.CommunitySharing.DownloadPage())
 end
 copyBox:SetScript("OnEscapePressed", Footer.ClosePopup)

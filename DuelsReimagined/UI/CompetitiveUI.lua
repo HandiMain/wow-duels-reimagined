@@ -90,9 +90,14 @@ local function Rank(parent,size,division,inspect)
         local function Line(value) body=body..(body~="" and "\n" or "")..value end
         if not rank or rank.provisional or type(d.rating)~="number" then
             Line(L(d.season and d.season>0 and "Rank unavailable until placement requirements are met." or "No active rating available."))
+            if d.season and d.season>0 then Line(L("Three full credits per rival in 24 hours, then less.")) end
             return {title=RankLabel(rank),detail=body,rankBadge=0}
         end
         Line(F("%d Rating",d.rating))
+        if ns.SeasonRules.INTEGRITY_SEASON and d.season and d.season>=ns.SeasonRules.INTEGRITY_SEASON
+            and d.rating>=ns.SeasonRules.RIVAL_BASE then
+            Line(L("For higher ranks, beat established rivals. See Ranked in the Handbook."))
+        end
         local days=inspect=="row" and parent.item and parent.item.daysAgo
         if days then
             if days>=15 then Line(L("Inactive")) end

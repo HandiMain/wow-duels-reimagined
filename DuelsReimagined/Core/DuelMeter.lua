@@ -1,9 +1,9 @@
 local _,ns=...
--- Result estimates and optional detailed diagnosis. No SavedVariables,
+-- Result estimates and optional detailed diagnosis. No direct storage,
 -- communication, in-combat queries, CVars or Blizzard resets.
 local function Build(api,detector,client)
     local R={}
-    local active,frame,timer,last,automaticRemove,lastAutomatic
+    local active,frame,timer,last,automaticRemove,lastAutomatic,automaticBuild
     local automaticStatus="Not initialized"
     local WAIT,ATTEMPTS,RECOVERY=1,5,15
     local kinds={"DamageDone","DamageTaken","HealingDone","Absorbs","EnemyDamageTaken"}
@@ -38,8 +38,8 @@ local function Build(api,detector,client)
     local function EnumValue(name)
         return Field(Field(api.Enum,"DamageMeterType","table"),name,"number")
     end
-    -- Beta estimates are supported on the observed Retail patch/interface
-    -- family, with runtime API and enum checks at each eligible capture.
+    -- Check capability again for each capture. Identical API names on
+    -- different clients do not guarantee that returned numbers are readable.
     local function AutomaticShape()
         local m=Plain(api.C_DamageMeter,"table")
         if not m then return false end
@@ -143,7 +143,8 @@ local function Build(api,detector,client)
             peerNames=counts and counts.peerNames or 0,otherPlayers=otherPlayers}
     end
     -- A fresh, stable isolated meter segment is still meter evidence, not
-    -- proof of duel-only attribution. Never attach these values to storage.
+    -- proof of duel-only attribution. Only the settled totals can be passed
+    -- to the exact local Combat Review as explicitly marked estimates.
     local function Candidate(a,id,kind,duration,rows)
         if kind~="NEW" then return nil,"session not fresh" end
         if a.starts~=1 or a.ends~=1 then return nil,"combat boundary mismatch" end
@@ -204,12 +205,16 @@ local function Build(api,detector,client)
         for _,v in ipairs(a.attempts)do report[#report+1]=v end
         if a.mismatch then report[#report+1]="Source above category: "..a.mismatch end
         if a.detail then report[#report+1]="Latest candidate session ONLY (not assigned to the duel):";for _,v in ipairs(a.detail)do report[#report+1]=v end end
-        report[#report+1]="No names, GUIDs or spell IDs exported. No saved record changed. Missing rows are not zero."
+        report[#report+1]="No names, GUIDs or spell IDs exported. Missing rows are not zero."
         last=table.concat(report,"\n")
         if a.done then
             local totals
             if reason=="Bounded reads finished; attribution not verified" and a.automatic then
                 totals=a.stable
+            end
+            -- Deliver independently of whether the result banner is still open.
+            if api==_G and a.automatic and ns.CombatReviewMetrics and ns.CombatReviewMetrics.Deliver then
+                pcall(ns.CombatReviewMetrics.Deliver,a.cycle,a.meGuid,a.outcome,automaticBuild,totals)
             end
             local ok,shown,why=pcall(a.done,reason,a.cycle,totals)
             if a.automatic then
@@ -299,7 +304,7 @@ local function Build(api,detector,client)
             local duel=s.active
             -- Native outgoing calls are deliberately unclassified by the
             -- detector. Allow that observed origin for research only; the
-            -- verified result gate still applies and no stats are saved.
+            -- result gate and exact review identity check still apply.
             local ordinary=duel.kind=="standard" or (duel.kind=="unclassified" and duel.direction=="outgoing")
             if not ordinary or duel.duelMode=="tournament" or duel.tournamentSession or duel.duelMode=="showdown" or duel.showdownSession then
                 Finish("Not a standard open-world research duel");return
@@ -314,7 +319,7 @@ local function Build(api,detector,client)
             a.meGuid,a.meName=Identity(duel.player)
             a.peerGuid,a.peerName=Identity(duel.opponent)
             if not a.started then Finish("Clock unavailable");return end
-            Schedule(180,function()Finish("Research duel timed out")end)
+            Schedule(a.automatic and 1800 or 180,function()Finish("Research duel timed out")end)
         elseif a.cycle and s.active and s.active.id~=a.cycle then Finish("Another duel started")
         elseif a.cycle and not a.outcome and s.state=="idle" and s.last and s.last.id==a.cycle then
             local result=s.last
@@ -350,6 +355,14 @@ local function Build(api,detector,client)
     -- A single presentation watchdog covers combat recovery and all reads.
     function R.GetPresentationWaitLimit()return RECOVERY+WAIT*ATTEMPTS+1 end
     function R.GetAutomaticStatus()return automaticStatus end
+    function R.CanRead()
+        if not ClearCombat() or not OpenWorld() then return false,"Leave combat, your group and any instance first." end
+        if not AutomaticShape() then return false,"This client lacks a required meter function or category." end
+        local m=Meter()
+        if not m then return false,"Blizzard's damage meter is unavailable or disabled." end
+        if not Sessions(m) then return false,"WoW did not provide a readable list of fights." end
+        return true
+    end
     function R.Stop()if active then Finish("Stopped by player")end end
     function R.GetReport()
         if active then return "S24 meter research active. Complete the real duel and leave combat." end
@@ -383,20 +396,27 @@ local function Build(api,detector,client)
         return true,"Research armed for one normal duel. Do not reset the damage meter or enter other combat."
     end
     if SpellDetails then function R.Arm(done)return Start(done,nil)end end
-    -- Ordinary estimates on the observed 12.1.7 API
-    -- family. Same-patch hotfix builds still require the live read gates;
-    -- a changed version/interface requires a new compatibility review.
+    -- Require the known Forever build and recheck all meter APIs at capture.
     -- The explicit diagnostic command still takes precedence.
     function R.EnableAutomatic(done)
         if automaticRemove then return true end
-        if client()~="retail" or type(done)~="function" then automaticStatus="Unsupported client or callback";return false end
+        local kind=client()
+        local forever=kind=="forever" and (ns.Client.ForeverMeterTrial==true or ns.Client.CombatReviewEnabled==true)
+        if (kind~="retail" and not forever) or type(done)~="function" then
+            automaticStatus="Unsupported client or callback";return false
+        end
         local ok,version,build,_,interface=pcall(api.GetBuildInfo)
         local buildText=ok and Plain(build,"string")
         local buildNumber=buildText and buildText:match("^%d+$") and tonumber(buildText)
-        if not ok or Plain(version,"string")~="12.1.7" or Plain(interface,"number")~=120107
-            or not buildNumber or buildNumber<71423 or buildNumber>2147483647 then
+        local patch=ok and Plain(version,"string")
+        local toc=ok and Plain(interface,"number")
+        local supported=forever and patch=="1.60.1" and toc==16001 and buildText=="71619"
+            or kind=="retail" and patch=="12.1.7" and toc==120107 and buildNumber
+                and buildNumber>=71423 and buildNumber<=2147483647
+        if not supported then
             automaticStatus="Unsupported game version or interface";return false
         end
+        automaticBuild=buildText
         automaticStatus=AutomaticShape() and "Ready for next eligible duel" or "Waiting for compatible meter APIs"
         automaticRemove=detector.Subscribe(function(v)
             local good=pcall(function()

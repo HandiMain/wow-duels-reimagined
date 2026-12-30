@@ -71,6 +71,77 @@ local function GlickoStep(w,l,weight,t)
     return math.floor(expected*10000+.5)
 end
 
+-- Season-local evidence. Only earlier, credited results can establish a
+-- rival. No account guesses, peer scores, extra messages or saved fields.
+local function NewIntegrity(policy)
+    local players={}
+    local function PlayerEvidence(id)
+        local e=players[id]
+        if not e then
+            e={peers={},played=0,distinct=0,beat=0,wins=0,regular=0,broad=0}
+            players[id]=e
+        end
+        return e
+    end
+    local function Pair(e,id)
+        local p=e.peers[id]
+        if not p then p={played=0,beat=0,regular=0,broad=0};e.peers[id]=p end
+        return p
+    end
+    local function Met(e,p,weight)
+        if p.played<4 and p.played+weight>=4 then e.distinct=e.distinct+1 end
+        p.played=p.played+weight;e.played=e.played+weight
+    end
+    local function Earn(e,p,field,weight)
+        local add=math.min(12-p[field],weight)
+        p[field]=p[field]+add;e[field]=e[field]+add
+    end
+    return function(w,l,weight,opponentRating)
+        local a,b=PlayerEvidence(w.id),PlayerEvidence(l.id)
+        local ab,ba=Pair(a,l.id),Pair(b,w.id)
+        local placed=policy.Placed(l.credit,l.rivalCount)
+        local regular=placed and b.played-ba.played>=8
+        local broad=regular and b.distinct-(ba.played>=4 and 1 or 0)>=2 and b.beat-ba.beat>=4
+        if regular then Earn(a,ab,"regular",weight) end
+        if broad then Earn(a,ab,"broad",weight) end
+        if policy.Placed(w.credit,w.rivalCount) then Met(b,ba,weight) end
+        if placed then
+            Met(a,ab,weight)
+            if b.wins>=4 then a.beat=a.beat+weight;ab.beat=ab.beat+weight end
+        end
+        a.wins=a.wins+weight
+        -- Each full win opens 100 points of headroom, never a bonus.
+        -- One rival can supply at most three such wins per tier.
+        local base=policy.RIVAL_BASE
+        if not regular then return base,"rivals" end
+        local limit=math.min(base+25*a.regular,2499)
+        if not broad then return limit,"rivals" end
+        if a.broad<36 then return math.max(limit,base+25*a.broad),"rivals" end
+        return math.max(2999,opponentRating+1700),"stronger"
+    end
+end
+local function IntegrityStep(policy,guard,w,l,weight,t,beforeL)
+    if weight==0 then return end
+    local limit,why=guard(w,l,weight,beforeL)
+    local oldW,oldL=w.rating,l.rating
+    local expected=GlickoStep(w,l,weight,t)
+    local normal=policy.GlickoRating(4000,w.rd,w.credit,w.reliableCount,w.afterReveal)
+    if normal<limit then limit,why=normal,"confidence" end
+    -- Limit the estimate itself. No hidden windfall after a single new
+    -- opponent. A change in uncertainty cannot demote a winner.
+    local maximum=policy.START+(limit-policy.START)/4
+    if w.rating>maximum then
+        w.rating=math.max(oldW,maximum)
+        if policy.SkillPoints(w.rating)==policy.SkillPoints(oldW) then
+            -- A blocked win costs neither player rating. Both still get
+            -- the same placement credit and evidence for this match.
+            w.rating,l.rating=oldW,oldL
+            return expected,why
+        end
+    end
+    return expected
+end
+
 -- Only an isolated simulation may supply two matching practice views.
 -- No local-only history or peer-supplied rating can affect a live replay.
 local function Seed(p,views,client,epoch,cutoff,first)
@@ -217,7 +288,9 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
     local players,changes={},{}
     local history,carry={},{}
     local season=1
+    local guard
     local function Visible(p)
+        if guard and p.rd then return policy.SkillPoints(p.rating) end
         if p.rd then return policy.GlickoRating(p.rating,p.rd,p.credit,p.reliableCount,p.afterReveal) end
         return (balanced or glicko) and policy.DisplayRating(p.rating) or p.rating
     end
@@ -260,6 +333,9 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
     local function Prepare(p,id,t,first)
         if p.rd then return end
         StartGlicko(p,id,carry[id],season)
+        if guard and p.credit==0 then
+            p.rating=math.min(p.rating,policy.START+(policy.RIVAL_BASE-policy.START)/4)
+        end
         if scope=="SIMULATED" and not carry[id] and p.games==0 and type(options.practice)=="table" then
             Seed(p,options.practice[id],client,schedule.epoch,t,first)
         end
@@ -271,12 +347,21 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
         local r=item.record
         if seasonal then
             local n=policy.SeasonOf(schedule,item.time)
-            if n~=season then Archive();players={};season=n end
+            if n~=season then
+                Archive();players={};season=n
+                guard=glicko and n>=policy.INTEGRITY_SEASON and NewIntegrity(policy) or nil
+            end
         end
         local w,l=players[r.winner],players[r.loser]
         if not w then w=NewPlayer(r.winner);players[r.winner]=w end
         if not l then l=NewPlayer(r.loser);players[r.loser]=l end
-        local modern=glicko and (scope=="SIMULATED" or r.version=="4")
+        local currentWire=scope=="SIMULATED" or r.version=="4"
+        -- A legacy record retains its original Elo scale until the first
+        -- modern statement. Never switch back after a modern record.
+        local modern=glicko and currentWire
+        if not currentWire and (upgraded[r.winner] or upgraded[r.loser]) then
+            return nil,"rule_regression"
+        end
         local weight,reason=4,"full"
         if pairWeight then weight,reason=pairWeight(r,item.time) end
         local beforeW,beforeL
@@ -289,8 +374,6 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
                 if l.credit>0 and not l.rd then beforeL=Visible(l) end
                 Prepare(w,r.winner,item.time,r.id);Prepare(l,r.loser,item.time,r.id)
             end
-        elseif upgraded[r.winner] or upgraded[r.loser] then
-            return nil,"rule_regression"
         end
         beforeW,beforeL=beforeW or Visible(w),beforeL or Visible(l)
         local beforeWRank,beforeLRank
@@ -298,11 +381,21 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
             beforeWRank=policy.Rank(beforeW,w.credit,w.rivalCount or 0).name
             beforeLRank=policy.Rank(beforeL,l.credit,l.rivalCount or 0).name
         end
-        local gain,loss,p,wk,lk
-        if modern then
+        local gain,loss,p,wk,lk,limit
+        if modern and guard then
+            p,limit=IntegrityStep(policy,guard,w,l,weight,item.time,beforeL)
+        elseif modern then
             p=GlickoStep(w,l,weight,item.time)
         else
+            local oldW,oldL=w.rating,l.rating
             gain,loss,p,wk,lk=Step(w,l,weight,protected,seasonal and policy.PLACEMENT_CREDIT/4 or nil)
+            -- Old-format results cannot establish Season 2 rivals. Keep
+            -- the Elo handover exact without allowing an alternate climb.
+            if guard and weight>0 and policy.DisplayRating(w.rating)>policy.RIVAL_BASE then
+                local ceiling=policy.START+math.floor((policy.RIVAL_BASE-policy.START)/5)
+                w.rating=math.max(oldW,ceiling)
+                if oldW==w.rating then l.rating=oldL;limit="rivals" end
+            end
         end
         if seasonal and weight>0 then UpdatePlayer(w,r.loser);UpdatePlayer(l,r.winner) end
         local afterW,afterL=Visible(w),Visible(l)
@@ -313,7 +406,10 @@ local function Replay(client,saved,chronology,rule,options,scope,snap,step)
             gain=gain,loss=loss,expectedWin=p,weight=weight,reason=reason}
         if seasonal then
             local row=changes[#changes];row.season=season;row.winnerK=wk;row.loserK=lk
-            if glicko then row.rule=modern and policy.GLICKO_ID or policy.BALANCED_ID end
+            if glicko then
+                row.rule=modern and (guard and policy.INTEGRITY_ID or policy.GLICKO_ID) or policy.BALANCED_ID
+                row.limit=limit
+            end
             row.winnerRankBefore=beforeWRank;row.loserRankBefore=beforeLRank
             row.winnerRankAfter=policy.Rank(afterW,w.credit,w.rivalCount or 0).name
             row.loserRankAfter=policy.Rank(afterL,l.credit,l.rivalCount or 0).name

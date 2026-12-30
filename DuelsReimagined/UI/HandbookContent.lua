@@ -56,6 +56,13 @@ local chapters={
             {"Repeat opponents","Fighting the same player repeatedly can reduce or stop rating gains. Daily and rolling-week limits also affect placement credit."},
             {"Season history","A new season starts a fresh climb. Visit Career in your profile to look back at previous season results."},
             "The leaderboard shows the ranked results shared within your community."),
+        Spread("How Rating Works","From Season 2",
+            "Wins and losses both fill your shields. Against one rival in 24 hours, the first three duels count fully, the next two count half, then two count a quarter. After that, none count. Each pair can earn up to 12 credits in seven days.",
+            "Try three today and two after 24 hours.",
+            {"Beyond 2,199","Beat a placed rival who earned two credits against other placed players. A full win opens room for up to 100 more points, up to 300 per rival."},
+            {"Beyond 2,499","Look for rivals who faced at least two other placed players and beat one with a win of their own. Beat several such rivals to reach Master and Grandmaster."},
+            {"Grandmaster fights","To gain above 2,999, beat a rival within 1,700 points of your new rating or higher. If a limit stops all gains, neither player loses points."},
+            "A stronger opponent usually means a bigger reward."),
     }},
     {key="hall",short="The Hall",icon="hall",art=4,spreads={
         Spread("The Hall","Your Duelist Profile",

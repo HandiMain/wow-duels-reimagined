@@ -4,16 +4,22 @@ local P={ID="elo-season-1",START=1000,PLACEMENT_CREDIT=20,MIN_RIVALS=1,DURATION=
 ns.SeasonRules=P
 P.BALANCED_ID="elo-season-2"
 P.GLICKO_ID="g1-season-1"
+P.INTEGRITY_ID="g1-season-2"
+P.INTEGRITY_SEASON=2
+P.RIVAL_BASE=2199
 function P.PracticeAge(days)
     if days<0 or days>120 then return 0 end
     return days<=30 and 100 or days<=60 and 75 or days<=90 and 50 or 25
 end
 -- Glicko uses the same quarter-credit units and division thresholds as Elo.
--- Apply evidence ceilings only to the public projection, never the estimate.
-function P.GlickoRating(skill,rd,credit,reliable,afterReveal)
+-- Season 1 uses display ceilings. Later seasons apply them during the rated step.
+function P.SkillPoints(skill)
     local gap=skill-P.START
     local raw=gap>=0 and P.START+4*gap or 1000000/(P.START-4*gap)
-    local rating=math.max(1,math.floor(raw+.5))
+    return math.max(1,math.floor(raw+.5))
+end
+function P.GlickoRating(skill,rd,credit,reliable,afterReveal)
+    local rating=P.SkillPoints(skill)
     local master=reliable>=3 and rd<=190 or credit>=48 and rd<=155
     if not master then return math.min(2599,rating) end
     if credit<60 or afterReveal<40 or rd>120 then return math.min(2999,rating) end

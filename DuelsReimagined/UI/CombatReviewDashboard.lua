@@ -6,6 +6,7 @@ local S,C=ns.Style,ns.Style.color
 local A=ns.CombatReviewAnalysis
 local D={};ns.CombatReviewDashboard=D
 local tabs={"Timeline","Duel Breakdown","Comparison","Dual Review","Loadout"}
+if ns.CombatReplayUI then tabs[6]="Replay" end
 local outcomes={won="Victory",lost="Defeat",fled="Retreated",they_fled="Opponent retreated",unknown="Unknown"}
 local function Time(ms)return F("%.2fs",ms/1000)end
 local function At(f,p,x,y,w,h)
@@ -435,7 +436,7 @@ function D.New(parent,onLayout)
         At(plotTitle,plot,12,8,w-24,24);S.ConstrainText(plotTitle,w-24,24,10)
         local text=F("%d readable health samples (green) | %d readable resource samples (blue). Individual observations only; gaps are unknown.",analysis.health,analysis.power)
         if #analysis.samples==0 then text=L("No context samples in this recording. Future eligible duels are recorded automatically.")
-        elseif analysis.health+analysis.power==0 then text=L("Health and resources were restricted or unavailable. No values are inferred.") end
+        elseif analysis.health+analysis.power==0 then text=L("WoW didn't share health or resources for this duel.") end
         if polished and analysis.health+analysis.power>0 then text=L(timelineContext and "Full duel context • gaps are unknown." or "Recorded samples • gaps are unknown.") end
         plotHint:SetText(text);At(plotHint,plot,12,36,w-24,polished and 29 or 42)
         local hasValues=analysis.health+analysis.power>0
@@ -486,7 +487,7 @@ function D.New(parent,onLayout)
             end)
             if ok then segments=segments+1;line:Show() else line:Hide() end
         end
-        for _,p in ipairs(analysis.samples) do
+        for _,p in ipairs(A.PlotSamples(analysis.samples)) do
             local x=x0+xw*p.ms/math.max(1,record.elapsed)
             local hc=polished and {.51,.83,.33} or {.35,.8,.42}
             local pc=polished and {.70,.54,.91} or {.35,.66,.95}
@@ -585,7 +586,7 @@ function D.New(parent,onLayout)
         local height=344
         At(dualPlot,page,0,y,w,height);dualPlot:Show()
         At(dualTitle,dualPlot,12,8,w-24,24)
-        dualHint:SetText(F("Approximate countdown alignment. Server/countdown checks allow timing uncertainty; no causal or effectiveness claims. Peer omissions: %d restricted / %d capacity.",pair.restricted,pair.omitted))
+        dualHint:SetText(L("Opponent timing is approximate.").." "..F("Missing events: %d",pair.restricted+pair.omitted))
         At(dualHint,dualPlot,12,34,w-24,43)
         local earliest=-math.max(pair.localCountdown,pair.peerCountdown)*1000
         local latest=math.max(pair.localElapsed-pair.localCountdown*1000,pair.peerElapsed-pair.peerCountdown*1000)
@@ -665,6 +666,37 @@ function D.New(parent,onLayout)
             for _,id in ipairs(buckets[i])do comparisonIDs[#comparisonIDs+1]=id end
         end
     end
+    function library.RefreshGhost()
+        library.ghostID=nil
+        if not ns.CombatReplay or not record or record.scope~="LOCAL" then return end
+        RefreshComparisons()
+        for _,id in ipairs(comparisonIDs) do
+            local s=ns.Settings.GetAcademyReviewSummary(id)
+            if s and record.evidence and record.evidence.class and s.class==record.evidence.class then
+                library.ghostID=id;break
+            end
+        end
+    end
+    function library.ToggleGhost(id)
+        if library.ghost then
+            library.ghost=nil
+        else
+            id=id or library.ghostID
+            local other=id and id~=revision and ns.Settings.GetAcademyReviewByID(id)
+            if not ns.CombatReplay.CanCompare(record,other) then library.ChooseGhost();return end
+            library.ghost={id=id,record=other}
+        end
+        Switch(6)
+    end
+    function library.ChooseGhost()
+        local wanted=library.ghost and library.ghost.id
+        Switch(3)
+        if wanted then
+            for i,id in ipairs(comparisonIDs) do
+                if id==wanted then comparisonIndex=i;relayout();break end
+            end
+        end
+    end
     local function TimelineExtras(y,w,parent)
         local hasBurst=raw and raw.GetBurst and raw.GetBurst()~=nil
         if hasBurst then y=Graph(y,w,parent)+8 end
@@ -705,6 +737,8 @@ function D.New(parent,onLayout)
     local breakdown={rows={},uses={}}
     local loadout
     local function HidePage()
+        if library.ghostAction then library.ghostAction:Hide() end
+        if library.replay and (tab~=6 or not record) then library.replay.Hide() end
         if loadout then loadout.Hide() end
         if breakdown.root then breakdown.root:Hide() end
         if breakdown.burst then breakdown.burst.Hide()end
@@ -715,7 +749,7 @@ function D.New(parent,onLayout)
         for _,p in ipairs(sequenceRows) do p:Hide() end
         plot:Hide();HideChart();roleTitle:Hide();momentTitle:Hide();comparePrevious:Hide();compareNext:Hide()
         for _,b in ipairs(momentButtons) do b.moment=nil;b:Hide() end
-        dualPlot:Hide();refreshDual:Hide();shareDual:Hide();library.dualFilter:Hide()
+        dualPlot:Hide();refreshDual:Hide();shareDual:SetScript("OnUpdate",nil);shareDual:Hide();library.dualFilter:Hide()
         if ns.Widgets.CloseChoicesFor then ns.Widgets.CloseChoicesFor(library.dualFilter)end
         for _,b in ipairs(dualMarkers) do b.items=nil;b.displayItem=nil;b:Hide() end
     end
@@ -730,6 +764,8 @@ function D.New(parent,onLayout)
         record,revision,note=value,rev,text or "";library.dualRole="all"
         analysis=record and A.Analyze(record) or nil
         story=record and A.Story(record,analysis,L,F) or nil;priorContext=nil
+        library.ghost=nil;library.tips=nil;library.tipIndex=1
+        if tab==6 then library.RefreshGhost() end
         if tab==3 then RefreshComparisons() end
     end
     ChangeCollection=function(mode)
@@ -737,6 +773,18 @@ function D.New(parent,onLayout)
         savedMode=mode;library.reset=true;confirmDelete=nil;ReloadIDs();SelectID(ids[1]);relayout()
     end
     local width,available,outerWidth=0,0,0
+    -- Wake only while this tab is visible and a matching post-duel
+    -- session exists. Repaint on a status change, never once per packet.
+    function library.WatchExchange(self,elapsed)
+        library.exchangeElapsed=(library.exchangeElapsed or 0)+elapsed
+        if library.exchangeElapsed<.5 then return end
+        library.exchangeElapsed=0
+        local text,watch,retry=ns.DualReview.Status(L,revision)
+        if not watch or tab~=4 then self:SetScript("OnUpdate",nil) end
+        if tab==4 and (text~=library.exchangeText or retry~=library.exchangeRetry) then
+            V.Layout(outerWidth,available)
+        end
+    end
     local function JumpMoment(moment)
         if not moment then return end
         Switch(1)
@@ -827,6 +875,18 @@ function D.New(parent,onLayout)
         b.mineRim=Medal(b.hero,b.mine);b.otherRim=Medal(b.hero,b.other)
         b.mineSub=Label(b.hero,"Your character",11,C.muted);b.otherSub=Label(b.hero,"Opponent",11,C.muted);b.otherSub:SetJustifyH("RIGHT")
         b.mineName=Label(b.hero,"",14,C.pale);b.otherName=Label(b.hero,"",14,C.pale);b.otherName:SetJustifyH("RIGHT")
+        if ns.CombatReplay then
+            b.tips=BreakdownPanel(b.root,"Duel Insights",4)
+            b.tipText=Label(b.tips,"",13,C.text,true)
+            b.watch=Button(b.tips,"Watch this moment",function()
+                local tip=library.tips and library.tips[library.tipIndex]
+                if not tip then return end
+                Switch(6)
+                if library.replay then library.replay.Watch(tip.ms) end
+            end)
+            b.back=Button(b.tips,"<",function()library.tipIndex=math.max(1,library.tipIndex-1);relayout()end)
+            b.forward=Button(b.tips,">",function()library.tipIndex=math.min(#library.tips,library.tipIndex+1);relayout()end)
+        end
         b.story=BreakdownPanel(b.root,"The Story of Your Duel",3)
         b.spine=b.story:CreateTexture(nil,"ARTWORK",nil,0);b.spine:SetColorTexture(.72,.49,.21,.6)
         b.storyHint=Label(b.story,"Observed moments • click to inspect the timeline",11,C.muted,true)
@@ -910,13 +970,31 @@ function D.New(parent,onLayout)
         end
         if candidate then
             local previous=ns.Settings.GetAcademyReviewByID(candidate)
-            if previous and previous.scope=="LOCAL" and previous.evidence and previous.evidence.spec==record.evidence.spec
+            if previous and previous.scope=="LOCAL" and A.Missing(previous)==0 and previous.evidence and previous.evidence.spec==record.evidence.spec
                 and previous.evidence.build==record.evidence.build then
                 local row,hp=A.FirstDefense(previous)
                 if row and hp~=nil then priorContext={id=candidate,health=hp} end
             end
         end
         return priorContext or nil
+    end
+    function library.DrawInsights(b,w,y)
+        if not b.tips then return y end
+        library.tips=library.tips or ns.CombatReplay.Insights(record,analysis,L,F)
+        local n,i=#library.tips,library.tipIndex
+        if n==0 then b.tips:Hide();return y end
+        b.tips:Show()
+        b.tips.title:SetText(L("Duel Insights").."   "..i.." / "..n)
+        b.tipText:SetText(library.tips[i].text)
+        local bw=math.min(186,w*.33)
+        local h=math.max(34,TextHeight(b.tipText,w-bw-38))
+        PanelAt(b.tips,b.root,0,y,w,h+51)
+        At(b.tipText,b.tips,14,42,w-bw-38,h)
+        At(b.watch,b.tips,w-bw-12,42+(h-30)/2,bw,30)
+        At(b.back,b.tips,w-85,7,33,24);At(b.forward,b.tips,w-47,7,33,24)
+        b.back:SetEnabled(i>1);b.forward:SetEnabled(i<n)
+        b.back:SetShown(n>1);b.forward:SetShown(n>1)
+        return y+h+61
     end
     local function DrawBreakdown(w)
         BuildBreakdown()
@@ -945,7 +1023,9 @@ function D.New(parent,onLayout)
         At(b.laurelLeft,b.hero,w*.33-leaf,25,leaf,49);At(b.laurelRight,b.hero,w*.67,25,leaf,49)
         At(b.result,b.hero,w*.33,17,w*.34,40);b.result:SetText(L((outcomes[record.outcome] or "Unknown result"):upper()));b.result:SetTextColor(unpack(color))
         S.ConstrainText(b.result,w*.34,40,12)
-        At(b.summary,b.hero,w*.28,63,w*.44,25);b.summary:SetText(F("%s recorded • %d activations",Time(record.elapsed),analysis.success))
+        local missing=A.Missing(record)
+        At(b.summary,b.hero,w*.28,63,w*.44,25)
+        b.summary:SetText(F("%s incl. countdown",Time(record.elapsed)).." • "..(missing>0 and L("Partial recording") or F("%d activations",analysis.success)))
         S.ConstrainText(b.summary,w*.44,30,9)
         local gap=10
         local cols=w>=1000 and 3 or w>=650 and 2 or 1
@@ -953,8 +1033,8 @@ function D.New(parent,onLayout)
         local rw=cols>1 and w-sw-gap or w
         local mw=cols==3 and math.floor((rw-gap)*.56) or rw
         local uw=cols==3 and rw-mw-gap or rw
-        local sy=113
-        b.storyHint:SetText(L(analysis.health+analysis.power==0 and "Context was not recorded for this duel." or "Click a moment to inspect the timeline."))
+        local sy=library.DrawInsights(b,w,113)
+        b.storyHint:SetText(L("Click a moment to inspect the timeline."))
         At(b.storyHint,b.story,12,40,sw-24,27)
         local yy=65
         for i,moment in ipairs(story.moments) do
@@ -987,10 +1067,13 @@ function D.New(parent,onLayout)
         local midY=cols>1 and sy or sy+yy+14
         local nextY=Graph(midY,mw,root,midX)
         local highlights={}
-        if story.firstDefense then
+        if missing>0 then
+            highlights[#highlights+1]=F("Missing events: %d",missing)
+            if record.gapAfter then highlights[#highlights+1]=L("The start and end are saved. Some events in between are missing.") end
+        elseif story.firstDefense then
             highlights[#highlights+1]=F("First defensive: %s • %s",Time(story.firstDefense.ms),ContextText(story.defenseSample,story.firstDefense.ms))
-        else highlights[#highlights+1]=L("No researched defensive activation observed.") end
-        local narrative=ns.Narrative and ns.Narrative.Combat(record,story,analysis)
+        else highlights[#highlights+1]=L("No defensive ability recorded.") end
+        local narrative=missing==0 and ns.Narrative and ns.Narrative.Combat(record,story,analysis)
         if narrative then table.insert(highlights,1,narrative.title.." — "..narrative.body) end
         if story.low then highlights[#highlights+1]=F("Lowest recorded health: %.0f%% at %s.",story.low.health,Time(story.low.ms)) end
         if analysis.interrupts>0 then highlights[#highlights+1]=F("%d interrupted cast events; cause unknown.",analysis.interrupts) end
@@ -1024,10 +1107,10 @@ function D.New(parent,onLayout)
         PanelAt(b.practice,root,ux,py,uw,nh+83);At(b.noteText,b.practice,12,41,uw-24,nh)
         At(b.edit,b.practice,12,nh+48,math.min(120,uw-24),25);b.edit:SetEnabled(revision~=nil)
         local cy=py+nh+93
-        local prior=Prior()
+        local prior=missing==0 and Prior()
         if prior and story.defenseHealth~=nil then
             b.compareText:SetText(F("Health at first recorded defensive\nPrevious #%d: %.0f%% • This duel: %.0f%%\nDifferent situations may require different timing.",prior.id,prior.health,story.defenseHealth))
-        else b.compareText:SetText(L("Comparable earlier recording and readable defensive context required. No performance judgment is inferred.")) end
+        else b.compareText:SetText(L("Compare two duels to see when you used your abilities.")) end
         local ch=TextHeight(b.compareText,uw-24)
         PanelAt(b.compare,root,ux,cy,uw,ch+83);At(b.compareText,b.compare,12,41,uw-24,ch)
         At(b.compareOpen,b.compare,12,ch+48,math.min(165,uw-24),25);b.compareOpen:SetEnabled(revision~=nil)
@@ -1036,7 +1119,8 @@ function D.New(parent,onLayout)
             if not b.combatMetrics then
                 b.combatMetrics=ns.CombatMetricsUI.New(root,JumpMoment,ns.Narrative and ns.Narrative.Metrics)
             end
-            bottom=b.combatMetrics.Draw(w,bottom,record,analysis,false)
+            local waiting=ns.CombatReviewMetrics and ns.CombatReviewMetrics.Waiting
+            bottom=b.combatMetrics.Draw(w,bottom,record,analysis,waiting and waiting(revision) or false)
         end
         if ns.BurstReview and ns.BurstReviewUI then
             if not b.burst then
@@ -1069,8 +1153,16 @@ function D.New(parent,onLayout)
         if model and f:IsVisible() and record.scope=="LOCAL" and prior.scope=="LOCAL" and ns.Feedback and ns.Feedback.Acknowledge then
             ns.Feedback.Acknowledge("review-comparison-v1")
         end
-        At(comparePrevious,page,0,0,math.min(150,w*.45),29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
-        At(compareNext,page,math.min(156,w*.47),0,math.min(150,w*.45),29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show()
+        local cw=math.min(150,(w-12)/3)
+        if ns.CombatReplay then
+            if not library.ghostAction then
+                library.ghostAction=Button(page,"Ghost Replay",function()library.ToggleGhost(comparisonIDs[comparisonIndex])end)
+            end
+            At(library.ghostAction,page,(cw+6)*2,0,cw,29)
+            library.ghostAction:SetEnabled(ns.CombatReplay.CanCompare(record,prior));library.ghostAction:Show()
+        end
+        At(comparePrevious,page,0,0,cw,29);comparePrevious:SetEnabled(comparisonIndex>1);comparePrevious:Show()
+        At(compareNext,page,cw+6,0,cw,29);compareNext:SetEnabled(comparisonIndex<#comparisonIDs);compareNext:Show()
         return library.comparison.Draw(w,36,record,revision,prior,id,model,comparisonIndex,#comparisonIDs)
     end
     -- The selector owns its own geometry. Avoid capturing every library
@@ -1147,13 +1239,22 @@ function D.New(parent,onLayout)
             y=DrawBreakdown(width)
         elseif tab==3 then
             y=library.DrawComparison(width)
+        elseif tab==6 then
+            if not library.replay then library.replay=ns.CombatReplayUI.New(page,classes,Medal,Spell,library) end
+            y=library.replay.Draw(width,record,revision,analysis)
         elseif tab==5 then
             if not loadout then loadout=ns.LoadoutEvolutionUI.New(page,NewLoadout,function()library.DetailOffset(0);relayout()end);loadout.root:SetPoint("TOPLEFT",page,"TOPLEFT",0,0) end
             y=loadout.Draw(record,revision,width)
         elseif tab==4 then
-            Add("Dual Perspective",L("Complete a normal duel with another addon user, then share your recording after combat. Only spell event IDs, relative times and cast references are exchanged; no notes, health or resources. Exchange expires after 3 minutes or new combat."))
+            local tip=L("Share spells and timing within 3 minutes, before your next fight. Notes, gear and stats stay private.")
+            if #record.rows>256 then tip=tip.." "..L("Only the first and last 128 events are shared.") end
+            Add("Dual Perspective",tip)
             local pair=ns.DualReview and ns.DualReview.GetPair(revision)
-            Add("Exchange status",ns.DualReview and ns.DualReview.Status(L) or L("Dual review unavailable."))
+            local message,watch,retry=L("Dual review unavailable.")
+            if ns.DualReview then message,watch,retry=ns.DualReview.Status(L,revision) end
+            library.exchangeText,library.exchangeRetry=message,retry
+            shareDual:SetScript("OnUpdate",watch and library.WatchExchange or nil)
+            Add("Exchange status",message)
             At(shareDual,page,0,y,math.min(180,width*.6),29);shareDual:SetEnabled(ns.DualReview~=nil and ns.DualReview.CanShare(revision));shareDual:Show()
             At(refreshDual,page,math.min(186,width*.62),y,math.min(100,width*.35),29);refreshDual:Show();y=y+38
             if pair then
@@ -1168,7 +1269,7 @@ function D.New(parent,onLayout)
                 for i,name in ipairs(A.roles) do counts[#counts+1]=F("%s: %d | %d",L(name),localCount[i],peerCount[i]) end
                 Add("Ability usage by role",Lines(counts).."\n"..L("Counts are observations, not proof of inputs, damage, responses or mistakes."))
             else
-                Add("No paired recording",L("Ask the other player to share their matching recording after the duel. Press Refresh after transfer. Your personal review stays available."))
+                Add("No paired recording",L("Ask your opponent to share this duel. Their spells will appear here."))
             end
 
         end
@@ -1176,6 +1277,10 @@ function D.New(parent,onLayout)
     end
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
+        if index==6 then
+            if outerWidth<940 then library.collapsed=true end
+            library.RefreshGhost()
+        else library.ghost=nil end
         tab=index;confirmDelete=nil;library.DetailOffset(0)
         if index==3 then RefreshComparisons() end
         if index==4 then
@@ -1205,9 +1310,28 @@ function D.New(parent,onLayout)
     function V.GetScroll()return viewport:GetVerticalScroll()end
     function V.SetScroll(value)library.DetailOffset(value);library.detailBar:Refresh()end
     function V.ResetSelection()
+        if library.replay then library.replay.Hide() end
         if raw then raw.SetRecord(nil) end
+        library.ghost=nil;library.ghostID=nil;library.tips=nil
         story=nil;priorContext=nil
         latestID=nil;record,revision,note,analysis=nil,nil,"",nil;comparisonIDs={};comparisonIndex=1;tab=1;savedMode=false;library.reset=true;confirmDelete=nil;library.DetailOffset(0)
+    end
+    function V.RefreshLibrary()
+        ReloadIDs()
+        if raw and raw.RefreshStats then raw.RefreshStats() end
+        if tab==6 then
+            if library.ghost and not ns.Settings.GetAcademyReviewSummary(library.ghost.id) then library.ghost=nil end
+            library.RefreshGhost()
+        end
+        if tab==4 and ids[1] then SelectID(ids[1]) end
+        if tab==3 then RefreshComparisons() end
+    end
+    function V.UpdateTotals(id)
+        if revision~=id or not record then return false end
+        local saved=ns.Settings.GetAcademyReviewByID(id)
+        if not saved or not ns.CombatReviewMetrics.SameRecording(record,saved) then return false end
+        record.metrics=saved.metrics
+        return true
     end
     function V.SetRecord(value,rev,text)
         if not value then V.ResetSelection();f:Hide();return end

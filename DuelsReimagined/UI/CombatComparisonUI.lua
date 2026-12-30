@@ -53,7 +53,7 @@ local function MakeHeader(root)
         At(f.icon,f,(w-40)/2,31,40,40)
         Put(f.name,f,6,74,w-12,24,name)
         Put(f.outcome,f,6,100,w-12,28,L((labels[r.outcome] or labels.unknown):upper()),r.outcome=="won" and GREEN or r.outcome=="lost" and RED or C.pale)
-        Put(f.meta,f,8,132,w-16,35,F("%s elapsed • %s",Time(r.elapsed),DateLabel(r,history)),C.text,true)
+        Put(f.meta,f,8,132,w-16,35,F("%s incl. countdown",Time(r.elapsed)).." • "..(ns.CombatReviewAnalysis.Missing and ns.CombatReviewAnalysis.Missing(r)>0 and L("Partial recording") or DateLabel(r,history)),C.text,true)
     end
     return f
 end
@@ -64,14 +64,26 @@ local function NewGraph(root)
         g.grids[i]=g:CreateTexture(nil,"BACKGROUND");g.grids[i]:SetColorTexture(.55,.43,.27,.25) end
     function g.Paint(model,w)
         Put(g.title,g,12,8,w-24,24,L("Health comparison"))
+        local empty=#model.left.points+#model.right.points==0
+        for _,p in ipairs(g.points)do p:Hide() end
+        for _,l in ipairs(g.lines)do l:Hide() end
+        for i=1,5 do
+            for _,part in ipairs({g.grids[i],g.ticks[i],g.times[i]}) do
+                if empty then part:Hide() else part:Show() end
+            end
+        end
+        if empty then
+            g.legend:Hide();g:SetHeight(84)
+            Put(g.hint,g,12,35,w-24,40,L("Health was not recorded or readable in either duel. No health curve is inferred."),C.muted,true)
+            return 84
+        end
+        g.legend:Show()
         Put(g.legend,g,12,36,w-24,20,"|cff80dc7a"..L("Selected duel").."|r   |cffed776b"..L("Comparison duel").."|r")
         local x0,y0,pw,ph=46,70,math.max(1,w-62),132
         for i=1,5 do local y=y0+(i-1)*ph/4
             At(g.grids[i],g,x0,y,pw,1);Put(g.ticks[i],g,3,y-8,37,16,(100-(i-1)*25).."%")
             Put(g.times[i],g,math.max(0,math.min(w-48,x0+(i-1)*pw/4-24)),y0+ph+6,48,18,Time(model.elapsed*(i-1)/4))
         end
-        for _,p in ipairs(g.points)do p:Hide() end
-        for _,l in ipairs(g.lines)do l:Hide() end
         local used,lines=0,0
         local function XY(sample)return x0+pw*sample.ms/math.max(1,model.elapsed),y0+ph*(1-sample.health/100)end
         for i,d in ipairs({model.left,model.right})do
@@ -91,8 +103,7 @@ local function NewGraph(root)
                 if ok then lines=lines+1;l:Show() else l:Hide();break end
             end
         end
-        local hint=F("Readable health samples: %d / %d. Gaps are unknown; shorter recordings stop at their last sample.",#model.left.points,#model.right.points)
-        if used==0 then hint=L("Health was not recorded or readable in either duel. No health curve is inferred.") end
+        local hint=F("Readable health samples: %d / %d. Gaps are unknown; shorter recordings stop at their last sample.",model.left.samples or #model.left.points,model.right.samples or #model.right.points)
         Put(g.hint,g,12,232,w-24,35,hint,C.muted,true)
         return 277
     end
@@ -200,7 +211,7 @@ function U.New(parent,jump)
             {L("Interrupted cast events"),tostring(m.current.interrupts),tostring(m.previous.interrupts)}}
         for i,name in ipairs(ns.CombatReviewAnalysis.roles)do items[#items+1]={F("%s activations",L(name)),tostring(m.current.counts[i]),tostring(m.previous.counts[i])}end
         if m.metrics and ns.CombatReviewMetrics then
-            for _,r in ipairs(m.metrics.rows)do items[#items+1]={L(r.label),ns.CombatReviewMetrics.Format(r.left),ns.CombatReviewMetrics.Format(r.right)} end
+            for _,r in ipairs(m.metrics.rows)do items[#items+1]={(r.estimate and "≈ " or "")..L(r.label),ns.CombatReviewMetrics.Format(r.left),ns.CombatReviewMetrics.Format(r.right)} end
         end
         local mh=50+#items*35
         At(metrics,root,0,y,w,mh);metrics:Show();Put(metrics.title,metrics,12,8,w-24,25,L("Recorded metrics • selected / comparison"))

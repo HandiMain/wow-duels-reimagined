@@ -902,6 +902,13 @@ end
 -- Patch Notes is account-wide presentation state, not a real addon version.
 -- The stable content ID is stored alongside other preferences, by this owner.
 -- One bounded account-wide acknowledgement. Preview never calls this.
+-- Update reports are account-wide and never enter character or competitive records.
+function Settings.UpdateMemory()
+    if not characterPreferencesLoaded then return nil end
+    local db=Account(true)
+    if type(db.updateReports)~="table" then db.updateReports={} end
+    return db.updateReports
+end
 function Settings.IsUpdateSnoozed(version,now)
     local db=ReadDB();local v=db and db.updateNoticeSnooze
     return type(version)=="string" and type(now)=="number" and type(v)=="table"

@@ -2,7 +2,7 @@
 ## Title: Duels Reimagined
 ## Notes: Seasonal Ranked 1v1 duels, rivalries and tournaments.
 ## Author: Handi
-## Version: 1.0.0
+## Version: 1.1.0
 ## X-DR-Channel: release
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
@@ -54,10 +54,12 @@ Core\CombatRecorder.lua
 Core\LoadoutEvolution.lua
 Core\AbilityKnowledge.lua
 Core\CombatReviewAnalysis.lua
+Core\CombatReplay.lua
 Core\Communication.lua
 Core\UpdateNotices.lua
 Core\Presence.lua
 Core\OpponentDiscovery.lua
+Core\UpdateDiscovery.lua
 Core\DualReview.lua
 Core\PeerAgreement.lua
 Core\ResultConfirmation.lua
@@ -172,6 +174,7 @@ UI\CombatReviewUI.lua
 UI\CombatMetricsUI.lua
 UI\CombatComparisonUI.lua
 UI\LoadoutEvolution.lua
+UI\CombatReplayUI.lua
 UI\CombatReviewDashboard.lua
 UI\CombatReviewPage.lua
 UI\MyProfile.lua

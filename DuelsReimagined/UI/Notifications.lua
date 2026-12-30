@@ -208,8 +208,8 @@ local function Button(text,x,w,gold,fn)
     b:SetScript("OnMouseUp",function() b.down=false;Paint() end)
     b:SetScript("OnClick",fn);Paint();return b
 end
-local updateAction=Button("What's new",62,147,false,function()if actions.open then actions.open()end end)
-local updateDismiss=Button("Got it",224,140,true,function()if actions.dismiss then actions.dismiss(true)end end)
+local updateAction=Button("Get update",62,147,false,function()if actions.open then actions.open()end end)
+local updateDismiss=Button("Remind tomorrow",224,140,true,function()if actions.dismiss then actions.dismiss(true)end end)
 local close=CreateFrame("Button",nil,panel);Position(close,panel,WIDTH-35,12,18,18)
 local closeText=S.Text(close,"×",14,C.pale);closeText:SetAllPoints(close);closeText:SetJustifyH("CENTER")
 close:SetScript("OnClick",function()if actions.dismiss then actions.dismiss(false)end end)
@@ -821,7 +821,7 @@ local function Dismiss(snooze,completed)
 end
 liveActions.open=function()
     if Blocked() or not current then return end
-    -- Even preview opens only the real, fixed CurseForge download page.
+    -- Even previews use the same fixed download choices.
     if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
     if ns.Footer.ShowReleaseLink() then Dismiss(false) end
 end
@@ -1116,7 +1116,7 @@ local function Update()
                 ns.UpdateNotices.Compare(n.version,queue[i].version)==1 then table.remove(queue,i) end
         end
         Enqueue({id="update:"..n.version,version=n.version,mine=n.mine,title="Version "..n.version.." reported",
-            body="You have "..n.mine..". Two peers report a newer version.\nCheck the official release page."})
+            body="Other players have a newer version.\nYou have "..n.mine.."."})
     end
     Pump()
 end
@@ -1651,6 +1651,7 @@ events:SetScript("OnEvent",function(_,event)
         end
         hud:HookScript("OnShow",RefreshAnchor);hud:HookScript("OnHide",RefreshAnchor)
         ns.UpdateNotices.Observe(ns.Presence.GetSnapshot())
+        if ns.UpdateNotices.StartDiscovery then ns.UpdateNotices.StartDiscovery(Update) end
         N.CheckAchievements()
         if not Later(function()loginDone=true;Update()end,10) then
             loginDone=true;Update()

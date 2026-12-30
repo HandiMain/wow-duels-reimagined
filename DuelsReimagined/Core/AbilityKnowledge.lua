@@ -89,6 +89,7 @@ Add("retail","muzzle","Hunter",{"control","interrupt"},"A spellcasting disruptio
 Add("retail","disrupt","Demon Hunter",{"control","interrupt"},"A spellcasting disruption ability.","Review the casting opportunity. A landed interrupt is not established.","Catalogue 2026-12-15 / 04",{{183752}})
 Add("retail","quell","Evoker",{"control","interrupt"},"A spellcasting disruption ability.","Review the casting opportunity. A landed interrupt is not established.","Catalogue 2026-12-15 / 04",{{351338}})
 Add("retail","divine-shield","Paladin",{"defense","major"},"A major protective immunity.","Review pressure around this activation; actual protection is not observed.","Catalogue 2026-12-15 / 01",{{642}})
+Add("retail","avatar","Warrior",{"offense","major"},"A major offensive empowerment.","Review pressure around this activation; actual effects are not observed.","Retail 71423 successful cast observations",{{107574}})
 Add("retail","recklessness","Warrior",{"offense","major"},"A major offensive empowerment.","Review pressure around this activation; actual effects are not observed.","Catalogue 2026-12-15 / 01",{{1719}})
 Add("retail","adrenaline-rush","Rogue",{"offense","major"},"An offensive resource and tempo cooldown.","Review pressure around this activation; actual effects are not observed.","Catalogue 2026-12-15 / 01",{{13750}})
 Add("retail","berserker-rage","Warrior",{"utility","escape"},"A control-escape ability.","Review control and recovery timing; removal is not established.","Catalogue 2026-12-15 / 01",{{18499}})
@@ -197,7 +198,7 @@ end
 -- Existing researched entries retain precedence and exact family identities.
 do
     local groups=[[
-Warrior|o:107574,436358,1464,1680,23881,85288,6343,5308,845,23922,6572,20243,184367,7384;d:118038,184364,97462,871,23920,2565,12975,190456;h:202168,34428;c:236077,5246,46968,107570,1715,12323;u:3411,6544,6673,57755
+Warrior|o:107574,436358,260798,281000,1464,1680,23881,85288,6343,5308,845,23922,6572,20243,184367,7384;d:118038,184364,97462,871,23920,2565,12975,190456;h:202168,34428;c:236077,5246,46968,107570,1715,12323;u:3411,6544,6673,57755
 Rogue|o:315341,360194,51690,385627,280719,121471,185313,1752,53,8676,196819,1943,703,1329,32645,185438,193315,195452;d:1966;c:1833,1776,408,6770,207777,212182;u:195457,2983,5938,1784
 Death Knight|d:48707,51052,49028,49039,55233;h:48743,327574,49998;c:221562,207167,108199,47476,49576;o:42650,152279,63560,279302,439843,196770,49206,49020,49143,47541,55090,85948,43265;u:48265
 Demon Hunter|d:198589,196718,203720,204021,187827;c:179057,217832,204834,207684,202137;o:258860,198013,212084,390163,370965,162243,201427,188499,228477;u:278326,213241,189110,198793

@@ -27,6 +27,9 @@ local definitions={
         {12292,"Death Wish",{12292}},
     },
 }
+-- Successful casts already identified by the Retail ability catalogue.
+-- Use their recorded names. Never assign a buff duration to a cast.
+local castOnly={ [107574]="Avatar",[19574]="Bestial Wrath",[191427]="Metamorphosis",[375087]="Dragonrage" }
 local catalog,casts={},{}
 for client,rows in pairs(definitions)do
     catalog[client],casts[client]={},{}
@@ -144,14 +147,16 @@ function B.Project(record,analysis)
             started=w.started,status=w.status,sequence={},overlaps={},interrupts=0,offense=0}
     end
     for _,row in ipairs(record.rows or {})do
-        local aura=cast[row.id]
+        local extra=record.client=="retail" and castOnly[row.id]
+        local aura=cast[row.id] or (extra and row.id)
         if row.event=="success" and aura then
             local matched=false
             for _,w in ipairs(out.windows)do
                 if w.id==aura and w.status~="activation" and row.ms>=w.start-1000 and row.ms<=w.finish then matched=true;break end
             end
+            if not matched and #out.windows>=MAX_WINDOWS then out.omitted=out.omitted+1 end
             if not matched and #out.windows<MAX_WINDOWS then
-                out.windows[#out.windows+1]={id=aura,name=names[aura],start=row.ms,finish=row.ms,status="activation",
+                out.windows[#out.windows+1]={id=aura,name=names[aura] or extra,start=row.ms,finish=row.ms,status="activation",
                     started=false,sequence={},overlaps={},offense=0,interrupts=0,icon=row.icon}
             end
         end

@@ -1,8 +1,27 @@
 local _,ns=...
--- Every version owns its authored text, its artwork and real Search targets.
--- The changelog owns development
--- history; published records must use stable IDs and an approved release date.
+local review=ns.Client and ns.Client.CombatReviewEnabled==true
 ns.PatchNotesData={
+    {
+        key="release-1-1-0", id="release-1-1-0",
+        version="v1.1.0", navTitle=review and "Combat Review" or "Ranked duels", date="2026-12-30", demo=false,
+        title=review and "Combat Review" or "The Rating Ladder",
+        summary="Both players need this update for Ranked.",
+        overview="Both players need this update for Ranked.",
+        hero={
+            left={path="Artwork\\PatchNotes\\1.1.0\\Crest.png",uv={0,1,0,.625},aspect=1.6,fit="contain"},
+            right={path="Artwork\\PatchNotes\\1.1.0\\Battle.png",uv={.33,1,0,1},aspect=2.68},
+        },
+        features={
+            {title="Combat Review",description="Experimental. Replay your spells or compare two duels.",
+             art={path="Artwork\\PatchNotes\\1.1.0\\Review.png",aspect=2},target="page:review:combat-review"},
+            {title="The Rating Ladder",description="See why a rematch earned less credit in the Ranked chapter of the Handbook.",
+             art={path="Artwork\\PatchNotes\\1.1.0\\Ranked.png",uv={.5,1,0,1},aspect=2},target="page:hall:overview"},
+        },
+        entries={
+            {category="Ranked",title="From Season 2",symbol="swords",description="Place with one friend. Beat established rivals to climb past 2,199."},
+            {category="Update",title="Get update",symbol="gear",description="Copy a download link when two players report a newer version."},
+        },
+    },
     {
         key="release-1-0-0", id="release-1-0-0",
         version="v1.0.0", navTitle="Season 1", date="2026-12-28", demo=false,
@@ -28,11 +47,6 @@ ns.PatchNotesData={
         gettingStartedArt={path="Artwork\\PatchNotes\\1.0.0\\GettingStarted.png"},
     },
 }
--- The initial release does not advertise the postponed feature.
-if ns.Client and ns.Client.CombatReviewEnabled==false then
-    for _,release in ipairs(ns.PatchNotesData)do
-        for i=#(release.features or {}),1,-1 do
-            if release.features[i].target=="page:review:combat-review" then table.remove(release.features,i) end
-        end
-    end
-end
+-- Launch notes never offered Combat Review. Keep the two releases independent.
+table.remove(ns.PatchNotesData[2].features,3)
+if not review then table.remove(ns.PatchNotesData[1].features,1) end

@@ -298,6 +298,14 @@ local function Build(api)
         if api.timer then replyTimer=api.timer(delay,Wake) end
         if not replyTimer then api.after(delay,Wake) end
     end
+    -- Only answer an optional version question after we actually replied to
+    -- this sender's discovery request. Never extend the discovery lifetime.
+    function D.RecentReply(sender)
+        local key=Name(sender,api.kind,api.home())
+        local q=key and requesters[key]
+        local now=Clock()
+        return q and q.sent and now and now<q.expires and now-q.lastSent<=12 or false
+    end
     local function ReplyBody(q,offer,rank,level)
         local reply=q.reply
         if offer and #reply+#offer+1<=237 then
@@ -506,6 +514,7 @@ function P.PeerDisplayRank(guid)
 end
 P.GetDiagnosticResources=live.GetDiagnosticResources
 P.Subscribe=live.Subscribe
+P.RecentReply=live.RecentReply
 P.SetRenewalTarget=live.SetRenewalTarget
 P.PublishOffer=live.PublishOffer
 function P.ProbeTarget(force) return live.Probe("target",nil,force==true) end

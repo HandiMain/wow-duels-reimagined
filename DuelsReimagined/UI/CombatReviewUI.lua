@@ -61,9 +61,10 @@ end
 function R.Prepare(record)
     local groups,all,byKey={},{},{}
     local _,channelMap=Analysis.Channels(record)
+    local links=Analysis.ExecutePairs(record)
     for i,row in ipairs(record.rows) do
         local channel=channelMap[i]
-        local key=channel and ("channel:"..channel.first) or (row.ref and ("cast:"..row.ref..":"..row.id) or ("row:"..i))
+        local key=links[row] and ("execute:"..(links[row]==row and i or i-1)) or channel and ("channel:"..channel.first) or (row.ref and ("cast:"..row.ref..":"..row.id) or ("row:"..i))
         local g=groups[key]
         if not g then g={key=key,rows={},first=row,events={},channel=channel};groups[key]=g end
         g.rows[#g.rows+1]=row;g.events[row.event]=row
@@ -182,6 +183,12 @@ function R.Bins(items,elapsed,zoom,start,width)
     end
     return bins,#bins,start,span,positions
 end
+-- Keep the scroll height of the whole recording, but only create the
+-- visible rows and one spare on either side. Native frames cannot be freed.
+function R.VisibleRows(count,offset,height)
+    local top=math.max(0,math.min(offset,math.max(0,count*44-height)))
+    return math.max(1,math.floor(top/44)),math.min(count,math.ceil((top+height)/44)+1)
+end
 local function At(f,p,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",p,"TOPLEFT",x,-y);f:SetSize(math.max(1,w),math.max(1,h))
 end
@@ -212,7 +219,12 @@ function R.New(parent)
     local width,height=0,0;local changing=false;local savedNote="";local rowPool,markerPool,channelBars={},{},{}
     local annotationPool={};local reviewAnalysis
     local browse={role="all",library=false,groups={}}
+    function browse.CancelStats()
+        f:SetScript("OnUpdate",nil)
+        browse.stats=nil
+    end
     function browse.ClearProjection()
+        browse.CancelStats()
         browse.prepared,browse.laneGroups,browse.noteMarkers,browse.noteText,browse.coverageData=nil,nil,nil,nil,nil
     end
     function browse.Prepared()
@@ -320,7 +332,11 @@ function R.New(parent)
     local list=Panel(f);local listTitle=Text(list,"Observed spell events",17,C.pale);local columns=Text(list,"Time            Spell / Event",12,C.muted)
     local scroll=CreateFrame("ScrollFrame",nil,list);scroll:EnableMouseWheel(true);if scroll.SetClipsChildren then scroll:SetClipsChildren(true) end
     local canvas=CreateFrame("Frame",nil,scroll);canvas:SetSize(1,1);scroll:SetScrollChild(canvas)
-    local function Offset(v)scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),v or 0)))end
+    local function Offset(v)
+        local y=math.max(0,math.min(math.max(0,canvas:GetHeight()-scroll:GetHeight()),v or 0))
+        scroll:SetVerticalScroll(y)
+        if record and browse.PaintRows then browse.PaintRows(y) end
+    end
     local bar=W.ScrollBar(list,function()return scroll:GetHeight(),canvas:GetHeight(),scroll:GetVerticalScroll()end,Offset,{viewport=scroll})
     bar:ClearAllPoints();bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",3,0);bar:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",3,0)
     scroll:SetScript("OnMouseWheel",function(_,delta)Offset(scroll:GetVerticalScroll()-delta*34);bar:Refresh()end)
@@ -444,12 +460,17 @@ function R.New(parent)
         end)
         annotationPool[i]=b;return b
     end
-    PaintList=function()
+    function browse.PaintRows(offset)
         local displayed=browse.library and browse.groups or items
-        local w=math.max(1,scroll:GetWidth());canvas:SetSize(w,math.max(34,#displayed*44));At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#displayed==0)
-        for i,v in ipairs(displayed) do
+        local first,last=R.VisibleRows(#displayed,offset,scroll:GetHeight())
+        if browse.first==first and browse.last==last then return end
+        browse.first,browse.last=first,last
+        local w,used=math.max(1,scroll:GetWidth()),0
+        for i=first,last do
+            local v=displayed[i]
             local item=browse.library and v.items[1] or v
-            local b=Row(i);if ns.Tooltips.ClearReviewSpell and b.item~=item then ns.Tooltips.ClearReviewSpell(b)end
+            used=used+1
+            local b=Row(used);if ns.Tooltips.ClearReviewSpell and b.item~=item then ns.Tooltips.ClearReviewSpell(b)end
             b.item=item;b.libraryGroup=browse.library and v or nil
             local active=selected and selected.key==item.key
             if browse.library and selected then for _,it in ipairs(v.items)do if it.key==selected.key then active=true;break end end end
@@ -464,7 +485,18 @@ function R.New(parent)
             Bound(b.kind,b,113,24,w-121,17,9)
             b.kind:SetText(browse.library and F("%d activations in duel • %d spell IDs • %d matching entries",v.activations,#v.variants,#v.items) or not raw and #item.group.rows>1 and F("%s • %d events",DisplayLabel(item),#item.group.rows) or DisplayLabel(item));b:Show()
         end
-        for i=#displayed+1,#rowPool do rowPool[i].item=nil;rowPool[i].libraryGroup=nil;rowPool[i]:Hide() end
+        for i=used+1,#rowPool do
+            local b=rowPool[i]
+            if b.item and ns.Tooltips.ClearReviewSpell then ns.Tooltips.ClearReviewSpell(b) end
+            b.item=nil;b.libraryGroup=nil;b:Hide()
+        end
+    end
+    PaintList=function()
+        local displayed=browse.library and browse.groups or items
+        local w=math.max(1,scroll:GetWidth())
+        canvas:SetSize(w,math.max(34,#displayed*44))
+        At(noMatches,canvas,9,4,w-18,30);noMatches:SetShown(#displayed==0)
+        browse.first,browse.last=nil,nil
         Offset(scroll:GetVerticalScroll());bar:Refresh()
     end
     PaintDetail=function()
@@ -474,6 +506,33 @@ function R.New(parent)
         if not selected then spellIcon:Hide();spellName:SetText(L("Select an event"));spellMeta:SetText("");detailBody:SetText(L("No matching observations."));FitDetail(2);return end
         local g,row=selected.group,selected.row;PaintIcon(spellIcon,row,record.client);spellIcon:Show();spellName:SetText(row.name);spellMeta:SetText(row.ref and F("Spell ID: %d  |  Cast #%s",row.id,tostring(row.ref)) or F("Spell ID: %d",row.id))
         local lines,knowledge=R.KnowledgeLines(record.client,row.id)
+        if ns.CombatReplay and browse.stats==nil then
+            -- Validate at most one archived recording per frame.
+            local step=ns.CombatReplay.StatsJob(record,ns.Settings)
+            browse.stats=false
+            if step then
+                f:SetScript("OnUpdate",function()
+                    local stats=step()
+                    if stats then
+                        f:SetScript("OnUpdate",nil)
+                        browse.stats=stats;PaintDetail()
+                    end
+                end)
+            end
+        end
+        if browse.stats and browse.stats.count>0 and not ns.AbilityKnowledge.NonActivationLabel(record.client,row) then
+            local key=reviewAnalysis.pairs and reviewAnalysis.pairs[row] or row
+            local s=browse.stats.spells[key.id]
+            local header={"|cffffda8b"..L("Personal spell stats").."|r",
+                F("Used in %d of %d duels • %d casts",s and s.duels or 0,browse.stats.count,s and s.total or 0)}
+            if s then
+                header[#header+1]=F("First use averaged %s • Earliest %s • Latest %s",Time(s.sum/s.duels),Time(s.early),Time(s.late))
+            end
+            header[#header+1]=L(record.client=="forever" and "Last 20 recordings • Same class and game build • Includes countdown" or "Last 20 recordings • Complete duels in this spec • Includes countdown")
+            header[#header+1]=""
+            for _,line in ipairs(lines) do header[#header+1]=line end
+            lines=header
+        end
         if knowledge then lines[#lines+1]=F("Class: %s",L(knowledge.class)) end
         lines[#lines+1]=""
         lines[#lines+1]="|cffffda8b"..L("Current spell information").."|r"
@@ -513,24 +572,27 @@ function R.New(parent)
         local info=Analysis.Inspect(record,row,reviewAnalysis)
         lines[#lines+1]=""
         lines[#lines+1]="|cffffda8b"..L("In this duel").."|r"
-        lines[#lines+1]=F("%d observed activation(s) of this exact spell.",#info.times)
+        if reviewAnalysis.pairs and reviewAnalysis.pairs[row] then
+            lines[#lines+1]=L("Two Execute events at the same time are shown together.")
+        else
+            lines[#lines+1]=F("%d observed activation(s) of this exact spell.",#info.times)
+        end
         if #info.times>0 then
             local t={};for i=1,math.min(8,#info.times) do t[i]=Time(info.times[i]) end
             lines[#lines+1]=F("Times: %s",table.concat(t,", ")..(#info.times>8 and " …" or ""))
         end
         for _,v in ipairs(info.cooldowns) do
-            local state=L(v.onGCD==true and " (GCD)" or v.onGCD==false and " (non-GCD flag)" or " (GCD unknown)")
-            if v.duration~=nil then lines[#lines+1]=F("Immediate cooldown snapshot: %.1fs%s",v.duration,state) end
+            if v.duration~=nil then
+                local label=v.delay and (v.onGCD and "Global cooldown: %.1fs" or "Cooldown after cast: %.1fs") or "Cooldown at cast: %.1fs"
+                lines[#lines+1]=F(label,v.duration)
+            end
             if v.charges~=nil then lines[#lines+1]=F("Observed charges: %d/%d",v.charges,v.maxCharges) end
         end
-        if #info.cooldowns==0 then lines[#lines+1]=L("No readable cooldown snapshot at this event.") end
-        lines[#lines+1]=L("Damage / healing: not attributed to this duel.")
+        if #info.cooldowns==0 then lines[#lines+1]=L("Cooldown unavailable.") end
         if knowledge then
             lines[#lines+1]=""
             lines[#lines+1]="|cffffda8b"..L("Learning focus").."|r"
             lines[#lines+1]=L(knowledge.focus)
-            lines[#lines+1]=F("Catalogue reviewed: %s. Live spell effects may differ.",knowledge.checked)
-            if record.evidence and record.evidence.build then lines[#lines+1]=F("Recorded build: %s",record.evidence.build) end
         end
         detailBody:SetText(table.concat(lines,"\n"))
         local chars=math.max(12,math.floor(detailScroll:GetWidth()/9))
@@ -686,7 +748,8 @@ function R.New(parent)
         client:SetText(F(record.scope=="LOCAL_TEST" and "%s • Test recording" or "%s • Personal recording",record.client=="retail" and "Retail" or "Forever"))
     end
     local function PaintRecordMetrics()
-        metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted));metric[4].value:SetText(tostring(record.omitted));footer:SetText(F("Personal observations • %d failed (not mistakes), %d duplicates excluded, %d unavailable. Events are not verified button presses.",record.failed,record.duplicates,record.unavailable))
+        metric[1].value:SetText(Time(record.elapsed));metric[2].value:SetText(tostring(#record.rows));metric[3].value:SetText(tostring(record.restricted+record.unavailable));metric[4].value:SetText(tostring(record.omitted))
+        footer:SetText(record.gapAfter and L("The start and end are saved. Some events in between are missing.") or Analysis.Missing(record)>0 and (L("Partial recording").." • "..F("Missing events: %d",Analysis.Missing(record))) or L("Recorded events are not necessarily separate casts."))
     end
     function D.SetRecord(value,rev,noteText,sharedAnalysis)
         if not value then
@@ -719,6 +782,10 @@ function R.New(parent)
             Refilter()
         end
         f:Show()
+    end
+    function D.RefreshStats()
+        browse.CancelStats()
+        if record and f:IsVisible() then PaintDetail() end
     end
     function D.FocusNote()
         if not record or revision==nil then return false end

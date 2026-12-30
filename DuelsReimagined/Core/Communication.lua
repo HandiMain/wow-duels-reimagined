@@ -129,6 +129,7 @@ end
 -- Whisper protocols are individually gated; tournament registration is
 -- private-test only, with a current group-bound sender/recipient adapter.
 local function ChannelAllowed(tag,channel)
+    if tag=="U1" then return channel=="WHISPER" or channel=="GUILD" end
     if tag=="D1" then return channel=="WHISPER" end
     if tag=="J1" then return false end -- obsolete private-test protocol
     if tag=="J2" then return channel=="WHISPER" and ns.DualReview and ns.DualReview.CanCommunicate() end

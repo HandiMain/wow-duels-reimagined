@@ -17,7 +17,18 @@ function A.Channels(record)
     local groups,map={},{}
     local active
     for i,r in ipairs(rows) do
-        if r.event=="channel_start" then
+        if record.gapAfter and i==record.gapAfter+1 then active=nil end
+        -- Retail Demolish can emit START, SUCCESS, START on one tick
+        -- followed by a single STOP. Preserve all four raw events.
+        local success,stop=rows[i-1],rows[i+1]
+        if record.client=="retail" and r.id==436358 and r.event=="channel_start"
+            and active and active.first==i-2 and not active.start.ref and not r.ref
+            and active.start.id==r.id and active.start.ms==r.ms
+            and success.event=="success" and success.id==r.id and success.ms==r.ms
+            and stop and stop.event=="channel_stop" and stop.id==r.id and not stop.ref
+            and record.gapAfter~=i then
+            active.indices[#active.indices+1]=i;map[i]=active
+        elseif r.event=="channel_start" then
             active={first=i,start=r,indices={i}}
             groups[#groups+1]=active;map[i]=active
         elseif active then
@@ -39,7 +50,7 @@ function A.Channels(record)
                     -- Some clients report the initial success just before channel start.
                     -- Only join an adjacent exact-reference or same-timestamp success.
                     local j=active.first-1;local prev=rows[j]
-                    if prev and not map[j] and prev.id==r.id and prev.event=="success"
+                    if prev and j~=record.gapAfter and not map[j] and prev.id==r.id and prev.event=="success"
                         and ((prev.ref and prev.ref==active.start.ref)
                             or (prev.ms==active.start.ms and (not prev.ref or not active.start.ref))) then
                         active.indices[#active.indices+1]=j;map[j]=active
@@ -71,10 +82,70 @@ function A.Channels(record)
     for _,g in ipairs(groups)do table.sort(g.indices)end
     return groups,map
 end
+-- Only group the exact two Retail Execute IDs seen together in local
+-- Warrior recordings. A distinct timestamp or ambiguous run stays separate.
+-- A group is a display unit, never proof of a hit or a single keypress.
+function A.ExecutePairs(record)
+    local links={}
+    if record.client~="retail" then return links end
+    local function Candidate(r)
+        return r and r.event=="success" and (r.id==260798 or r.id==281000)
+    end
+    for i,r in ipairs(record.rows) do
+        if r.id==260798 and Candidate(r) and i~=record.gapAfter then
+            local prev,b,after=record.rows[i-1],record.rows[i+1],record.rows[i+2]
+            if Candidate(b) and b.id==281000 and r.ms==b.ms
+                and not (Candidate(prev) and prev.ms==r.ms)
+                and not (Candidate(after) and after.ms==r.ms) then
+                links[r]=r;links[b]=r
+            end
+        end
+    end
+    return links
+end
+function A.Missing(r)
+    return (r.omitted or 0)+(r.restricted or 0)+(r.unavailable or 0)
+end
+
+-- Draw at most 600 points per series. Preserve both ends and the lowest
+-- health observation. Keep raw samples intact for inspection and analysis.
+function A.PlotSamples(samples)
+    if #samples<=600 then return samples end
+    local keep,points={},{}
+    local low,high,first,last={},{},{},{}
+    for i,p in ipairs(samples) do
+        if p.health or p.power then
+            points[#points+1]=i
+            for _,key in ipairs({"health","power"}) do
+                if p[key] then
+                    first[key]=first[key] or i;last[key]=i
+                    if not low[key] or p[key]<samples[low[key]][key] then low[key]=i end
+                    if not high[key] or p[key]>samples[high[key]][key] then high[key]=i end
+                end
+            end
+        end
+    end
+    if #points<=600 then return samples end
+    for _,set in ipairs({first,last,low,high}) do
+        for _,i in pairs(set) do keep[i]=true end
+    end
+    for i=0,591 do keep[points[1+math.floor(i*(#points-1)/591)]]=true end
+    local out={}
+    for i,p in ipairs(samples) do if keep[i] then out[#out+1]=p end end
+    return out
+end
+
+function A.IsActivation(record,row,index,channels,pairs)
+    if ns.AbilityKnowledge.NonActivationLabel(record.client,row) then return false end
+    local channel=channels[index]
+    return (row.event=="channel_start" and channel.first==index)
+        or (row.event=="success" and not channel and (not pairs[row] or pairs[row]==row))
+end
 function A.Analyze(record)
     local out={activations={},counts={0,0,0,0,0,0},success=0,interrupts=0,uses={},moments={},sequences={},prompts={},samples=record.evidence and record.evidence.samples or {},cooldowns=record.evidence and record.evidence.cooldowns or {},health=0,power=0}
     local seen,bySpell,byFamily={}, {},{}
     local _,channels=A.Channels(record)
+    out.pairs=A.ExecutePairs(record)
     out.rawSuccess=0;out.channelStarts=0;out.effectEvents=0
     local function Moment(row,label)
         if not seen[row] then seen[row]=true;out.moments[#out.moments+1]={row=row,label=label} end
@@ -85,14 +156,14 @@ function A.Analyze(record)
         chain={}
     end
     for index,row in ipairs(record.rows) do
+        if record.gapAfter and index==record.gapAfter+1 then CloseChain() end
         local role=A.Role(record.client,row)
         if row.event=="success" then out.rawSuccess=out.rawSuccess+1 end
         if row.event=="channel_start" then out.channelStarts=out.channelStarts+1 end
-        local channel=channels[index]
         local effect=ns.AbilityKnowledge.NonActivationLabel(record.client,row)
         if effect then
             out.effectEvents=out.effectEvents+1
-        elseif row.event=="channel_start" or (row.event=="success" and not channel) then
+        elseif A.IsActivation(record,row,index,channels,out.pairs) then
             out.activations[#out.activations+1]={row=row,role=role}
             out.success=out.success+1;out.counts[role]=out.counts[role]+1
             local k=ns.AbilityKnowledge.Get(record.client,row.id)
@@ -120,7 +191,7 @@ function A.Analyze(record)
     for _,sample in ipairs(out.samples) do if sample.health~=nil then out.health=out.health+1 end;if sample.power~=nil then out.power=out.power+1 end end
     local e=record.evidence
     -- Retain the existing observed spell-pair comparison without loading a handbook.
-    if e and e.class=="PRIEST" and e.spec==258 and (record.client=="retail" or record.client=="forever") then
+    if A.Missing(record)==0 and e and e.class=="PRIEST" and e.spec==258 and (record.client=="retail" or record.client=="forever") then
         local count=0
         for _,x in ipairs(byFamily["shadow-word-pain"] or {}) do
             for _,y in ipairs(byFamily["mind-blast"] or {}) do if y.ms>=x.ms and y.ms-x.ms<=8000 then count=count+1;break end end
@@ -131,7 +202,7 @@ function A.Analyze(record)
     if out.interrupts>0 then out.prompts[#out.prompts+1]="Review interrupted casts: what casting opportunity were you looking for? Cause and enemy response are not recorded." end
     for _,u in ipairs(out.uses) do
         if #out.prompts>=5 then break end
-        if u.knowledge and u.role<6 then out.prompts[#out.prompts+1]=u.name..": "..u.knowledge.focus end
+        if u.name and u.knowledge and u.role<6 then out.prompts[#out.prompts+1]=u.name..": "..u.knowledge.focus end
     end
     if #out.prompts==0 then out.prompts[1]="Review your recorded spell sequence and note one question to practice next. No reliable ability-specific guidance is available." end
     return out
@@ -141,8 +212,9 @@ end
 function A.Inspect(record,row,analysis)
     local result={times={},cooldowns={},knowledge=ns.AbilityKnowledge.Get(record.client,row.id)}
     analysis=analysis or A.Analyze(record)
+    local primary=analysis.pairs and analysis.pairs[row] or row
     for _,u in ipairs(analysis.uses) do
-        if u.id==row.id then for _,ms in ipairs(u.times) do result.times[#result.times+1]=ms end;break end
+        if u.id==primary.id then for _,ms in ipairs(u.times) do result.times[#result.times+1]=ms end;break end
     end
     for _,v in ipairs(analysis.cooldowns) do
         if v.id==row.id and v.ms==row.ms and (v.duration~=nil or v.charges~=nil) then result.cooldowns[#result.cooldowns+1]=v end
@@ -198,9 +270,9 @@ function A.Compare(a,b,current)
         sameOpponentClass=ea and eb and ea.opponentClass and ea.opponentClass==eb.opponentClass or false,
         elapsed=math.max(a.elapsed,b.elapsed),shared={}}
     local function Detail(r,m)
-        local d={points={},segments={},samples=m.health,defense=A.FirstDefense(r,m)}
+        local d={points={},segments={},samples=m.health,defense=A.Missing(r)==0 and A.FirstDefense(r,m) or nil}
         local previous
-        for _,sample in ipairs(m.samples) do
+        for _,sample in ipairs(A.PlotSamples(m.samples)) do
             if type(sample.health)=="number" and sample.health>=0 and sample.health<=100 and sample.ms>=0 and sample.ms<=r.elapsed then
                 d.points[#d.points+1]=sample
                 if not d.low or sample.health<d.low.health then d.low=sample end

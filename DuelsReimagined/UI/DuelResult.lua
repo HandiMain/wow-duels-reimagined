@@ -284,11 +284,20 @@ end
 local function RefreshRankLabel(data)
     if not data or not data.live or data.series or data.privateTournament or data.tournament then return end
     local L=ns.CompetitiveLifecycle
-    local state,delta
-    if L and L.GetResultRating then state,delta=L.GetResultRating(data.auditCycle)
+    local state,delta,hint
+    if L and L.GetResultRating then
+        local rating,deadline
+        state,delta,rating,deadline,hint=L.GetResultRating(data.auditCycle)
     elseif L and L.GetRematchMode and L.GetRematchMode(data.auditCycle)=="unranked" then state="unranked" end
     local label=state=="confirmed" and Fmt("%+d Rating",delta)
         or Tr(state=="placement" and "Placement" or state=="unranked" and "Unranked duel" or state=="pending" and "Confirming result..." or "Rating not confirmed")
+    if hint=="day" then label=Tr("Daily rematch limit")
+    elseif hint=="week" then label=Tr("Weekly rematch limit")
+    elseif hint=="partial" then label=Tr("Partial placement credit")
+    elseif hint=="rivals" then label=Tr("Face more ranked rivals")
+    elseif hint=="stronger" then label=Tr("Face a stronger rival")
+    elseif hint=="confidence" then label=Tr("More ranked duels needed")
+    elseif hint=="protected" then label=Tr("No rating lost") end
     data.rankState=state
     if data.rankText~=label then data.rankText=label;rank.label:SetText(label) end
 end

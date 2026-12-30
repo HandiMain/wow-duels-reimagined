@@ -1,7 +1,7 @@
 local addon,ns=...
 -- Single version/build-channel reader. TOC metadata declares the installed
 -- build; only a reviewed, matching shipped release entry authorizes a release
--- label. Presence owns all network messages. Nothing here publishes.
+-- label. Discovery uses the shared transport. Nothing here publishes.
 local U={};ns.UpdateNotices=U
 local function Plain(v)
     if ns.RuntimeSafety then return ns.RuntimeSafety.Plain(v) end
@@ -100,6 +100,11 @@ function U.DisplayVersion(v,c)
     if c=="release" then return v end
     return v.." (?)"
 end
+local function Plausible(mine,v)
+    local current,p=U.Parse(mine),U.Parse(v)
+    return current and p and U.Compare(v,mine)==1 and
+        ((p[1]==current[1] and p[2]<=current[2]+1) or (p[1]==current[1]+1 and p[2]==0))
+end
 function U.Select(mine,roster)
     local current=U.Parse(mine)
     if not current or type(roster)~="table" or not roster.complete or roster.stale then return nil end
@@ -108,8 +113,7 @@ function U.Select(mine,roster)
         local v=Plain(m.version);local p=U.Parse(v)
         local id=Plain(m.guid)
         if m.status=="confirmed" and Plain(m.channel)=="release" and type(id)=="string" and id~="" and not seen[id]
-            and p and U.Compare(v,mine)==1 and
-            ((p[1]==current[1] and p[2]<=current[2]+1) or (p[1]==current[1]+1 and p[2]==0)) then
+            and p and Plausible(mine,v) then
             seen[id]=true;versions[v]=(versions[v] or 0)+1
         end
     end
@@ -119,15 +123,44 @@ function U.Select(mine,roster)
     end
     return best
 end
-local latest
+-- Keep a maximum of 64 time-limited observations. Only locally resolved
+-- identities count. A change of guild, group or transport is not another vote.
+local fallback={}
+local function Reports(mine,roster)
+    local db=ns.Settings and ns.Settings.UpdateMemory and ns.Settings.UpdateMemory() or fallback
+    local now=type(GetServerTime)=="function" and Plain(GetServerTime()) or nil
+    if type(now)~="number" or now~=now or now<=0 or now>=math.huge then return end
+    local saved=type(db.votes)=="table" and db.votes or {}
+    local rows,seen={},{}
+    local function Add(id,v,at)
+        if type(id)~="string" or #id==0 or #id>64 or seen[id] or #rows>=64
+            or type(at)~="number" or not (at<=now and now-at<604800)
+            or not Plausible(mine,v) then return end
+        seen[id]=true
+        rows[#rows+1]={guid=id,version=v,at=at,channel="release",status="confirmed"}
+    end
+    if roster and roster.complete and not roster.stale then
+        for _,m in ipairs(roster.members or {}) do
+            if m.status=="confirmed" and Plain(m.channel)=="release" then
+                Add(Plain(m.guid),Plain(m.version),now)
+            end
+        end
+    end
+    for i=1,math.min(#saved,64) do
+        local m=saved[i]
+        if type(m)=="table" then Add(m.guid,m.version,m.at) end
+    end
+    db.votes=rows
+    return U.Select(mine,{complete=true,members=rows})
+end
 function U.Observe(roster)
     local mine,channel=U.GetBuild()
     if channel~="release" then return end
-    local v=U.Select(mine,roster)
-    if v and (not latest or U.Compare(v,latest)==1) then latest=v end
+    Reports(mine,roster)
 end
 function U.GetNotice()
     local mine,channel=U.GetBuild()
+    local latest=channel=="release" and Reports(mine)
     if channel~="release" or not latest or U.Compare(latest,mine)~=1 then return nil end
     return {version=latest,mine=mine,source="peer"}
 end
