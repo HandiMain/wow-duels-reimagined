@@ -12,16 +12,18 @@
 
 ## New in 1.1.0 · Combat Review
 
-**Retail and Forever · Experimental**  
-Did you use your defensive before the burst or just after it? Type **/duels review** after a duel and slow down the last few seconds. Replay shows the spells your addon recorded, including gaps where WoW couldn't provide data.
+**Did you press Ice Block too late, or did you never get the cast off?** Type **/duels review** after the fight. Slow down the last few seconds and check which spells WoW recorded.
 
-- **Replay** lets you pause, slow down, loop a burst or jump straight to a highlight.
-- **Ghost Replay** puts two of your own fights side by side. See what you did differently in the rematch.
-- **Dual Review** adds the other player's spell timeline if they choose to share it. You can review your own casts even if they don't have the addon.
-- **Duel Insights** points you to moments worth checking. Select a spell to compare when you usually use it. Retail groups fights by specialization. Forever uses class and game build.
-- **Save your best fights.** The last five eligible duels are kept automatically. Bookmark one or add a note to keep it longer. Your notes stay private.
+![Combat Review showing a mage’s spell timeline and recent duels](https://media.forgecdn.net/attachments/2548/479/16-combat-review-jpg.jpg)
 
-**Updating from 1.0.0?** Both players need the update for Ranked. Your Season 1 results stay intact. The new rules for climbing to higher ranks start in Season 2.
+- **Replay** lets you pause, slow down or loop a burst. **Duel Insights** highlights moments worth another look.
+- **Ghost Replay** compares two of your fights. Pick a loss and the rematch you won. What did you change?
+- **Dual Review** adds your opponent’s spell timeline if they choose to share it. You can review your own casts even if they don’t have the addon.
+- **Keep a favorite fight.** Your last five eligible duels are saved automatically. Bookmark a duel or add a private note to keep it longer.
+
+**Experimental on Retail and Forever.** Replay is a spell timeline, not a video. WoW can leave gaps in the recording. A missing spell alone doesn’t prove you missed a button.
+
+**Updating from 1.0.0?** Both players need the update for Ranked. Your Season 1 rating and history stay intact.
 
 ## Your first Ranked duel
 
@@ -61,7 +63,7 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 
 - **Before the duel** — Check health, spot missing buffs and choose Ranked or Unranked from the Duel Widget.
 - **During the fight** — Chasing a mage halfway across Elwynn? The Boundary Assistant gives you a compass, distance estimate and warnings to help you stay near the flag.
-- **After the fight** — See the result, duration and any visible rating change. On both clients, the banner can show estimated damage dealt, damage taken and healing for solo outdoor duels when WoW provides a readable fight. Forever meter support is experimental on 1.60.1 build 71619.
+- **After the fight** — See the result, duration and any visible rating change. On both clients, the banner can show estimated damage dealt, damage taken and healing for solo outdoor duels when WoW provides readable totals. Forever meter support is experimental on 1.60.1 build 71619.
 - **Still tied?** Ask for a rematch or start a best-of-three or best-of-five Showdown. The countdown and scoreboard keep both players on the same round.
 
 ![Tournament browser, registration, hosting and Hall of Champions](https://media.forgecdn.net/attachments/2520/571/09-tournaments-jpg.jpg)
@@ -80,36 +82,38 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 - **Edit Mode &amp; Options** — Move the widgets, adjust scale and text size, change rematch prompts or turn on Reduce Motion.
 - **Action Wheel** — Pick six shortcuts and bind the wheel in WoW’s Key Bindings. Hold, point and release. Search and Quick Actions are there too.
 
-## Ranked questions from the gates
+## Ranked Q&A
 
-**Can I top the leaderboard by beating my friend 1,000 times?**  
-Your friend deserves a repair bill and a thank-you. 😄 In Season 1, one rivalry can still put you high on a small leaderboard. Playing 1,000 times in a day gives the same credit as playing seven times. Here's how it works for the same two characters over a rolling 24 hours.
+**Can I top the leaderboard by beating my friend 1,000 times?**
 
-- Duels 1–3 count in full.
-- Duels 4–5 count half each.
-- Duels 6–7 count a quarter each.
-- Further rematches count for zero until the limit eases. A pair can earn at most 12 full credits over seven days.
+One rivalry can still put you high on a small Season 1 leaderboard. But after seven Ranked duels together in 24 hours, you can give your friend a break. 😄 Further rematches give neither of you any credit until the limit eases.
 
-**Can I finish placements against one person?**  
-Yes. Wins and losses both count. Five straight duels with one friend fill four of your five shields. Try three today and another two once 24 hours have passed since the third. You can also fight someone else. The limits don't reset at midnight.
+- Duels **1–3** count in full.
+- Duels **4–5** count half each.
+- Duels **6–7** count a quarter each.
+- The same two characters can earn up to **12 full credits in seven days**. Both limits roll forward with time. Midnight doesn’t reset them.
 
-**What changes in Season 2?**  
-From **March 22, 2027 at 00:00 UTC**, players on the updated rules can still place against a single friend. If the two of you only fight each other, you can climb to 2,199. Beating fresh characters over and over hits the same limit.
+**Can I finish placements against one friend?**
 
-- **Duelist** starts at 2,200. To move past 2,199, beat someone who has placed and earned at least two credits against other placed rivals. Each full qualifying win can raise your ceiling by 100, up to 300 per rival. You still have to earn the rating.
-- **Above 2,499**, look for opponents who earned a full credit against each of two other placed rivals and earned a win credit against a placed player with a win of their own. Reaching Master takes wins against at least two such opponents.
-- **Grandmaster** takes wins against at least three such opponents, at least 15 credits overall and at least 10 after placements. You need enough consistent results for the rating to settle. Above 2,999, a win can only raise your rating to 1,700 above your opponent's. At 3,100, beating a player at 1,400 won't move you higher.
+Yes. Wins and losses both count. Five back-to-back duels fill four of your five shields. For five full credits, play three today and two more at least 24 hours after the third. You can also switch opponents.
 
-**Why did I gain fewer points than my friend?**  
-Beating the favourite usually pays more. While you're finding your rank, a single result can move your rating further. Rematches can reduce the reward. See the result banner and **How Rating Works** in the Handbook. From Season 2, a win can't lower your rating, and if a safeguard blocks the whole gain, neither player loses points.
+**What changes in Season 2?**
 
-**Can someone just claim a win?**  
-Both addons have to agree to Ranked and confirm the same result. Duplicate reports don't count twice. Conflicting results stay out of the standings. This is a community ladder. It can't tell who owns an alt or prove that friends fought honestly.
+From **March 22, 2027 at 00:00 UTC**, you can still place against one friend. If you only fight each other, your climb stops at **2,199**, one point short of Duelist. To go higher, beat placed opponents who have also earned credit against other placed players. Master requires qualifying wins against at least two different rivals and Grandmaster requires at least three. Open **How Rating Works** in the Handbook for the full requirements.
 
-**Why does my leaderboard look different from a friend's?**  
-Your addon builds the list from confirmed results shared within your community. Another player may have heard about a duel you haven't received yet. Retail and Forever have separate standings.
+**Why did I gain fewer points this time?**
 
-## Before you drop the flag
+Beating a favorite usually pays more than winning a fight you were expected to win. Your rating also moves more while you’re finding your rank. Check the result banner to see when rematches count less.
+
+**Can someone just claim a win?**
+
+Both addons must agree to Ranked and confirm the same result. Duplicate reports don’t count twice. Conflicting results stay out of the standings. The addon can’t prove who owns an alt or whether someone threw a fight on purpose.
+
+**Why is my leaderboard different from my friend’s?**
+
+Your list ranks players by rating using confirmed results shared within the community. Your friend may have received results you haven’t seen yet. Retail and Forever have separate standings.
+
+## More questions before you drop the flag
 
 **Does my opponent need the addon?**  
 Ordinary duels work without it. You can still track results, build rivalries and earn Duel XP. For Ranked, shared profiles, Showdowns and organized tournaments, use Share Addon to invite your friends.
@@ -138,8 +142,6 @@ Looking for a placement partner, a guild tournament or someone who believes your
 [**Join us on Discord**](https://discord.gg/8uCBydNasK) • [Report a bug](https://github.com/HandiMain/wow-duels-reimagined/issues) • [Optional support on Ko-fi](https://ko-fi.com/handimain)
 
 For a walkthrough, open the Duelist’s Handbook. For diagnostics or layout recovery, open Addon Status. If you report a bug, tell us whether you play Retail or Forever.
-
-_Gallery images combine in-game addon screenshots with illustrative, AI-assisted backgrounds._
 
 _Every rivalry starts with one flag. See you outside the gates._
 
