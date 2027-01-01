@@ -63,7 +63,7 @@ Complete daily and weekly challenges, chase milestones and collect addon titles,
 
 **Inspect a rival.** Choose View Duelist Profile from a supported player menu to request their public look and stats. Your full match history stays private.
 
-![Showdown countdown for a best-of-three or best-of-five series](https://media.forgecdn.net/attachments/2520/565/03-showdown-jpg.jpg)
+![Showdown countdown for a best-of-three or best-of-five series](https://media.forgecdn.net/attachments/2584/957/03-showdown-jpg-jpg.jpg)
 
 ## From the flag drop to the rematch
 
