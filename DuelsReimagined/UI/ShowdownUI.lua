@@ -124,7 +124,7 @@ local function Build()
     fields.secondary=S.Action(root,"Decline","footer",{plate="dark",text=C.pale,edge=C.goldDim,hover=C.gold,tooltip=false})
     At(fields.primary,root,95,278,170,32);At(fields.secondary,root,285,278,170,32)
     fields.label=Text(root,20,315,510,16,10,C.muted)
-    fields.label:SetText(Tr("SOLO PREVIEW - SIMULATED · no duel or peer data"))
+    fields.label:SetText("")
 end
 local function Buttons(a,fn,b,other)
     fields.primary.label:SetText(Tr(a));fields.primary:SetScript("OnClick",fn)
@@ -153,8 +153,8 @@ end
 local function ShowPanel(kind)
     Build()
     PaintIcon(fields.leftIcon,"PRIEST");PaintIcon(fields.rightIcon,"WARRIOR")
-    fields.label:SetText(Tr("SOLO PREVIEW - SIMULATED · no duel or peer data"))
-    fields.left:SetText("Test Priest");fields.right:SetText("Gåsens")
+    fields.label:SetText("")
+    fields.left:SetText("Handi");fields.right:SetText("Gåsens")
     fields.format:SetText(Fmt("BEST OF %d  ·  UNRANKED",bestOf))
     fields.line1:Show();fields.line2:Show();fields.line3:Show();fields.progress:Hide()
     for _,chip in ipairs(fields.chips)do chip.frame:Hide()end
@@ -167,12 +167,12 @@ local function ShowPanel(kind)
         local now=SafeRead(GetTime);if type(now)=="number" then expires=now+30;ArmExpiry()else fields.line3:SetText(Tr("Invitation timer unavailable"))end
         Buttons("Accept",function()U.Preview("prepare",bestOf)end,"Decline")
     elseif kind=="prepare" then
-        local score,other,round=bestOf==5 and 2 or 1,1,bestOf==5 and 4 or 3
-        Scoreboard(score,other,round,score==other and "FINAL SHOWDOWN" or "MATCH POINT")
+        local score,other,round=(bestOf-1)/2,(bestOf-1)/2,bestOf
+        Scoreboard(score,other,round,"FINAL SHOWDOWN")
         fields.heading:SetText(Fmt("PREPARE FOR ROUND %d",round))
         fields.score:SetText(score.." - "..other);fields.detail:SetText(Fmt("Round %d complete",round-1))
         fields.line1:SetText("|cff99e079You: Ready|r     |cffffc56bGåsens: Preparing...|r")
-        fields.line2:SetText(Tr("Sample preparation status · no live buff inspection"))
+        fields.line2:SetText("")
         fields.line3:SetText(Tr("Both players must confirm before the next duel."))
         Buttons("Ready / preview round",function()
             local ok,why=U.Preview("countdown",bestOf)
@@ -180,17 +180,15 @@ local function ShowPanel(kind)
         end,"Leave preview")
     else
         local won=kind=="victory"
-        local score,other=(bestOf+1)/2,1
+        local sample=ns.DuelResult.ShowdownSample(won and "won" or "lost",bestOf)
         fields.heading:SetText(won and ("|cffffd987"..Tr("VICTORY").."|r") or ("|cffe28c83"..Tr("DEFEAT").."|r"))
-        fields.score:SetText(won and (score.." - "..other) or (other.." - "..score))
+        fields.score:SetText(sample.score.." - "..sample.opponentScore)
         fields.detail:SetText(Tr("SHOWDOWN RESULT · ROUND TIMELINE"))
         fields.line1:Hide();fields.line2:Hide()
-        local outcomes=bestOf==5 and {"Win","Loss","Win","Win"} or {"Win","Loss","Win"}
         for i,chip in ipairs(fields.chips)do
             chip.frame:SetShown(i<=bestOf)
-            local value=outcomes[i]
-            if value and not won then value=value=="Win" and "Loss" or "Win"end
-            chip.result:SetText(value and (value=="Win" and ("|cff9fe57d"..Tr("WIN").."|r") or ("|cfff17a70"..Tr("LOSS").."|r")) or "—")
+            local row=sample.rounds[i]
+            chip.result:SetText(row and (row.outcome=="won" and ("|cff9fe57d"..Tr("WIN").."|r") or ("|cfff17a70"..Tr("LOSS").."|r")) or "—")
         end
         fields.line3:SetText(Tr("Damage / healing: not observed in preview"))
         Buttons("Rematch series",function()U.Preview("invite",bestOf)end,"Close")
@@ -219,8 +217,8 @@ function U.Preview(kind,best)
     end
     if repaint then ns.DuelHUD.Refresh()end
     if kind=="scoreboard" or kind=="countdown" then
-        local score,round=best==5 and 2 or 1,best==5 and 4 or 3
-        if not Scoreboard(score,1,round,score==1 and "FINAL SHOWDOWN" or "MATCH POINT")then U.Stop();return false,"Scoreboard unavailable."end
+        local score,round=(best-1)/2,best
+        if not Scoreboard(score,score,round,"FINAL SHOWDOWN")then U.Stop();return false,"Scoreboard unavailable."end
         if kind=="countdown" then
             local function Finished()
                 if stage=="countdown" and Safe() then U.Preview("victory",best) end
@@ -343,7 +341,10 @@ function U.RefreshLive(s)
                 if finaleKey==key then U.RefreshLive(L.GetSnapshot()) end
             end
             finaleKey=key
-            if R.ShowShowdownFinale(Recap) then
+            local function Reviewed()
+                if finaleKey==key then Dismiss(s) end
+            end
+            if R.ShowShowdownFinale(Recap,Reviewed) then
                 if root then ns.Motion.Stop(root);root:Hide() end
                 livePanel=nil;liveKey=nil
                 return

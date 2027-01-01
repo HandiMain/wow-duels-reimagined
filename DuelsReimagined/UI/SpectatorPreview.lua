@@ -221,9 +221,6 @@ local function Build()
     root:SetFrameStrata("HIGH");root:EnableMouse(false);root:Hide()
     score=Score(root);teams={{},{}}
     for side=1,2 do for i=1,5 do teams[side][i]=Row(root,side,i) end end
-    local notice=Label(score,Tr("SOLO PREVIEW - SIMULATED"),10,C.muted)
-    notice:SetPoint("TOP",score.Bar,"CENTER",0,-64)
-    notice:SetAlpha(.82)
     root:HookScript("OnSizeChanged",Layout)
     root:SetScript("OnEvent",function(_,event)
         if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then Layout() else P.Stop() end

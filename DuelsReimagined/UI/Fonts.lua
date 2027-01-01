@@ -38,6 +38,19 @@ function Fonts.Resolve(key)
     return nil
 end
 
+-- Some font objects apply the face without returning a success flag.
+-- Verify the actual face in that case, including on recycled sample rows.
+function Fonts.ApplyFace(region,path,size,flags)
+    if (issecretvalue and issecretvalue(path)) or type(path)~="string" or path=="" then return false end
+    local ok,result=pcall(region.SetFont,region,path,size,flags)
+    if not ok or (issecretvalue and issecretvalue(result)) or result==false then return false end
+    if result==true or result==1 then return true end
+    if type(region.GetFont)~="function" then return false end
+    local read,actual=pcall(region.GetFont,region)
+    if not read or (issecretvalue and issecretvalue(actual)) or type(actual)~="string" then return false end
+    return actual==path or actual:lower():gsub("\\","/")==path:lower():gsub("\\","/")
+end
+
 -- Validate actual font availability without touching Blizzard font objects.
 local probe
 function Fonts.IsUsable(path)
@@ -47,8 +60,7 @@ function Fonts.IsUsable(path)
         if ok then probe=value end
     end
     if not probe then return true end -- clients without the private probe API
-    local ok,accepted=pcall(probe.SetFont,probe,path,14,"")
-    return ok and accepted==true
+    return Fonts.ApplyFace(probe,path,14,"")
 end
 function Fonts.DefaultPath()
     local path=STANDARD_TEXT_FONT
@@ -64,10 +76,13 @@ function Fonts.GetInterfacePath()
     return Fonts.ResolveInterface(ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont())
 end
 function Fonts.GetCountdownPath(key,compact)
-    local matched=compact and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()
-    if Fonts.IsUsable(matched) then return matched end
+    -- Test an explicit choice on the countdown's own text, just as the picker
+    -- does. A separate probe must not veto an otherwise working selection.
     local path=Fonts.Resolve(key)
-    return Fonts.IsUsable(path) and path or Fonts.GetInterfacePath()
+    if path then return path end
+    local matched=compact and key=="default" and ns.Theme and ns.Theme.GetMatchedFont and ns.Theme.GetMatchedFont()
+    if Fonts.IsUsable(matched) then return matched end
+    return Fonts.GetInterfacePath()
 end
 -- EditBoxes may share ChatFontNormal or a template font object. Never
 -- mutate a shared Blizzard object while styling addon-owned input.
@@ -154,8 +169,7 @@ function Fonts.PaintSample(region,key,label,size,width)
     local follow=ns.Localization and ns.Localization.Text("Follow interface font") or "Follow interface font"
     local path=key=="default" and (label==follow and Fonts.GetInterfacePath() or (STANDARD_TEXT_FONT or fallback)) or Fonts.Resolve(key) or fallback
     local function Apply(face,pt)
-        local ok,result=pcall(region.SetFont,region,face,pt,"")
-        return ok and result and true or false
+        return Fonts.ApplyFace(region,face,pt,"")
     end
     if not Apply(path,size) then
         path=fallback

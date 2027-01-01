@@ -10,7 +10,7 @@ local specs,order={},{}
 local guides,selectors={},{}
 local selectorBar,coordinateText,overlapText
 local alignX,alignY
-local resultSample
+local resultSample,noticeSample
 local root,bar,box,tools,scaleText,slider,gridButton,snapButton,boxTitle
 local gridLines={}
 local scaleFill
@@ -189,6 +189,13 @@ local function RefreshGeometry()
         local selector=selectors[e.spec.key]
         if selector then selector:SetAlpha(selected and 1 or .75)end
     end
+    -- Results and alerts take turns in play. Keep both movable here without
+    -- the middle of the result obscuring the selected alert (or vice versa).
+    if noticeSample and session.byKey.notifications then
+        local focused=chosen==session.byKey.notifications
+        noticeSample:SetAlpha(focused and 1 or .35)
+        if resultSample then resultSample:SetAlpha(focused and .16 or 1) end
+    elseif resultSample then resultSample:SetAlpha(1) end
     local b=chosen and bounds[chosen.spec.key]
     box:SetShown(b~=nil)
     tools:SetShown(b~=nil)
@@ -271,7 +278,8 @@ local function Finish(save,reopen)
     if save then
         for _,e in ipairs(old.entries)do
             if e.dirty then
-                if e.reset then Settings.ResetVisualLayout(e.spec.key)
+                if e.spec.save then e.spec.save(e.x,e.y,e.scale,e.reset)
+                elseif e.reset then Settings.ResetVisualLayout(e.spec.key)
                 else Settings.SetVisualLayout(e.spec.key,e.x,e.y,e.scale)end
             end
         end
@@ -281,6 +289,7 @@ local function Finish(save,reopen)
     for _,g in pairs(guides)do g:Hide()end
     root:UnregisterAllEvents()
     root:Hide()
+    if ns.Notifications and ns.Notifications.Refresh then ns.Notifications.Refresh();ns.Notifications.Reanchor() end
     if reopen and old.wasOpen and Idle() and ns.Window and not ns.Window.frame:IsShown() then
         ns.Window.Toggle()
     end
@@ -489,6 +498,21 @@ local function PlaceSample(f,e,w,h)
     f:SetScale(e.scale);f:ClearAllPoints();f:SetPoint("CENTER",root,"BOTTOMLEFT",w*e.x/e.scale,h*e.y/e.scale);f:Show()
 end
 local function RegisterExtras()
+    local N,L=ns.Notifications,ns.NotificationLayout
+    if N and L and not specs.notifications then
+        M.Register({key="notifications",label="Notifications",short="Notifications",
+            available=L.Detached,size=N.LayoutSize,default=L.Default,get=L.Get,save=L.Save,
+            draft=function(x,y,s)
+                if not noticeSample then
+                    noticeSample=N.CreateEmbedded(root,true)
+                    noticeSample:SetFrameLevel(root:GetFrameLevel()+1)
+                end
+                local w,h=Screen();if w then PlaceSample(noticeSample,{x=x,y=y,scale=s},w,h) end
+            end,
+            sample=function()if noticeSample then noticeSample.Paint("update",1) end end,
+            preview=function()if noticeSample then noticeSample.Paint("achievement",1) end end,
+            finish=function()if noticeSample then noticeSample:Hide() end end})
+    end
     local R=ns.DuelResult
     if R and R.LayoutSize and not specs.duelResult then
         M.Register({key="duelResult",label="DUEL RESULT",short="Result",size=R.LayoutSize,
@@ -530,13 +554,18 @@ function M.Open(key)
     RegisterExtras()
     local spec=specs[key or "countdown"]
     local w,h=Screen()
-    if not spec or not w then return false,"Layout unavailable" end
+    if not spec or not w or spec.available and not spec.available() then return false,"Layout unavailable" end
     if session then return M.Select(spec.key) end
     Build()
     local wasOpen=ns.Window and ns.Window.frame:IsShown()
     session={entries={},byKey={},grid=true,snap=true,wasOpen=wasOpen}
-    local buttonWidth=math.min(128,(632-(#order-1)*5)/#order)
-    for i,k in ipairs(order)do
+    local active={}
+    for _,k in ipairs(order)do
+        if not specs[k].available or specs[k].available() then active[#active+1]=k
+        elseif selectors[k] then selectors[k]:Hide() end
+    end
+    local buttonWidth=math.min(128,(632-(#active-1)*5)/#active)
+    for i,k in ipairs(active)do
         local v=specs[k];local x,y,s=Get(v)
         local e={spec=v,x=x,y=y,scale=s};session.byKey[k]=e;session.entries[#session.entries+1]=e
         BuildGuide(v)
@@ -545,7 +574,7 @@ function M.Open(key)
             local b=Button(selectorBar,v.short or (k=="tournamentHUD" and "Tournament" or "Countdown"),buttonWidth,function()M.Select(selectKey)end)
             selectors[k]=b
         end
-        selectors[k]:ClearAllPoints();selectors[k]:SetSize(buttonWidth,28);selectors[k]:SetPoint("TOPLEFT",selectorBar,"TOPLEFT",10+(i-1)*(buttonWidth+5),-5)
+        selectors[k]:Show();selectors[k]:ClearAllPoints();selectors[k]:SetSize(buttonWidth,28);selectors[k]:SetPoint("TOPLEFT",selectorBar,"TOPLEFT",10+(i-1)*(buttonWidth+5),-5)
     end
     session.selected=session.byKey[spec.key]
     if ns.Widgets then ns.Widgets.CloseChoices() end
@@ -553,6 +582,7 @@ function M.Open(key)
     gridButton:SetChecked(true);snapButton:SetChecked(true)
     for _,e in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_ENTERING_WORLD","UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED"}) do root:RegisterEvent(e) end
     root:Show();DrawGrid(w,h);Paint(true);M.RestoreSample()
+    if ns.Notifications and ns.Notifications.Refresh then ns.Notifications.Refresh() end
     return true
 end
 function M.GetDiagnosticResources()

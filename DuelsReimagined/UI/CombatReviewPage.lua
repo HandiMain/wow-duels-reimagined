@@ -78,6 +78,7 @@ function A.RefreshRecording()
     Layout()
 end
 function A.RecordingSaved()
+    if ns.DuelResult and ns.DuelResult.RecordingSaved then pcall(ns.DuelResult.RecordingSaved) end
     if not active or not root or not root:IsVisible() then return end
     if not hasReview or not review then A.RefreshRecording();return end
     -- A new duel should appear in the library without discarding the

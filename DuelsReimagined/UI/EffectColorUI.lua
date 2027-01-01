@@ -474,7 +474,7 @@ function U.Create(parent,changed,closed,canEdit)
         pin.label:SetText(Tr(pinned and "Unpin color" or "Pin color"));pin:SetEnabled(S.EffectHex(value)~=nil)
         compare:SetPickerSelected(draft.compare)
         note:SetText(Tr(draft.compare and "Previously applied colors · select before/after again to compare." or
-            (invalid and "Enter six hexadecimal digits." or "Sample only. Very dark text is brightened for readability.")))
+            (invalid and "Enter six hexadecimal digits." or "")))
         apply:SetEnabled(not invalid and canEdit())
         updating=false
     end

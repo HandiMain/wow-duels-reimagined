@@ -1278,7 +1278,7 @@ function D.New(parent,onLayout)
     relayout=function()if onLayout then onLayout() elseif width>0 then V.Layout(outerWidth,available) end end
     Switch=function(index)
         if index==6 then
-            if outerWidth<940 then library.collapsed=true end
+            library.collapsed=true
             library.RefreshGhost()
         else library.ghost=nil end
         tab=index;confirmDelete=nil;library.DetailOffset(0)

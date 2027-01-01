@@ -92,7 +92,7 @@ function S.DuelLock(parent)
     Part(5,8,2,4,.18,.09,.03)
     return f
 end
-function S.DuelLevelBar(parent)
+function S.DuelLevelBar(parent,spectral)
     local f=CreateFrame("Frame",nil,parent);f:EnableMouse(false)
     local function Label(color,align)
         local t=S.Text(f,"",13,color)
@@ -115,12 +115,23 @@ function S.DuelLevelBar(parent)
         local value=tostring(n):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
         return value
     end
-    function f.Paint(v,w,h,inline)
+    -- Spectral uses the same progression, text fitting and lock rules as
+    -- the standard bar. Only the widget opts into this thin track.
+    local glow
+    if spectral then
+        track:SetColorTexture(.31,.24,.21,.70)
+        fill:SetColorTexture(1,.80,.62,1)
+        shine:SetColorTexture(1,.92,.72,1)
+        glow=f:CreateTexture(nil,"OVERLAY")
+        glow:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RankReveal\\Bloom.png")
+        glow:SetBlendMode("ADD");glow:SetVertexColor(1,.55,.16,1)
+    end
+    function f.Paint(v,w,h,inline,compact)
         f:SetSize(w,h)
         local L=ns.Localization and ns.Localization.Text or function(t)return t end
         local F=ns.Localization and ns.Localization.Format or string.format
         local locked=v and not v.meetsUnlockLevel
-        local showHint=locked and not inline
+        local showHint=locked and not inline and not compact
         local line=math.min(21,math.floor(h/(showHint and 3 or 2)))
         level:SetShown(v~=nil);xp:SetShown(v~=nil)
         hint:SetShown(not v or showHint==true)
@@ -139,15 +150,27 @@ function S.DuelLevelBar(parent)
                 Box(lock,f,math.max(0,(w-pad-(width or w))/2),h-line/2-7,12,14)
             end
         end
-        rim:SetShown(v~=nil);track:SetShown(v~=nil)
+        rim:SetShown(v~=nil and not spectral);track:SetShown(v~=nil)
         local filled=v and v.levelXP>0
         fill:SetShown(filled==true);shine:SetShown(filled==true)
+        if glow then glow:SetShown(filled==true) end
         if not v then return end
-        local left=math.floor(w*(inline and .29 or .51))
+        local left=math.floor(w*(inline and .29 or compact and .43 or .51))
         local right=inline and math.floor(w*.33) or w-left
-        local labelH=inline and h or line
+        local labelH=inline and h or compact and 14 or line
         Fit(level,0,0,left,labelH,F("Duel Level %d",v.level))
         Fit(xp,w-right,0,right,labelH,F("%s / %s XP",Num(v.levelXP),Num(v.nextLevelXP)))
+        if spectral then
+            local y=compact and 16 or labelH+5
+            Box(track,f,0,y,w,2)
+            if filled then
+                local pixels=math.max(1,math.min(w,w*v.levelXP/v.nextLevelXP))
+                Box(fill,f,0,y,pixels,2)
+                Box(glow,f,pixels-11,y-10,22,22)
+                Box(shine,f,pixels-1,y-2,2,6)
+            end
+            return
+        end
         local x=inline and left+3 or 0
         local width=inline and w-left-right-6 or w
         local height=math.max(6,math.min(13,math.floor((inline and h*.52 or (h-line-(showHint and line or 0))*.66))))

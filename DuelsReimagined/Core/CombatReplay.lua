@@ -16,9 +16,17 @@ local function Append(m,r,side,offset,analysis)
     if cut and r.rows[cut] and r.rows[cut+1] then
         lane.left=r.rows[cut].ms+offset;lane.right=r.rows[cut+1].ms+offset
     end
+    local majors={}
+    for _,use in ipairs(analysis.uses) do
+        if use.role==1 and use.knowledge then
+            for _,tag in ipairs(use.knowledge.tags) do
+                if tag=="major" then majors[use.id]=true;break end
+            end
+        end
+    end
     for _,v in ipairs(analysis.activations) do
         local row=v.row
-        local item={row=row,side=side,ms=row.ms+offset,order=#lane+1}
+        local item={role=v.role,burst=majors[row.id],row=row,side=side,ms=row.ms+offset,order=#lane+1}
         lane[#lane+1]=item;m.events[#m.events+1]=item
         if roles[v.role] then Mark(m,side,item.ms,roles[v.role],row) end
     end
@@ -27,7 +35,7 @@ local function Append(m,r,side,offset,analysis)
             Mark(m,side,row.ms+offset,"Interrupted cast",row);m.interrupted=true
         end
     end
-    if A.Missing(r)>0 then m.partial=true end
+    if A.Missing(r)>0 or cut then m.partial=true end
     local opener=lane[1]
     for _,window in ipairs(ns.BurstReview.Project(r,analysis).windows) do
         local at=window.start+offset
@@ -45,6 +53,62 @@ function R.CanCompare(a,b)
     if a.historyID and a.historyID==b.historyID then return false end
     local x,y=a.evidence or {},b.evidence or {}
     return x.class~=nil and x.class==y.class
+end
+
+-- Pick a replay highlight once, in the same time coordinates as the two
+-- lanes. Never infer a hit, a cooldown's availability, or a reaction.
+local function TurningPoint(m,start)
+    local mine,other=m.lanes[1],m.lanes[2]
+    local function Moment(kind,a,b)
+        local lo,hi=a.ms,a.ms
+        if b then lo=math.min(lo,b.ms);hi=math.max(hi,b.ms) end
+        -- A distant comparison is still worth reading. Keep slow motion short.
+        local first=math.max(0,(hi-lo<=5000 and lo or a.ms)-1500)
+        local last=math.min(m.duration,(hi-lo<=5000 and hi or a.ms)+2600)
+        return {kind=kind,a=a,b=b,first=first,last=last,key="Turning point"}
+    end
+    if m.partial or not start then return end
+    if m.shared then
+        local k,burst=1
+        for _,v in ipairs(mine) do
+            while other[k] and other[k].ms<=v.ms do
+                local o=other[k]
+                if o.burst and o.ms>=start then burst=o end
+                k=k+1
+            end
+            if burst and v.role==2 and v.ms-burst.ms>=100 and v.ms-burst.ms<=5000 then
+                return Moment("shared",v,burst)
+            end
+        end
+    elseif m.ghost then
+        if not m.aligned then return end
+        local first,choice,priority={},nil,0
+        for _,v in ipairs(other) do
+            if v.ms>=start and not first[v.row.id] then first[v.row.id]=v end
+        end
+        for _,v in ipairs(mine) do
+            local prior=first[v.row.id]
+            if prior and v.ms>=start then
+                first[v.row.id]=nil
+                local rank=v.role==2 and 3 or v.burst and 2 or 1
+                if rank>priority then choice=Moment("compare",v,prior);priority=rank end
+            end
+        end
+        return choice
+    end
+    local prev,opening,burst
+    for _,v in ipairs(mine) do
+        if v.ms>=start then
+            opening=opening or v
+            if v.role==2 then
+                local delta=prev and v.ms-prev.ms
+                return Moment("defense",v,delta and delta>=100 and delta<=5000 and prev or nil)
+            end
+            if v.burst then burst=burst or v end
+            prev=v
+        end
+    end
+    if opening then return Moment(burst and "burst" or "opening",burst or opening) end
 end
 
 -- A ghost is always another validated character-local recording. Never
@@ -73,6 +137,9 @@ function R.Build(record,analysis,pair,ghost)
         Append(m,other,2,delta+offset,A.Analyze(other))
         m.duration=math.max(m.duration,pair.peerElapsed+delta+offset)
     end
+    local countdown=pair and pair.localCountdown or record.countdown
+    local start=countdown and countdown*1000+offset or not (ghost or pair) and offset
+    m.turn=TurningPoint(m,start)
     table.sort(m.events,function(a,b)
         if a.ms~=b.ms then return a.ms<b.ms end
         if a.side~=b.side then return a.side<b.side end

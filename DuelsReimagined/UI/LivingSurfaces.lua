@@ -158,3 +158,75 @@ function L.Accent(surface,anchor,opts)
     end
     return L.Attach(surface,Paint,{motionOnly=opts.motionOnly,interactive=opts.interactive,duration=.6})
 end
+
+-- One-shot accents own only their paint. Replacing a pass settles the old
+-- one before starting another, including when a pooled row is rebound.
+function L.Pass(host)
+    local key,finish={},nil
+    local function stop()
+        if not finish then return end
+        local done=finish
+        finish=nil
+        M.Stop(key)
+        done()
+    end
+    local function play(seconds,draw,done)
+        stop()
+        if not L.IsAllowed() or not host:IsVisible() then done();return end
+        finish=done
+        M.Value(key,0,1,seconds,function(_,p)
+            if p>=1 or not L.IsAllowed() or not host:IsVisible() then stop();return end
+            draw(p)
+        end,"Interface accents",stop)
+    end
+    host:HookScript("OnHide",stop)
+    return play,stop
+end
+
+local fxRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RankReveal\\"
+function L.Light(host,file,layer)
+    local light=host:CreateTexture(nil,layer or "OVERLAY",nil,2)
+    light:SetTexture(fxRoot..file..".png")
+    light:SetVertexColor(1,.76,.35)
+    light:SetBlendMode("ADD")
+    light:SetAlpha(0)
+    return light
+end
+
+function L.TabRail(parent)
+    local play,stop=L.Pass(parent)
+    local beam=L.Light(parent,"Bloom")
+    local pin=L.Light(parent,"Glint")
+    local from,x,target,width,y
+    local function place(p)
+        local phase=1-(1-p)*math.cos(p*1.95)
+        x=from+(target-from)*phase
+        beam:ClearAllPoints();beam:SetPoint("CENTER",parent,"TOPLEFT",x,-y)
+        pin:ClearAllPoints();pin:SetPoint("CENTER",parent,"TOPLEFT",x,-y)
+        beam:SetSize(width*.88,7);pin:SetSize(22,12)
+        beam:SetAlpha(.9);pin:SetAlpha(.65+.3*math.sin(math.pi*p))
+    end
+    local function settle()place(1)end
+    parent:HookScript("OnHide",function()x=nil end)
+    return function(index,w,baseline)
+        local to=(index-1)*(w+6)+w*.5
+        if x and to==target and w==width and baseline==y then return end
+        local prior=x
+        local travel=prior and target~=to and math.abs(width-w)<52
+        stop()
+        from,target,width,y=prior or to,to,w,baseline
+        if travel then play(.27,place,settle) else settle() end
+    end
+end
+
+function L.PageLight(parent)
+    local play=L.Pass(parent)
+    local edge=L.Light(parent,"Bloom")
+    local function clear()edge:SetAlpha(0)end
+    local function paint(p)
+        edge:SetSize(parent:GetWidth()*(.12+.87*p),14)
+        edge:SetAlpha(.85*math.sin(math.pi*p))
+    end
+    edge:SetPoint("TOP",parent,"TOP",0,3)
+    parent:HookScript("OnShow",function()play(.41,paint,clear)end)
+end

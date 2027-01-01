@@ -34,7 +34,7 @@ local actions={
     {id="COUNTDOWNSTUDIO",label="Countdown",studioGlyph=8,page="studio:effect:countdown",group="Studio"},
     {id="SHOWDOWNSTUDIO",label="Showdown",studioGlyph=2,page="studio:effect:showdown",group="Studio"},
     {id="RESULTSTUDIO",label="Duel Result",studioGlyph=3,page="studio:effect:result",group="Studio"},
-    {id="RANKEDSTUDIO",label="Ranked Confrontation",studioGlyph=0,page="studio:effect:ranked",group="Studio"},
+    {id="RANKEDSTUDIO",label="Ranked",studioGlyph=0,page="studio:effect:ranked",group="Studio"},
     {id="NOTIFICATIONSTUDIO",label="Notifications",studioGlyph=6,page="studio:effect:notification",group="Studio"},
     {id="BOUNDARYSTUDIO",label="Boundary Assistant",studioGlyph=5,page="studio:effect:boundary",group="Studio"},
     {id="FLOWSTUDIO",label="Full Duel Flow",studioGlyph=7,page="studio:effect:flow",group="Studio"},

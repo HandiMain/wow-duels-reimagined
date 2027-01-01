@@ -190,132 +190,198 @@ function P.PaintBorder(border,art)
         border.inner:SetAlpha(art and art.id~="bronze" and .85 or 0)
     end
 end
--- Four small original transparent masks, reused for every effect.
-local masks={
-    glow="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga",
-    spark="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectSpark.tga",
-    mist="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectMist.tga",
-    arc="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectArc.tga",
+-- Original light passes. The rear texture sits between the selected backdrop
+-- and the live model. Only the lower ribbons, mist and ground cross the model.
+local effectRoot="Interface\\AddOns\\DuelsReimagined\\Media\\Artwork\\Effects\\"
+local glowMask="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga"
+local glintMask="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectSpark.tga"
+-- Gallery cell, period, rear sheet, optional foreground and its top edge.
+local gallery=effectRoot.."Gallery.blp"
+function P.PaintEmptyEffect(tile)
+    tile:SetTexture(gallery)
+    tile:SetTexCoord(1/1024,339/1024,1/512,127/512)
+end
+local effects={
+    golden={1,3.8,"Golden.blp","GoldenFront.blp",190},
+    frostfall={2,4,"Frost.blp"},
+    embers={3,2.4,"Embers.blp","EmbersFront.blp",336},
+    arcane={4,3.6,"Arcane.blp","ArcaneFront.blp",190},
+    ["shadow-mist"]={5,4,"Shadow.blp","ShadowFront.blp",336},
+    fel={6,2.9,"Fel.blp"},
+    ["celestial-rays"]={7,4.19,"Celestial.blp"},
+    lightning={8,4.18,"Lightning.blp"},
+    ["eternal-wind"]={9,3.55,"Wind.blp","WindFront.blp",190},
+    bloodlust={10,2.92,"Blood.blp","BloodFront.blp",190},
+    ["void-echo"]={11,3.2,"Void.blp","VoidFront.blp",190},
 }
 local effectHosts=setmetatable({},{__mode="k"})
 function P.RefreshEffects()
-    for panel,refresh in pairs(effectHosts) do if panel:IsVisible() then refresh() end end
+    for layer in pairs(effectHosts) do if layer:IsVisible() then layer.Refresh() end end
 end
--- Static thumbnails and the live preview share the painter; only the latter loops.
-function P.CreateEffectLayer(parent,anchor)
-    local f=CreateFrame("Frame",nil,parent)
-    f:SetAllPoints(anchor or parent);f:EnableMouse(false)
-    if f.SetClipsChildren then f:SetClipsChildren(true) end
-    local particles={}
-    local ambient
-    local lockedColor={.82,.82,.82}
-    local current,w,h,muted,animated
-    local lastPhase
-    local function Draw(_,phase)
-        if not current or current.style=="none" or not current.particles then return end
-        lastPhase=phase
-        local style=current.style
-        local color=muted and lockedColor or current.color
-        local unit=math.min(w,h)
-        -- A broad atmospheric layer makes the effect legible even over busy
-        -- portrait art. It shares the same phase and never owns a driver.
-        local baseY=(style=="snow" or style=="rays") and .24 or .78
-        local cloud=style=="mist" or style=="wind" or style=="flow"
-        local aw,ah=w*.94,math.min(h*.60,unit*.85)
-        if cloud then baseY=.58;ah=math.min(h*.78,unit*1.1) end
-        local ambientTex=cloud and masks.mist or masks.glow
-        if ambient.texture~=ambientTex then ambient.region:SetTexture(ambientTex);ambient.texture=ambientTex end
-        local ax,ay=w*.5,math.max(ah/2,math.min(h-ah/2,h*baseY))
-        if ambient.w~=aw or ambient.h~=ah then
-            ambient.region:SetSize(aw,ah);ambient.w,ambient.h=aw,ah
-        end
-        if ambient.x~=ax or ambient.y~=ay then
-            ambient.region:ClearAllPoints();ambient.region:SetPoint("CENTER",f,"TOPLEFT",ax,-ay)
-            ambient.x,ambient.y=ax,ay
-        end
-        if ambient.id~=current.id or ambient.locked~=muted then
-            ambient.region:SetVertexColor(color[1],color[2],color[3]);ambient.id=current.id;ambient.locked=muted
-        end
-        ambient.region:SetAlpha((animated and .36 or .55)+.10*math.sin(phase*6.283185307))
-        ambient.region:Show()
-        for i=1,current.particles do
-            local particle=particles[i]
-            local t=particle.region
-            local u=(phase+i*.61803398875)%1
-            local x=(i*.38196601125)%1
-            local y=(i*.271828)%1
-            local edge=i%2==0 and .18 or .82
-            local size=unit*(.17+.045*(i%3))
-            local width,height=size,size
-            local tex=masks.spark
-            local alpha=.94
-            if style=="snow" then
-                x=.12+.76*x+.035*math.sin(u*6.283+i);y=.05+.9*u;alpha=.93
-            elseif style=="ember" or style=="flame" then
-                x=.12+.76*x+.05*math.sin(u*6.283+i);y=.94-.8*u
-                size=unit*(style=="flame" and .34 or (.20+.04*(i%3)));width,height=size,size
-                tex=style=="flame" and masks.glow or masks.spark;alpha=.95
-            elseif style=="mist" or style=="wind" or style=="flow" then
-                tex=masks.mist;x=.12+.76*u;y=.15+.70*y
-                width=math.min(w*.90,unit*1.05);height=unit*.38;alpha=style=="mist" and .72 or .88
-            elseif style=="rays" then
-                tex=masks.glow;x=.14+.72*x;y=.16+.18*y
-                width=unit*.40;height=math.min(h*.80,unit*1.15);alpha=.74
-            elseif style=="arc" then
-                tex=masks.arc;x=edge;y=.15+.70*y
-                width=unit*.35;height=unit*.65;alpha=.94
-            elseif style=="void" then
-                tex=masks.glow;x=.5+.36*math.cos(u*6.283+i);y=.5+.4*math.sin(u*6.283+i)
-                width,height=unit*.36,unit*.36;alpha=.85
-            else
-                x=.12+.76*x;y=.92-.83*u
-            end
-            -- Keep the entire mask inside the image (also on clients without clipping).
-            local px=math.max(width/2,math.min(w-width/2,x*w))
-            local py=math.max(height/2,math.min(h-height/2,y*h))
-            if particle.texture~=tex then t:SetTexture(tex);particle.texture=tex end
-            if particle.colorKey~=current.id or particle.locked~=muted then
-                t:SetVertexColor(color[1],color[2],color[3]);particle.colorKey=current.id;particle.locked=muted
-            end
-            if particle.w~=width or particle.h~=height then
-                t:SetSize(math.max(1,width),math.max(1,height));particle.w,particle.h=width,height
-            end
-            t:ClearAllPoints()
-            t:SetPoint("CENTER",f,"TOPLEFT",px,-py)
-            -- Keep a strong visible core for the middle of each lifetime.
-            local envelope=math.sin(math.pi*u)
-            t:SetAlpha(alpha*math.sqrt(math.max(0,envelope)));t:Show()
+local function SmoothLight(host,layer,order)
+    local tex=host:CreateTexture(nil,layer,nil,order)
+    tex:SetBlendMode("ADD")
+    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
+    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+    return tex
+end
+local function FitLight(tex,anchor,w,h,top)
+    tex:ClearAllPoints()
+    tex:SetSize(w,h)
+    tex:SetPoint("TOP",anchor,"TOP",0,-top)
+end
+local function Pair(host,order)
+    return {SmoothLight(host,"ARTWORK",order),SmoothLight(host,"ARTWORK",order+1)}
+end
+local function Prepare(pair,name,anchor,w,h,top)
+    for i=1,2 do
+        local tex=pair[i]
+        if name then
+            if pair.name~=name then tex:SetTexture(effectRoot..name) end
+            FitLight(tex,anchor,w,h,top)
+            tex:Show()
+        else
+            tex:Hide()
+            if pair.name then tex:SetTexture(nil) end
         end
     end
-    local function Stop()
+    pair.name=name
+    pair.cell=nil
+end
+local function Mix(pair,index,fraction,storm)
+    -- Inset the sampling rectangle into each cell to avoid adjacent light
+    -- bleeding across a seam, even at fractional UI scale.
+    if pair.cell~=index then
+        local cols=storm and 10 or 8
+        local dx=storm and 204/2048 or 1/8
+        local dy=storm and 408/2048 or 1/8
+        local u=storm and .75/2048 or .75/1024
+        local v=dy*(storm and .75/408 or .75/128)
+        for i=1,2 do
+            local frame=(index+i-1)%(storm and 50 or 64)
+            local x,y=(frame%cols)*dx,math.floor(frame/cols)*dy
+            pair[i]:SetTexCoord(x+u,x+dx-u,y+v,y+dy-v)
+        end
+        pair.cell=index
+    end
+    -- Premultiplied light. Complementary gains keep brightness steady
+    -- between frames on both slow and high refresh displays.
+    local previous=1-fraction
+    pair[1]:SetVertexColor(previous,previous,previous)
+    pair[2]:SetVertexColor(fraction,fraction,fraction)
+end
+function P.CreateEffectLayer(parent,anchor,sample)
+    local f=CreateFrame("Frame",nil,parent)
+    sample=sample or not anchor
+    anchor=anchor or parent
+    f:SetAllPoints(anchor);f:EnableMouse(false)
+    local current,w,h,muted,animated,lastPhase
+    local rear,front,shade,card,halo,spark
+    local motes={}
+    local function Draw(_,phase)
+        if not current then return end
+        lastPhase=phase
+        if sample then
+            local pulse=.5+.5*math.sin(phase*6.283185307)
+            card:SetAlpha((muted and .66 or 1)*(animated and .84+.16*pulse or 1))
+            if current.id=="golden" then
+                halo:SetAlpha(.45+.12*pulse)
+                spark:SetAlpha(.78+.18*pulse)
+            end
+            return
+        end
+        local storm=current.id=="lightning"
+        local pos=((phase+(storm and .75 or 0))%1)*(storm and 50 or 64)
+        local cell=math.floor(pos)
+        Mix(rear,cell,pos-cell,storm)
+        if front and front.name then Mix(front,cell,pos-cell,false) end
+        -- A few full-rate foreground flecks. No per-particle timers or tables.
+        local falling=current.id=="frostfall" or storm or current.id=="celestial-rays"
+        for i=1,#motes do
+            local u=(phase+i*.618034)%1
+            local x=(i%2==0 and .17 or .83)+.115*math.sin(u*6.283185307+i*7)
+            local y=.08+(falling and u or 1-u)*.77
+            local mote=motes[i]
+            mote:ClearAllPoints()
+            mote:SetPoint("CENTER",anchor,"TOP",(x-.5)*w,-y*h)
+            mote:SetAlpha(math.sin(u*math.pi)*.76)
+        end
+    end
+    local function Halt()
         if ns.Motion and ns.Motion.Stop then ns.Motion.Stop(f) end
-        f:Hide()
+        if rear then
+            shade:Hide()
+            for i=1,2 do rear[i]:Hide() end
+        end
     end
     local function Refresh()
-        if not animated or not f:IsVisible() then return end
-        if ns.Motion and ns.Motion.Loop then ns.Motion.Loop(f,7,Draw) else Draw(f,.35) end
+        if not current or not f:IsVisible() then return end
+        if animated and ns.Motion and ns.Motion.Loop then
+            ns.Motion.Loop(f,effects[current.id][2],Draw)
+        else
+            if ns.Motion then ns.Motion.Stop(f) end
+            Draw(f,.35)
+        end
+    end
+    function f.Stop()
+        current=nil;animated=false;lastPhase=nil
+        Halt();f:Hide()
     end
     function f.Paint(art,width,height,run,locked)
-        if not art or art.style=="none" or not art.particles or art.particles<=0 or width<=0 or height<=0 then
-            current=nil;animated=false;Stop();return
-        end
+        local spec=art and effects[art.id]
+        if not spec or width<=0 or height<=0 then f.Stop();return end
         if not current or current.id~=art.id then lastPhase=nil end
-        current,w,h,muted,animated=art,width,height,locked,run
-        if not ambient then
-            local t=f:CreateTexture(nil,"ARTWORK");t:SetBlendMode("ADD");ambient={region=t}
-        end
-        for i=1,math.min(10,art.particles) do
-            if not particles[i] then
-                local t=f:CreateTexture(nil,"OVERLAY");t:SetBlendMode("BLEND");particles[i]={region=t}
+        current,muted,animated=art,locked,run
+        h=height
+        w=sample and width or math.min(width,h*.70)
+        if sample then
+            if not card then
+                card=f:CreateTexture(nil,"ARTWORK",nil,2)
+                card:SetTexture(gallery)
+            end
+            local x,y=spec[1]%3*340,math.floor(spec[1]/3)*128
+            card:SetTexCoord((x+1)/1024,(x+339)/1024,(y+1)/512,(y+127)/512)
+            FitLight(card,f,math.min(w,h*2.9),h,0)
+            if art.id=="golden" then
+                if not halo then
+                    halo=SmoothLight(f,"OVERLAY",1);halo:SetTexture(glowMask)
+                    spark=SmoothLight(f,"OVERLAY",2);spark:SetTexture(glintMask)
+                end
+                halo:SetVertexColor(1,.61,.12);spark:SetVertexColor(1,.91,.62)
+                FitLight(halo,f,w*.82,h*.72,h*.14)
+                FitLight(spark,f,h*.38,h*.38,h*.31)
+                halo:Show();spark:Show()
+            elseif halo then halo:Hide();spark:Hide() end
+        else
+            if not rear then
+                shade=parent:CreateTexture(nil,"ARTWORK",nil,-7)
+                shade:SetAllPoints(anchor)
+                rear=Pair(parent,-6)
+                for i=1,6 do motes[i]=SmoothLight(f,"OVERLAY",1) end
+            end
+            shade:SetColorTexture(.025,.022,.061,art.id=="void-echo" and .73 or .57)
+            shade:Show()
+            Prepare(rear,spec[3],anchor,w,h,0)
+            if spec[4] and not front then front=Pair(f,1) end
+            if front then
+                Prepare(front,spec[4],anchor,w,h*(spec[5]==336 and 132 or 264)/526,h*(spec[5] or 0)/526)
+            end
+            local rain=art.id=="lightning"
+            local bright=art.id=="golden" or art.id=="celestial-rays" or art.id=="arcane"
+            local size=math.max(1,w*(bright and .057 or .025))
+            for i=1,#motes do
+                local mote=motes[i]
+                mote:SetTexture(bright and glintMask or glowMask)
+                mote:SetSize(rain and 2 or size,rain and size*2 or size)
+                mote:SetVertexColor(.22+.78*art.color[1],.22+.78*art.color[2],.22+.78*art.color[3])
             end
         end
-        for i=art.particles+1,#particles do particles[i].region:Hide() end
         f:Show()
         Draw(f,lastPhase or .35)
-        if animated then Refresh() end
+        Refresh()
     end
-    function f.Stop() animated=false;Stop() end
-    f:SetScript("OnHide",function() if ns.Motion and ns.Motion.Stop then ns.Motion.Stop(f) end end)
+    effectHosts[f]=true
+    f:SetScript("OnHide",Halt)
     f.Refresh=Refresh
     f:Hide();return f
 end
@@ -386,8 +452,8 @@ function P.Create(parent,profileDecor)
         effectLayer:SetFrameLevel(panel:GetFrameLevel()+3)
         effectLayer.Paint(effectArt,w,h,true,false)
     end
-    effectHosts[panel]=function() if effectLayer then effectLayer.Refresh() end end
     panel:HookScript("OnSizeChanged",FitEffect)
+    panel:HookScript("OnShow",FitEffect)
     local function PaintMark()
         local aspect=P.PaintBackdropMark(crest,art,artFaction,false)
         if aspect then crestAspect=aspect;FitCrest() end

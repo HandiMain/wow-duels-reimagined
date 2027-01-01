@@ -187,7 +187,8 @@ local function Any()
 end
 local function Outdoor()return Flag(IsInInstance)==false end
 local function Paint(s)if presenter then presenter(s) end end
-local function Halt()
+local shortPreview
+local function Halt(completed)
     if live.Active() or previewTime then
         if ns.CountdownAudio then ns.CountdownAudio.Stop("boundary") end
     end
@@ -197,18 +198,26 @@ local function Halt()
     live.Stop();previewTime=nil;elapsed=0
     frame:SetScript("OnUpdate",nil);frame:UnregisterAllEvents()
     Paint(nil)
+    if shortPreview then
+        shortPreview=nil
+        local studio=ns.OptionsPreview
+        if studio then
+            local finish=completed==true and studio.WorldPreviewFinished or studio.WorldPreviewCancelled
+            if finish then finish("boundary") end
+        end
+    end
 end
 local function PaintPreview()
-    local t=previewTime%15
+    local t=(previewTime*(shortPreview and 2.5 or 1))%15
     local choice=ns.Settings.Get("boundaryPreviewScenario") or "auto"
-    local automatic=choice=="auto"
+    local automatic=shortPreview or choice=="auto"
     if automatic then choice=t<5 and "safe" or t<9 and "near" or t<12 and "outside" or "return" end
     local stage=choice=="outside" and "outside" or choice=="near" and "near" or choice=="return" and ns.Settings.Get("boundaryReturnFlash")~=false and "returned" or "inside"
     local d=choice=="outside" and 88 or choice=="near" and 61 or choice=="return" and 67 or 26
     if automatic then
         d=t<5 and 26+30*t/5 or t<9 and 56+24*(t-5)/4 or t<12 and 80+8*math.sin((t-9)*math.pi/3) or 80-54*(t-12)/3
     end
-    Paint({preview=true,stage=stage,radius=80,distance=d,angle=t*.4,
+    Paint({preview=true,short=shortPreview,stage=stage,radius=80,distance=d,angle=t*.4,
         outside=stage=="outside",returned=stage=="returned",
         trend=choice=="near" and "outward" or choice=="return" and "inward" or "steady",
         predicted=choice=="near" and ns.Settings.Get("boundaryPredictive")==true,seconds=choice=="near" and 2 or nil})
@@ -218,7 +227,7 @@ local function Tick(_,dt)
     elapsed=(elapsed or 0)+dt
     if previewTime then
         previewTime=previewTime+dt
-        if previewTime>=30 then Halt();return end
+        if previewTime>=(shortPreview and 6 or 30) then Halt(true);return end
     end
     if elapsed<.05 then return end
     elapsed=0
@@ -288,8 +297,8 @@ function B.Refresh()
     elseif previewTime then PaintPreview()
     else Paint(nil) end
 end
-function B.TogglePreview()
-    if previewTime then Halt();return true end
+function B.TogglePreview(short)
+    if previewTime then Halt();if short~=true then return true end end
     local s=ns.DuelDetection.GetSnapshot()
     if InstanceHidden() then return false,"The Duel Widget is hidden in this instance." end
     if not Enabled() or not Any() then return false,"Enable Boundary Assistant first." end
@@ -297,7 +306,7 @@ function B.TogglePreview()
         return false,"Finish your duel or combat first."
     end
     -- Sample only: map geometry is supplied by the UI, never player position.
-    Halt();previewTime=0;StartDriver(true);PaintPreview();return true
+    Halt();shortPreview=short==true;previewTime=0;StartDriver(true);PaintPreview();return true
 end
 function B.IsPreviewing() return previewTime~=nil end
 function B.ExtendPreview()

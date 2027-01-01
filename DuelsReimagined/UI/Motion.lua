@@ -79,8 +79,16 @@ local function Tick(_, elapsed)
         if active[key]==tween then
             if tween.watch then
                 tween.elapsed=tween.elapsed+elapsed
-                if tween.elapsed>=tween.interval or Reduced() then
-                    local dt=math.min(.1,tween.elapsed);tween.elapsed=0
+                local due=tween.elapsed+(tween.carry or 0)
+                if due>=tween.interval or Reduced() then
+                    -- Opt-in frame pacing. Preserve fractional deadlines without
+                    -- double-counting elapsed time or replaying a stalled frame.
+                    if tween.carry then
+                        -- Advance by one even step above the target rate. On
+                        -- slower clients consume the entire frame in one pass.
+                        tween.carry=elapsed<tween.interval and math.max(0,due-tween.interval) or 0
+                    end
+                    local dt=math.min(.1,due-(tween.carry or 0));tween.elapsed=0
                     local ok,keep=Invoke(key,tween,dt,sample,"watch")
                     if ok and keep==false and active[key]==tween then active[key]=nil end
                 end
@@ -132,11 +140,12 @@ function Motion.Loop(key,duration,apply,owner,cleanup)
     SetProfiledUpdate(next(active) and Tick or nil)
     if not ok then return false end
 end
-function Motion.Watch(key,interval,apply,owner,cleanup)
+function Motion.Watch(key,interval,apply,owner,cleanup,pace)
     if not key or type(apply)~="function" or type(interval)~="number" or interval<1/60 then return end
     if Reduced() then Motion.Stop(key);return end
     if active[key] and active[key].watch then return end
-    active[key]={watch=true,interval=interval,elapsed=0,apply=apply,owner=owner,cleanup=cleanup}
+    active[key]={watch=true,interval=interval,elapsed=0,apply=apply,owner=owner,cleanup=cleanup,
+        carry=pace and 0 or nil}
     SetProfiledUpdate(Tick)
 end
 local function ApplyAlpha(region,value)

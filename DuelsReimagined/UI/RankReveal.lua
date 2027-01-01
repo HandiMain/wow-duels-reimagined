@@ -310,6 +310,7 @@ local function Attempt()
     Show(item)
 end
 function R.Settled(cycle,event,first)
+    if ns.HallMotion then ns.HallMotion.Settled(cycle,event,first) end
     local old=pending or active
     if old and old.cycle==cycle then
         local a=old.event

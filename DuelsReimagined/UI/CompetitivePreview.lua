@@ -43,7 +43,7 @@ function P.Local()
             local identity=row.name and {name=row.name,fullName=row.fullName or row.name,
                 realm=row.realm,class=row.class,faction=row.faction} or nil
             local category,confirmed,before,after,delta="Unranked",false
-            local placement,rankChanged=false,false
+            local placement,rankChanged,matchSeason=false,false,nil
             if row.matchID then
                 local record=matched[row.matchID]
                 local own=record and me and (record.player1==me.guid and record.statement1 or
@@ -55,6 +55,7 @@ function P.Local()
                 elseif record and me and own and own==row.statement and change then
                     category=change.weight>0 and "Ranked" or "Rating capped"
                     confirmed=true
+                    matchSeason=change.season
                     local event
                     placement,before,after,event=storage.DisplayChange(change,me.guid,reveal~=nil or change.season~=peer.replay.season)
                     rankChanged=event~=nil
@@ -67,7 +68,8 @@ function P.Local()
             end
             matches[#matches+1]={id=row.id,identity=identity,peer=row.opponent,opponentClass=row.class,
                 category=category,placement=placement,rankChanged=rankChanged,kind=row.kind,observedKind=row.observedKind,outcome=row.outcome,duration=row.duration,confirmed=confirmed,
-                before=before,after=after,delta=delta,time=row.time,rankReason=row.rankReason,endReason=row.endReason}
+                milestoneID=rankChanged and row.matchID or nil,
+                before=before,after=after,delta=delta,time=row.time,season=matchSeason,rankReason=row.rankReason,endReason=row.endReason}
         end
     end
     local capacity=storage.ReadLocalCapacity()
@@ -91,6 +93,7 @@ function P.Local()
         current=peer and peer.replay.season or emptySeason and emptySeason.season or 0,
         epoch=peer and peer.epoch or emptySeason and emptySeason.epoch,asOf=asOf,
         view=view,identities=peer and peer.identities or {},personal=snapshot and snapshot.overall or {},
+        latestRival=snapshot and snapshot.opponents and matches[1] and snapshot.opponents[matches[1].peer] or nil,
         matches=matches,storageReason=why,peerReason=peerReason,peerEvidence=peer~=nil,
         capacity=capacity,recordingDisabled=not storage.LocalRecordingEnabled(),achievementReplay=awards}
 end

@@ -2,7 +2,7 @@
 ## Title: Duels Reimagined
 ## Notes: Seasonal Ranked 1v1 duels, rivalries and tournaments.
 ## Author: Handi
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-DR-Channel: release
 ## Category: PvP
 ## OptionalDeps: EllesmereUI, LibSharedMedia-3.0, SharedMedia, ConsolePort, HorizonSuite
@@ -36,6 +36,7 @@ Core\ReleaseFeatures.lua
 Core\PerformanceInspector.lua
 Core\CompetitiveScope.lua
 Core\Settings.lua
+Core\NotificationLayout.lua
 Core\AudioPlayback.lua
 Core\SoundPacks.lua
 Core\CountdownAudio.lua
@@ -105,6 +106,7 @@ UI\Narrative.lua
 UI\Motion.lua
 UI\RefreshQueue.lua
 UI\LivingSurfaces.lua
+UI\HallMotion.lua
 UI\Tooltips.lua
 UI\Chrome.lua
 UI\Widgets.lua
@@ -162,7 +164,9 @@ UI\DuelHUD.lua
 UI\DuelBoundaryUI.lua
 UI\PreparationUI.lua
 UI\VersusClash.lua
+UI\QuickDraw.lua
 UI\DuelCountdown.lua
+UI\DuelEnding.lua
 UI\DuelResult.lua
 UI\RankReveal.lua
 UI\TournamentCeremony.lua

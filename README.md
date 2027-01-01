@@ -1,6 +1,6 @@
 # Duels Reimagined ⚔️
 
-**[⬇ Download Duels Reimagined](https://github.com/HandiMain/wow-duels-reimagined/releases/latest/download/DuelsReimagined.zip)** · **v1.1.0** · [Release notes](https://github.com/HandiMain/wow-duels-reimagined/releases/latest)
+**[⬇ Download Duels Reimagined](https://github.com/HandiMain/wow-duels-reimagined/releases/latest/download/DuelsReimagined.zip)** · **v1.2.0** · [Release notes](https://github.com/HandiMain/wow-duels-reimagined/releases/latest)
 
 ## Ranked 1v1 duels for WoW Retail and Forever
 
@@ -10,7 +10,13 @@
 
 **One win away from Veteran?** You can put points on the line against the rogue who beat you last night, or practice the matchup in Unranked until you’re ready. Your Blizzard PvP rating stays untouched either way.
 
-## New in 1.1.0 · Combat Review
+## New in 1.2.0 · A new look for duels
+
+The **Spectral Duel Widget** keeps your rank and XP in sight between fights. Watch for the compass to pulse red if you cross the boundary, then look for the crown above the winner at the end of the duel.
+
+Want to see where the fight turned? Open **Combat Review**, pick a **Turning Point** and watch it at half speed. [Read the full 1.2.0 patch notes](https://github.com/HandiMain/wow-duels-reimagined/releases/tag/v1.2.0).
+
+## Combat Review
 
 **Did you press Ice Block too late, or did you never get the cast off?** Type **/duels review** after the fight. Slow down the last few seconds and check which spells WoW recorded.
 

@@ -22,6 +22,8 @@ local frame,page,back,nextButton,heading,rightHeading,intro,tip,number,note,sket
 local rows,bookmarks,labels,staticLabels={},{},{},{}
 local dragging=false
 local index,spread=1,1
+local tour,step,destination
+local route={{"duel",1},{"duel",2},{"rank",1}}
 local fitScale=1
 local windowKey,turnKey={},{}
 local opening,closing,turning,swapped=false,false,false,false
@@ -137,13 +139,24 @@ local function Render()
         b.selected:SetAlpha(i==index and 1 or 0)
         b.label:SetTextColor(unpack(i==index and {1,.92,.72,1} or {.88,.74,.53,1}))
     end
-    local canBack=index>1 or spread>1
+    local canBack=(step or 0)>0 or index>1 or spread>1
     local last=index==#chapters and spread==#chapter.spreads
     back:SetEnabled(canBack);back:SetAlpha(canBack and 1 or .48)
     nextButton.label:SetText(last and L("Finish") or L("Next  >"))
     local format="Chapter %d/%d  |  %d/%d"
     local F=ns.Localization and ns.Localization.HandbookFormat or string.format
-    number:SetText(F(format,index,#chapters,spread,#chapter.spreads))
+    if step then
+        tour:Hide()
+        At(number,frame,artX+335,533,184,20)
+        number:SetText(L("Quick Tour").."     "..step.." / "..#route)
+        if step==#route then
+            nextButton.label:SetText(L(destination=="matchhistory" and "Match History" or "The Hall"))
+        end
+    else
+        tour:Show()
+        At(number,frame,artX+257,533,184,20)
+        number:SetText(F(format,index,#chapters,spread,#chapter.spreads))
+    end
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
 end
 
@@ -225,6 +238,7 @@ end
 local function Select(i)
     if closing or i<1 or i>#chapters then return end
     FinishTurn()
+    if step then step=nil;Render() end
     if i==index and spread==1 then return end
     StartTurn(i,1)
 end
@@ -263,9 +277,41 @@ local function AnimateOpen()
         frame:SetAlpha(p);frame:SetScale(fitScale*(.96+.04*p))
     end)
 end
+-- Follow the existing translated pages without creating a second tutorial
+-- or storing progress. Clicking a bookmark returns to free reading.
+local function TourPage(n)
+    if closing or Blocked() then return end
+    FinishTurn()
+    if n==0 then
+        step=nil;StartTurn(1,1);return
+    end
+    if n>#route then
+        local section=destination
+        Close()
+        if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
+        if ns.Window.frame:IsShown() then
+            ns.Navigation.SelectKey(section,section=="matchhistory" and "history" or "overview")
+        end
+        return
+    end
+    if n==#route then
+        local store=ns.CompetitiveStorage
+        local snapshot=store and store.ReadLocalHistory and store.ReadLocalHistory()
+        destination=snapshot and snapshot.history and #snapshot.history>0 and "matchhistory" or "hall"
+    end
+    local target=route[n]
+    for i,chapter in ipairs(chapters) do
+        if chapter.key==target[1] then
+            step=n
+            if i==index and spread==target[2] then Render() else StartTurn(i,target[2]) end
+            return
+        end
+    end
+end
 local function Turn(direction)
     if closing then return end
     FinishTurn()
+    if step then TourPage(step+direction);return end
     if direction>0 then
         if spread<#chapters[index].spreads then StartTurn(index,spread+1)
         elseif index<#chapters then StartTurn(index+1,1)
@@ -388,7 +434,10 @@ local function Build()
     local skip=Button(f,"Skip Tutorial",AnimateClose);At(skip,f,artX+112,526,140,30)
     back=Button(f,"<  Back",function()Turn(-1)end);At(back,f,artX+603,526,92,30)
     nextButton=Button(f,"Next",function()Turn(1)end);At(nextButton,f,artX+706,526,145,30)
-    number=Text(f,"",13,muted,false,true);At(number,f,artX+283,533,205,20);S.ConstrainText(number,205,20,10)
+    S.ConstrainText(nextButton.label,128,24,10)
+    number=Text(f,"",13,muted,false,true);At(number,f,artX+257,533,184,20);S.ConstrainText(number,184,20,10)
+    tour=Button(f,"Quick Tour",function()TourPage(1)end);At(tour,f,artX+446,526,146,30)
+    S.ConstrainText(tour.label,130,24,10)
     for _,label in ipairs(labels) do S.RefreshFontRegion(label) end
     -- Only a shown window owns these lifecycle events; no keyboard capture
     -- or idle polling. Escape is handled by the normal special-frame list.
@@ -404,6 +453,7 @@ local function Build()
         pcall(self.RegisterEvent,self,"UI_SCALE_CHANGED")
     end)
     f:SetScript("OnHide",function(self)
+        step,destination=nil,nil
         StopDrag();self:UnregisterAllEvents();ResetTurn();SnapWindow()
     end)
     if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"DuelsReimaginedHandbook") end
@@ -414,6 +464,7 @@ function H.Open(chapterKey,spreadIndex)
     if Blocked() then return false,"Finish combat or layout editing before opening the handbook." end
     if ns.Feedback and ns.Feedback.HideDiscovery then ns.Feedback.HideDiscovery() end
     Build();ResetTurn();SnapWindow();index,spread=1,1
+    step,destination=nil,nil
     if type(chapterKey)=="string" then
         for i,chapter in ipairs(chapters) do
             if chapter.key==chapterKey then

@@ -220,7 +220,12 @@ function U.Create(parent,callbacks,owner)
                 if r.kind=="effect" then
                     tile.art:SetColorTexture(.025,.025,.035,1);tile.art:SetTexCoord(0,1,0,1)
                     tile.art:SetVertexColor(1,1,1,1);tile.crest:Hide()
-                    if not tile.effectSample then tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art) end
+                    if r.id=="none" then P.PaintEmptyEffect(tile.art) end
+                    if not tile.effectSample then
+                        tile.effectSample=P.CreateEffectLayer(tile.picture,tile.art,true)
+                        -- Keep Collected / Locked readable above the gallery artwork.
+                        tile.effectSample:SetFrameLevel(tile.picture:GetFrameLevel())
+                    end
                     PaintSample(tile)
                 end
                 tile.crest:SetDesaturated(not r.earned)

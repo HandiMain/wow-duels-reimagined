@@ -4,25 +4,22 @@ local _,ns=...
 local N={};ns.Notifications=N
 local S,C,M,Settings=ns.Style,ns.Style.color,ns.Motion,ns.Settings
 local Audio=ns.AudioPlayback
-local WIDTH,BODY,CONNECTOR=410,183,35
-local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\NotificationArt.png"
+-- Edit Mode percentages multiply the smaller base, including existing saves.
+local ATTACHED_SCALE,DETACHED_SCALE=.80,.70
+local WIDTH,BODY=620*DETACHED_SCALE,308*DETACHED_SCALE
+local ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\SpectralAlerts.png"
 local SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\General.mp3"
 local PROMOTION_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\RankPromotion.mp3"
-local PROMOTION_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RankPromotionArt.tga"
 local RECORD_SOUND=SOUND:gsub("General%.mp3$","Record.mp3")
 local TOURNAMENT_SOUND=SOUND:gsub("General%.mp3$","Tournament.mp3")
 -- Keep the existing minimum reading times independent of shorter cues.
 local PROMOTION_SOUND_SECONDS=8.04
 local ACHIEVEMENT_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\Achievement.mp3"
-local ACHIEVEMENT_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\AchievementNotificationArt.png"
 local ACHIEVEMENT_SOUND_SECONDS=6.426094
-local ACH_BODY,ACH_CONNECTOR,ACH_OVERLAP=140,51,19
-local WARNING_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\WarningNotificationArt.png"
 local WARNING_SOUND="Interface\\AddOns\\DuelsReimagined\\Media\\Sounds\\Notifications\\Warning.mp3"
 local WARNING_SOUND_SECONDS=1.227750
-local WARN_WIDTH,WARN_BODY,WARN_EXTENSION=320,72,14
 local card=CreateFrame("Frame","DuelsReimaginedNotificationCard",UIParent)
-card:SetSize(WIDTH,BODY+CONNECTOR);card:SetFrameStrata("HIGH")
+card:SetSize(WIDTH,BODY);card:SetFrameStrata("HIGH")
 card:SetClampedToScreen(true);card:EnableMouse(true);card:Hide()
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Notifications",card) end
 local function Position(f,parent,x,y,w,h)
@@ -30,512 +27,371 @@ local function Position(f,parent,x,y,w,h)
 end
 -- Shared timeline bound: used by renderer, live celebration and Studio playback.
 local function Clamp(v)return math.max(0,math.min(1,v)) end
--- Shared visual construction and paint; each view owns its own regions.
+-- The card has one visual owner. All layouts use the same event, text,
+-- expiry and sound. The height includes the crest above a detached card.
+local Content=ns.NotificationContent
+local function Dimensions(m,free)
+    local compact=m.kind=="warning" or m.kind=="instance" or
+        m.kind=="tournament" and not m.advancement and m.title~="Tournament complete" and m.title~="Your match is ready"
+    if free then
+        if compact then return 537,216,62,99 end
+        return 620,not m.kind and 308 or 290,84,131
+    end
+    return 456,not m.kind and 166 or compact and 124 or 146,0,compact and 81 or 98
+end
+local hues={
+    gold={{1,.71,.24},{1,.9,.61}},amber={{1,.52,.15},{1,.81,.49}},
+    jade={{.25,.85,.59},{.70,1,.83}},ice={{.26,.62,1},{.67,.91,1}},
+    silver={{.57,.69,.85},{.84,.91,1}},violet={{.74,.35,1},{.94,.76,1}},
+    aqua={{.13,.84,.81},{.62,1,.98}},orange={{1,.47,.15},{1,.82,.53}},
+    red={{1,.22,.18},{1,.67,.51}}
+}
+local parchment,ivory={1,.95,.81},{.95,.91,.86}
+local rarityHues={"gold","jade","ice","violet","amber"}
+local recordCells={fastest=2,longest=2,streak=8,dailyWins=9,dailyDuels=9,rating=7,rival=13,days=9}
+local eventCells={
+    ["Player disconnected"]={12,"orange"},["Player reconnected"]={11,"jade"},
+    ["Match forfeited"]={6,"red"},["Your match is ready"]={13,"gold"},
+    ["Get ready for the next round"]={2,"ice"},["Tournament result"]={6,"silver"},
+    ["Final result reported"]={1,"silver"},["Tournament complete"]={1,"gold"}
+}
+local function Identity(m)
+    if m.achievement then
+        local a=m.achievement
+        local cell=(a.category=="Challenges" or a.id=="tested") and 3 or a.category=="Tournaments" and 1 or a.id=="rising" and 6 or 13
+        local tag=m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement")
+            or a.category=="Challenges" and "CHALLENGE MILESTONE" or a.rarity==5 and "Legendary achievement" or "ACHIEVEMENT UNLOCKED"
+        return cell,rarityHues[a.rarity] or "gold",tag,a.title
+    elseif m.record then
+        return recordCells[m.record.key] or 2,"aqua","NEW PERSONAL RECORD",m.record.label
+    elseif m.kind=="promotion" then
+        local hue=m.placement and "amber" or m.newRank.name=="Duelist" and "violet" or "ice"
+        local header=m.placement and "FIRST RANK EARNED" or "Rank promotion"
+        if not m.placement and m.rankContext and m.rankContext~="Congratulations!" then header=m.rankContext end
+        return nil,hue,header,m.newRank.name or m.newRank.label
+    elseif m.kind=="progression" then return 5,"gold","Duel Level 3",m.title
+    elseif m.kind=="instance" then return 10,"silver","Duel Widget",m.title
+    elseif m.advancement then return 1,m.advancement.round==m.advancement.total and "gold" or "ice","TOURNAMENT ADVANCEMENT",m.advancement.label
+    elseif m.kind=="warning" or m.kind=="tournament" then
+        local spec=eventCells[m.title]
+        local category=m.kind=="warning" and not spec and (m.boundaryCycle or m.boundarySample) and "Boundary Assistant"
+            or m.kind=="warning" and not spec and "Warning" or "Tournament"
+        if m.tournamentPreview and not m.productionTournament then category=m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament" end
+        return spec and spec[1] or 4,spec and spec[2] or (m.boundaryCycle or m.boundarySample) and "red" or "orange",category,m.title
+    end
+    return nil,"gold","Duels Reimagined","New update available"
+end
 local function NewNotificationView(card,actions)
-local panel=CreateFrame("Frame",nil,card);panel:SetSize(WIDTH,BODY)
--- Padded, 2x notification art and clean shared HUD buttons. Do not sample
--- neighbouring atlas cells or baked-over text from the original mockup.
-local function SmoothTexture(t)
-    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
-    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
-end
-local function Region(parent,layer,x,y,w,h,ax,ay,aw,ah)
-    local t=parent:CreateTexture(nil,layer);t:SetTexture(ART);SmoothTexture(t)
-    t:SetTexCoord((ax+.5)/1024,(ax+aw-.5)/1024,(ay+.5)/512,(ay+ah-.5)/512)
-    Position(t,parent,x,y,w,h);return t
-end
-local defaultBackground=Region(panel,"BACKGROUND",0,0,WIDTH,BODY,8,8,792,356)
--- Ornaments have their own alpha cells, no rectangular backdrop baked into
--- the frame. Reserve a clean centered text lane between their inner tips.
-local ornamentLeft=Region(panel,"ARTWORK",32,14,88,20,820,112,192,44)
-local ornamentRight=Region(panel,"ARTWORK",290,14,88,20,820,168,192,44)
-local connector=Region(card,"ARTWORK",0,BODY,WIDTH,CONNECTOR,8,372,792,66)
-local glow=Region(panel,"OVERLAY",WIDTH/2-88,-38,176,58,820,8,192,88)
-glow:SetAlpha(0)
-local emblem=panel:CreateTexture(nil,"ARTWORK")
-emblem:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
-SmoothTexture(emblem)
-Position(emblem,panel,37,53,69,69)
-local function Label(text,size,color,x,y,w,h)
-    local v=ns.NotificationContent.BindText(S.Text(panel,text,size,color),text);v:SetJustifyH("CENTER");Position(v,panel,x,y,w,h);return v
-end
-local category=Label("Addon update",13,C.pale,118,12,174,24)
-local heading=Label("",18,C.pale,120,48,264,32)
-local description=Label("",12,C.text,120,82,264,56)
-description:SetWordWrap(true)
--- The approved rank card is a distinct content layer inside the SAME card.
--- Text and the shared rank emblem remain live, never baked into artwork.
-local promotion=CreateFrame("Frame",nil,panel);promotion:SetAllPoints(panel);promotion:Hide()
-local function PromotionArt(x,y,w,h,u1,u2,v1,v2,layer,sub)
-    local t=promotion:CreateTexture(nil,layer or "ARTWORK",nil,sub or 0)
-    t:SetTexture(PROMOTION_ART);SmoothTexture(t);t:SetTexCoord(u1,u2,v1,v2)
-    Position(t,promotion,x,y,w,h);return t
-end
--- The promotion's glows must be visible above the parent card's artwork.
-local rankHeaderGlow=PromotionArt(64,-58,282,94,0,1,352/512,1,"BACKGROUND")
-PromotionArt(37,12,125,158,0,.5,96/512,352/512,"ARTWORK")
-local rankHalo=PromotionArt(28,25,143,143,.5,1,96/512,352/512,"ARTWORK",1)
-rankHeaderGlow:SetAlpha(0);rankHalo:SetAlpha(0)
-PromotionArt(55,-20,300,47,0,1,0,96/512,"ARTWORK",2)
-local rankStage=CreateFrame("Frame",nil,promotion)
-Position(rankStage,promotion,43,39,113,113);rankStage:EnableMouse(false)
-local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
-oldRankArt:ClearAllPoints();oldRankArt:SetSize(113,113);oldRankArt:SetPoint("CENTER",rankStage,"CENTER");oldRankArt:Hide()
-local rankArt=ns.CompetitiveUI.CreateRankEmblem(rankStage,113,false)
-rankArt:ClearAllPoints();rankArt:SetSize(113,113);rankArt:SetPoint("CENTER",rankStage,"CENTER")
-local function RankLabel(value,size,color,x,y,w,h,parent)
-    parent=parent or promotion
-    local t=ns.NotificationContent.BindText(S.Text(parent,value,size,color),value);t:SetJustifyH("CENTER")
-    Position(t,parent,x,y,w,h);return t
-end
-local rankCategory=RankLabel("",13,C.pale,76,-9,258,27)
-local congrats=RankLabel("Congratulations!",15,C.text,169,38,222,24)
-local newRank=RankLabel("",25,C.pale,166,65,228,36)
-local transition=RankLabel("",13,C.pale,155,107,243,24)
-local ratingGain=RankLabel("",16,{.49,.92,.30,1},164,137,232,25)
--- The existing rank pennant owns the backing. The notification-specific
--- atlas contains only transparent emblems; the Statistics icons stay intact.
-local RECORD_ART="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\RecordNotificationEmblems.png"
-local function RecordCell(t,index)
-    if type(index)~="number" or index~=math.floor(index) or index<1 or index>9 then
-        t:SetTexture(nil);return false
+    local panel=CreateFrame("Frame",nil,card);panel:EnableMouse(false)
+    local function Frame(parent,level)
+        local f=CreateFrame("Frame",nil,parent)
+        f:EnableMouse(false);f:SetFrameLevel(parent:GetFrameLevel()+level)
+        return f
     end
-    local x,y=(index-1)%4*128,math.floor((index-1)/4)*128
-    t:SetTexture(RECORD_ART)
-    t:SetTexCoord((x+.5)/512,(x+127.5)/512,(y+.5)/512,(y+127.5)/512)
-    return true
-end
-local recordIcon=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordIcon)
-Position(recordIcon,promotion,49,47,101,101);recordIcon:Hide()
-local recordArrow=promotion:CreateTexture(nil,"OVERLAY");SmoothTexture(recordArrow)
-Position(recordArrow,promotion,263,92,30,30);RecordCell(recordArrow,9);recordArrow:Hide()
-local recordTitle=RankLabel("",21,{.45,.79,1,1},163,40,230,47)
-local recordOld=RankLabel("",21,{1,.79,.38,1},163,88,100,38)
-recordOld:SetJustifyH("RIGHT")
-local recordStage=CreateFrame("Frame",nil,promotion)
-Position(recordStage,promotion,293,88,100,38);recordStage:EnableMouse(false)
-local recordValue=CreateFrame("Frame",nil,recordStage)
-recordValue:SetSize(100,38);recordValue:SetPoint("CENTER",recordStage,"CENTER");recordValue:EnableMouse(false)
-local recordNew=RankLabel("",21,{1,.79,.38,1},0,0,100,38,recordValue)
-recordNew:SetJustifyH("LEFT")
-local recordExtra=RankLabel("",13,C.pale,163,137,230,25)
-for _,entry in ipairs({{recordTitle,230,47},{recordOld,100,38},{recordNew,100,38},{recordExtra,230,25}}) do
-    entry[1]:Hide()
-    if S.ConstrainText then S.ConstrainText(entry[1],entry[2],entry[3],9) end
-end
--- Qualification uses the shared competitive plaque and the existing
--- tournament trophy art, not another toast frame or external asset.
-local qualification=CreateFrame("Frame",nil,promotion);qualification:SetAllPoints(promotion);qualification:Hide()
-local trophy=qualification:CreateTexture(nil,"OVERLAY");SmoothTexture(trophy)
-Position(trophy,qualification,62,54,76,76)
-local bracketLines={}
-for i,rect in ipairs({{31,54,22,2},{31,130,22,2},{51,54,2,78},{52,92,10,2},{137,92,10,2},{146,77,2,32},{147,77,12,2},{147,107,12,2}}) do
-    local t=qualification:CreateTexture(nil,"ARTWORK")
-    t:SetColorTexture(.8,.61,.29,.8);Position(t,qualification,unpack(rect));bracketLines[i]=t
-end
-local qualTitle=RankLabel("",23,C.pale,165,48,230,54)
-local qualRound=RankLabel("",14,C.text,165,112,230,34)
-local rankColors={Aspirant={.76,.53,.32,1},Contender={.77,.81,.86,1},
-    Veteran={.97,.77,.36,1},Duelist={.45,.79,1,1},
-    Master={.58,.81,1,1},Grandmaster={1,.65,.28,1}}
--- Achievement artwork is extracted from the approved rendered concept.
--- Only the art is static. All strings and the achievement icon are live.
-local achievement=CreateFrame("Frame",nil,panel);achievement:SetAllPoints(panel);achievement:Hide()
-local function AchArt(parent,layer,x,y,w,h,ax,ay,aw,ah)
-    local t=parent:CreateTexture(nil,layer);t:SetTexture(ACHIEVEMENT_ART);SmoothTexture(t)
-    t:SetTexCoord((ax+.5)/1024,(ax+aw-.5)/1024,(ay+.5)/512,(ay+ah-.5)/512)
-    Position(t,parent,x,y,w,h);return t
-end
-local achGlow=AchArt(achievement,"BACKGROUND",77,-36,256,58,400,300,512,116)
-local achBody=AchArt(achievement,"ARTWORK",0,0,WIDTH,ACH_BODY,8,8,820,280)
-local achConnector=AchArt(card,"ARTWORK",122,ACH_BODY-ACH_OVERLAP,166,ACH_CONNECTOR,8,300,332,103)
-achConnector:Hide();achGlow:SetAlpha(0)
-local achIcon=achievement:CreateTexture(nil,"OVERLAY");SmoothTexture(achIcon)
-Position(achIcon,achievement,11,35,96,96)
-local function AchLabel(value,size,color,x,y,w,h)
-    local t=ns.NotificationContent.BindText(S.Text(achievement,value,size,color),value);t:SetJustifyH("CENTER")
-    Position(t,achievement,x,y,w,h)
-    if S.ConstrainText then S.ConstrainText(t,w,h,8) end
-    return t
-end
-local achCategory=AchLabel("ACHIEVEMENT UNLOCKED",13,C.pale,71,13,268,24)
-local achTitle=AchLabel("",22,C.pale,110,49,208,38)
-local achDescription=AchLabel("",12,C.text,110,86,208,40);achDescription:SetWordWrap(true)
--- Align the live labels to the wreath artwork optical center.
-local achPoints=AchLabel("",20,C.pale,326,58,61,28)
-local achPointsLabel=AchLabel("Points",11,C.pale,326,83,61,18)
--- Compact warning: independent alpha plaque, sculpted medallion,
--- connector and close art. No world pixels or sample text are used.
-local warning=CreateFrame("Frame",nil,panel);warning:SetAllPoints(panel);warning:Hide()
-local function WarnArt(parent,layer,x,y,w,h,ax,ay,aw,ah)
-    local t=parent:CreateTexture(nil,layer);t:SetTexture(WARNING_ART);SmoothTexture(t)
-    t:SetTexCoord((ax+.5)/1024,(ax+aw-.5)/1024,(ay+.5)/256,(ay+ah-.5)/256)
-    Position(t,parent,x,y,w,h);return t
-end
-WarnArt(warning,"BACKGROUND",52,5,268,64,4,4,516,128)
-local warningIconStage=CreateFrame("Frame",nil,warning)
-warningIconStage:SetSize(74,70);warningIconStage:SetPoint("CENTER",warning,"TOPLEFT",37,-36)
-warningIconStage:EnableMouse(false)
-WarnArt(warningIconStage,"ARTWORK",0,0,74,70,528,4,148,140)
-local warningConnector=WarnArt(card,"ARTWORK",147,64,26,22,684,4,52,43)
-warningConnector:Hide()
-local function WarnLabel(value,size,color,x,y,w,h)
-    local t=ns.NotificationContent.BindText(S.Text(warning,value,size,color),value);t:SetJustifyH("LEFT")
-    Position(t,warning,x,y,w,h)
-    if S.ConstrainText then S.ConstrainText(t,w,h,8) end
-    return t
-end
-local warningTitle=WarnLabel("",15,{1,.79,.38,1},82,13,207,23)
-local warningDescription=WarnLabel("",12,C.text,82,37,213,23)
-warningDescription:SetWordWrap(true)
-
-local function Button(text,x,w,gold,fn)
-    local b=CreateFrame("Button",nil,panel);Position(b,panel,x,142,w,27)
-    b:RegisterForClicks("LeftButtonUp")
-    local tx=b:CreateTexture(nil,"BACKGROUND");tx:SetAllPoints(b);tx:SetTexture(ART);SmoothTexture(tx)
-    local function Paint()
-        -- Derived from the existing HUD buttons; independent alpha padding
-        -- eliminates the abrupt opaque rectangle around the gold face.
-        local ax=gold and 320 or 8
-        tx:SetTexCoord((ax+.5)/1024,(ax+279.5)/1024,448.5/512,503.5/512)
-        local v=b.down and .74 or b.hover and 1 or .91;tx:SetVertexColor(v,v,v,1)
+    local function Sprite(parent,layer,level)
+        local t=parent:CreateTexture(nil,layer,nil,level or 0)
+        t:SetTexture(ART)
+        if t.SetSnapToPixelGrid and t.SetTexelSnappingBias then t:SetSnapToPixelGrid(false);t:SetTexelSnappingBias(0) end
+        return t
     end
-    local label=ns.NotificationContent.BindText(S.Text(b,text,12,C.text),text);label:SetAllPoints(b);label:SetJustifyH("CENTER")
-    if label.SetJustifyV then label:SetJustifyV("MIDDLE") end
-    b:SetScript("OnEnter",function() b.hover=true;Paint() end)
-    b:SetScript("OnLeave",function() b.hover=false;b.down=false;Paint() end)
-    b:SetScript("OnMouseDown",function() b.down=true;Paint() end)
-    b:SetScript("OnMouseUp",function() b.down=false;Paint() end)
-    b:SetScript("OnClick",fn);Paint();return b
-end
-local updateAction=Button("Get update",62,147,false,function()if actions.open then actions.open()end end)
-local updateDismiss=Button("Remind tomorrow",224,140,true,function()if actions.dismiss then actions.dismiss(true)end end)
-local close=CreateFrame("Button",nil,panel);Position(close,panel,WIDTH-35,12,18,18)
-local closeText=S.Text(close,"×",14,C.pale);closeText:SetAllPoints(close);closeText:SetJustifyH("CENTER")
-close:SetScript("OnClick",function()if actions.dismiss then actions.dismiss(false)end end)
-local function Visible(region,show) if show then region:Show() else region:Hide() end end
-local rankClose=close:CreateTexture(nil,"BACKGROUND")
-rankClose:SetAllPoints(close);rankClose:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelHUDArt.png")
-rankClose:SetTexCoord(372.25/512,395.75/512,205.25/512,228.75/512)
-SmoothTexture(rankClose);rankClose:Hide()
-local warningClose=WarnArt(close,"BACKGROUND",0,0,21,22,744,4,42,44)
-warningClose:Hide()
-local function Ease(v)v=Clamp(v);return v*v*(3-2*v) end
--- Reuse our original DR effect textures. One bounded, mouse-inert layer
--- per existing live/embedded card; no timers, frame allocation during a
--- reveal, global flashes, copied assets or extra animation driver.
-local FX_ROOT="Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"
-local fx=CreateFrame("Frame",nil,panel)
-fx:SetAllPoints(panel);fx:SetFrameLevel(panel:GetFrameLevel()+8);fx:EnableMouse(false)
-if fx.SetClipsChildren then fx:SetClipsChildren(true) end
-local function Effect(asset,sub)
-    local t=fx:CreateTexture(nil,"OVERLAY",nil,sub or 0)
-    t:SetTexture(FX_ROOT..asset);SmoothTexture(t)
-    if t.SetBlendMode then t:SetBlendMode("ADD") end
-    t:Hide();return t
-end
-local charge=Effect("ProfileEffectGlow.tga",0)
-local halo=Effect("BoundaryHalo.tga",1)
-local shock=Effect("BoundaryHalo.tga",2)
-local flash=Effect("ProfileEffectGlow.tga",3)
-local sweep=Effect("ProfileEffectGlow.tga",4)
-local arc=Effect("ProfileEffectArc.tga",4)
-local sparks={}
-for i=1,16 do
-    sparks[i]={texture=Effect("ProfileEffectSpark.tga",5),
-        angle=(i-1)*math.pi*2/16,travel=.75+(i%5)*.065,spin=i%2==0 and 1 or -1}
-end
-fx:Hide()
--- Red Alert is another pose of this same card, not another toast/clock.
--- Thin nested edge bands sit on the existing compact plaque; the text
--- and button regions remain unobstructed. All regions are allocated once.
-local warningAlert=CreateFrame("Frame",nil,warning)
-warningAlert:SetAllPoints(warning);warningAlert:SetFrameLevel(warning:GetFrameLevel()+3)
-warningAlert:EnableMouse(false);warningAlert:Hide()
-local warningBands={}
-for i,thickness in ipairs({7,4,1.5}) do
-    local x,y,w,h=56,7,260,60
-    local band={}
-    for j,rect in ipairs({{x,y,w,thickness},{x,y+h-thickness,w,thickness},
-        {x,y+thickness,thickness,h-thickness*2},{x+w-thickness,y+thickness,thickness,h-thickness*2}}) do
-        local t=warningAlert:CreateTexture(nil,"OVERLAY",nil,i)
-        t:SetColorTexture(1,.055,.025,1);Position(t,warningAlert,unpack(rect));band[j]=t
+    local function Crop(t,x,y,w,h)
+        t:SetTexCoord((x+.5)/2048,(x+w-.5)/2048,(y+.5)/1024,(y+h-.5)/1024)
+        return t
     end
-    warningBands[i]=band
-end
-local function WarningLight()
-    local t=warningAlert:CreateTexture(nil,"OVERLAY",nil,4)
-    t:SetTexture(FX_ROOT.."ProfileEffectGlow.tga");SmoothTexture(t)
-    if t.SetBlendMode then t:SetBlendMode("ADD") end
-    t:Hide();return t
-end
-local warningSweep,warningBurst=WarningLight(),WarningLight()
-local function WarningPose(p)
-    -- Exactly two smooth pulses in the 1.5-second alert, then steady red.
-    -- Reduced motion supplies p=1, so it never pulses or moves.
-    local pulse=math.sin(2*math.pi*p)^2
-    warningAlert:Show()
-    for i,band in ipairs(warningBands) do
-        local base=i==1 and .055 or i==2 and .09 or .24
-        local peak=i==1 and .14 or i==2 and .28 or .66
-        for _,t in ipairs(band) do t:SetAlpha(base+peak*pulse) end
+    local function Cell(t,i)return Crop(t,i%8*256+4,math.floor(i/8)*256+4,248,248)end
+    local function Center(t,parent,w,h,x,y)
+        t:ClearAllPoints();t:SetSize(w,h);t:SetPoint("CENTER",parent,"CENTER",x or 0,y or 0)
     end
-    warningIconStage:SetScale(1-.10*(1-Ease(p/.22)))
-    if p>=1 then warningSweep:Hide();warningBurst:Hide();return end
-    local travel=p*640
-    local x,y,w,h
-    if travel<260 then x,y,w,h=56+travel,9,36,7
-    elseif travel<320 then x,y,w,h=314,7+travel-260,7,24
-    elseif travel<580 then x,y,w,h=316-(travel-320),65,36,7
-    else x,y,w,h=58,67-(travel-580),7,24 end
-    -- Keep the moving light inside the 320 x 72 card, even at corners.
-    x=math.max(w/2,math.min(WARN_WIDTH-w/2,x))
-    y=math.max(h/2,math.min(WARN_BODY-h/2,y))
-    Position(warningSweep,warningAlert,x-w/2,y-h/2,w,h)
-    warningSweep:SetVertexColor(1,.19,.075,1)
-    warningSweep:SetAlpha(.72*math.sin(math.pi*p));warningSweep:Show()
-    Position(warningBurst,warningAlert,4,3,66,66)
-    warningBurst:SetVertexColor(1,.14,.045,1)
-    warningBurst:SetAlpha(.75*pulse);warningBurst:Show()
-end
-local function PlaceEffect(t,x,y,w,h,alpha,r,g,b,rotation)
-    alpha=Clamp(alpha)
-    if alpha<=.002 then t:Hide();return end
-    Position(t,fx,x-w/2,y-h/2,w,h)
-    t:SetVertexColor(r,g,b,1);t:SetAlpha(alpha)
-    if t.SetRotation then t:SetRotation(rotation or 0) end
-    t:Show()
-end
-local function StopFX()
-    warningAlert:Hide();warningSweep:Hide();warningBurst:Hide();warningIconStage:SetScale(1)
-    fx:Hide()
-    for _,t in ipairs({charge,halo,shock,flash,sweep,arc}) do t:Hide() end
-    for _,v in ipairs(sparks) do v.texture:Hide() end
-end
-local function EffectsPose(m,p,level)
-    if level<2 or p>=1 or Settings.Get("reduceMotion") then StopFX();return end
-    local rank=m.kind=="promotion"
-    local record=m.kind=="record"
-    local rare=m.kind=="achievement"
-    local qualified=m.kind=="tournament" and m.advancement
-    if not (rank or record or rare or qualified) then StopFX();return end
-    local x,y,maxRadius=99.5,95.5,70
-    if rare then x,y,maxRadius=59,83,49 elseif qualified then x,y,maxRadius=100,92,60 end
-    local r,g,b=1,.72,.28
-    if rare then
-        local colors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
-        local c=colors[m.achievement.rarity] or colors[1];r,g,b=c[1],c[2],c[3]
-    elseif record then r,g,b=.45,.78,1 end
-    -- Rank milestones alone get the longer, brighter gold transition.
-    local strength=level==3 and 1 or rank and .96 or .82
-    if rank then r,g,b=1,.79,.34 end
-    local impact=qualified and .56 or record and .54 or .44
-    local before=Ease(p/impact)
-    local q=Clamp((p-impact)/(1-impact))
-    local blast=math.max(0,1-q*(rank and (m.placement and 1.40 or 1.65) or 3.1))
-    local pulse=p<impact and 0 or blast*blast
-    local tail=(1-q)^(rank and 1.25 or 2)
-    fx:Show()
-    -- Anticipation: rotating arc and converging sparks around the emblem.
-    local gather=p<impact and before or 0
-    local orbit=p<impact and (1-before)*.36+.64 or 1
-    PlaceEffect(charge,x,y,maxRadius*2,maxRadius*2,
-        strength*(p<impact and (rank and .16+.68*gather or .10+.55*gather) or (rank and .66 or .42)*tail),r,g,b)
-    PlaceEffect(halo,x,y,maxRadius*2*orbit,maxRadius*2*orbit,
-        strength*(p<impact and (rank and .20+.68*gather or .16+.52*gather) or (rank and .54 or .34)*tail),r,g,b,p*math.pi)
-    PlaceEffect(arc,x,y,maxRadius*1.35,maxRadius*1.35,
-        strength*(p<impact and (rank and .92 or .72)*gather or (rank and .38 or .26)*tail),r,g,b,p*math.pi*3)
-    -- Impact: two expanding rings and a short localized core flash.
-    local expansion=Ease(q/(rank and .78 or .58))
-    PlaceEffect(shock,x,y,maxRadius*(.85+1.15*expansion),maxRadius*(.85+1.15*expansion),
-        p>=impact and strength*(1-expansion)*.95 or 0,r,g,b)
-    local flashSize=maxRadius*(rank and (m.placement and 1.95 or 1.78) or 1.45)
-    PlaceEffect(flash,x,y,flashSize,flashSize,pulse*(rank and 1 or .94),1,.91,.65)
-    -- Deterministic sparks converge, then scatter outward. Every coordinate
-    -- stays within the icon lane of its existing card; no off-card debris.
-    for i,sp in ipairs(sparks) do
-        local use=i<=(level==3 and 16 or 12)
-        local angle=sp.angle+sp.spin*(p<impact and before*.8 or .8+q*.5)
-        local radius=p<impact and maxRadius*(.82-.49*before) or maxRadius*(.30+.58*Ease(q))*sp.travel
-        local size=(i%3==0 and 12 or 8)*(p<impact and .65+.35*before or 1-.55*q)
-        local alpha=use and strength*(p<impact and gather*.78 or tail*.98) or 0
-        PlaceEffect(sp.texture,x+math.cos(angle)*radius,y+math.sin(angle)*radius,
-            size,size,alpha,r,g,b,angle)
+    local function Light(parent,layer,level)
+        local t=Crop(Sprite(parent,layer,level),1158,776,240,240)
+        if t.SetBlendMode then t:SetBlendMode("ADD") end
+        return t
     end
-    -- A narrow traveling light accent rather than an unmasked full-card
-    -- flash: record path follows the arrow, other milestones sweep the icon.
-    local sweepSpan=rank and .50 or .38
-    local sweepP=record and Clamp(p/.54) or Clamp((p-impact)/sweepSpan)
-    local activeSweep=record and p<.58 or not record and p>=impact and p<impact+sweepSpan
-    local sweepX=record and (253+49*sweepP) or (x-maxRadius*.5+maxRadius*sweepP)
-    local sweepY=record and 107 or y
-    PlaceEffect(sweep,sweepX,sweepY,record and 42 or rank and 32 or 24,record and 16 or maxRadius*1.32,
-        activeSweep and strength*math.sin(math.pi*sweepP)*(rank and 1 or .85) or 0,1,.94,.76,
-        record and 0 or -.28)
-end
--- Pure timeline pose shared by live and Studio. Text never rolls invented
--- values, and all geometry, alpha and transient effects reset at rest.
-local function Pose(m,p)
-    p=Clamp(p or 1)
-    if Settings.Get("reduceMotion") then p=1 end
-    local level=ns.NotificationContent.Intensity(m)
-    local rank=m.kind=="promotion"
-    local record=m.kind=="record"
-    local rare=m.kind=="achievement" and level>=2
-    local qualified=m.kind=="tournament" and m.advancement
-    local impact=qualified and .56 or record and .54 or .44
-    local reveal=Ease((p-impact)/.22)
-    local finish=Ease((p-.69)/.26)
-    local pop=math.sin(math.pi*Clamp((p-impact)/.30))
-    local oldFade=1-Ease((p-.30)/.18)
-    oldRankArt:SetShown(rank and p<.48)
-    oldRankArt:SetAlpha(rank and oldFade or 0)
-    oldRankArt:SetScale(rank and p<.48 and 1-.10*Ease((p-.20)/.28) or 1)
-    rankArt:SetScale(rank and (1+.13*pop) or 1)
-    rankArt:SetAlpha(rank and reveal or 1)
-    newRank:SetAlpha(rank and reveal or 1)
-    transition:SetAlpha(rank and .45+.55*reveal or 1)
-    ratingGain:SetAlpha(rank and finish or 1)
-    recordArrow:SetAlpha(record and Ease(p/.54) or 1)
-    recordNew:SetAlpha(record and reveal or 1)
-    recordValue:SetScale(record and 1+.12*pop or 1)
-    recordNew:SetTextColor(1,record and .79+.19*pop or .79,record and .38+.46*pop or .38,1)
-    recordExtra:SetAlpha(record and finish or 1)
-    achIcon:SetAlpha(rare and .18+.82*reveal or 1)
-    achDescription:SetAlpha(rare and .30+.70*finish or 1)
-    achPoints:SetAlpha(rare and finish or 1)
-    trophy:SetAlpha(qualified and reveal or 1)
-    qualTitle:SetAlpha(qualified and reveal or 1)
-    qualRound:SetAlpha(qualified and finish or 1)
-    for i,line in ipairs(bracketLines) do
-        local light=Ease((p-(i-1)*.045)/.20)
-        line:SetAlpha(qualified and light or 1)
-        if qualified then
-            local peak=math.sin(math.pi*light)
-            line:SetVertexColor(1,.70+.26*peak,.33+.42*peak,1)
-        end
+    local veil=Sprite(panel,"BACKGROUND",-5)
+    local wash=Light(panel,"BACKGROUND",-4)
+    local edges,glints={},{}
+    for i=1,2 do
+        edges[i]=Crop(Sprite(panel,"BORDER"),8,752+1,1008,94)
+        glints[i]=Light(panel,"ARTWORK",0)
     end
-    if level>=2 then
-        local pulse=math.sin(math.pi*p)
-        if rare then achGlow:SetAlpha(.72+.28*pulse)
-        elseif rank or qualified or record then
-            rankHeaderGlow:SetAlpha(.72+.28*pulse)
-            rankHalo:SetAlpha(.58+.42*pulse)
-        end
+    local wings=Crop(Sprite(panel,"BORDER",1),4,516,1016,218)
+    local icon=Frame(panel,1)
+    local halo=Light(icon,"BACKGROUND",-1)
+    local dial=Cell(Sprite(icon,"ARTWORK",1),0)
+    local mark=Sprite(icon,"ARTWORK",2)
+    local hand=Sprite(icon,"ARTWORK",3)
+    local logo=Sprite(icon,"ARTWORK",3)
+    logo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
+    local oldRankArt=ns.CompetitiveUI.CreateRankEmblem(icon,106,false)
+    local rankArt=ns.CompetitiveUI.CreateRankEmblem(icon,106,false)
+    oldRankArt:SetPoint("CENTER",icon,"CENTER");rankArt:SetPoint("CENTER",icon,"CENTER")
+    local copy=Frame(panel,3)
+    local function Label(size,parent)
+        local f=S.Text(parent or copy,"",size,C.pale)
+        if f.SetShadowOffset then f:SetShadowOffset(1,-1);f:SetShadowColor(.02,.01,.03,1) end
+        if f.SetJustifyV then f:SetJustifyV("MIDDLE") end
+        return f
     end
-    if m.kind=="warning" then
-        if fx:IsShown() then StopFX() end
-        WarningPose(p)
-    else
-        warningAlert:Hide();warningSweep:Hide();warningBurst:Hide();warningIconStage:SetScale(1)
-        EffectsPose(m,p,level)
+    local tag,title,body,reward=Label(12),Label(24),Label(14),Label(15)
+    local arrow=Crop(Sprite(copy,"ARTWORK"),1578,841,184,110)
+    local recordOld,recordNew=Label(15),Label(18)
+    local star=Crop(Sprite(copy,"ARTWORK"),1798,784,224,224)
+    local rewardHit
+    local function Button(text,primary,fn)
+        local b=CreateFrame("Button",nil,panel)
+        b:SetFrameLevel(panel:GetFrameLevel()+6);b:RegisterForClicks("LeftButtonUp")
+        local face=Crop(Sprite(b,"BACKGROUND"),primary and 4 or 516,878,504,129)
+        face:SetAllPoints(b)
+        local label=Content.BindText(S.Text(b,text,14,C.pale),text)
+        label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
+        if S.ConstrainText then S.ConstrainText(label,139,27,9) end
+        b:SetScript("OnEnter",function()face:SetVertexColor(1,1,1)end)
+        b:SetScript("OnLeave",function()face:SetVertexColor(.94,.94,.94)end)
+        b:SetScript("OnMouseDown",function()face:SetVertexColor(.78,.78,.78)end)
+        b:SetScript("OnMouseUp",function()face:SetVertexColor(1,1,1)end)
+        b:SetScript("OnClick",fn)
+        return b
     end
-end
-
--- Visibility is shared by the same live and preview view; leave content and motion separate.
-local function PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament)
-    for _,region in ipairs({ornamentLeft,ornamentRight,emblem,category,heading,description,updateAction,updateDismiss,closeText}) do
-        Visible(region,not rankFrame and not achieved and not warned)
-    end
-    if tournament then Visible(updateAction,false);Visible(updateDismiss,false) end
-    Visible(defaultBackground,not achieved and not warned);Visible(connector,not achieved and not warned)
-    Visible(warning,warned);Visible(warningConnector,warned);Visible(warningClose,warned)
-    Visible(achievement,achieved);Visible(achConnector,achieved)
-    Visible(promotion,rankFrame);Visible(rankClose,rankFrame or achieved)
-    Visible(qualification,qualified);Visible(qualTitle,qualified);Visible(qualRound,qualified)
-    for _,region in ipairs({rankArt,congrats,newRank,transition,ratingGain}) do Visible(region,ranked) end
-    for _,region in ipairs({recordIcon,recordArrow,recordTitle,recordOld,recordNew,recordExtra}) do Visible(region,record) end
-end
-
-local function PaintAdvancement(m,content)
-    ns.AchievementUI.PaintAchievementIcon(trophy,"tourfinal",false,qualification)
-    Position(close,panel,WIDTH-29,8,23,23)
-    rankCategory:SetText(content.Text(m.preview and "PREVIEW: Tournament advancement" or "TOURNAMENT ADVANCEMENT"))
-    qualTitle:SetText(content.Text(m.advancement.label))
-    qualRound:SetText(content.Format("Round %d / %d",m.advancement.round,m.advancement.total))
-    rankHalo:SetVertexColor(1,.73,.28,1)
-    if S.ConstrainText then S.ConstrainText(qualTitle,230,54,12,true);S.ConstrainText(qualRound,230,34,10) end
-end
-local function Paint(m)
-    local content=ns.NotificationContent
-    local record=m.kind=="record"
-    local ranked=m.kind=="promotion"
-    local qualified=m.kind=="tournament" and m.advancement~=nil
-    local rankFrame=ranked or record or qualified
-    local achieved=m.kind=="achievement"
-    local warned=m.kind=="warning"
-    local tournament=m.kind=="tournament"
-    PaintVisibility(record,ranked,qualified,rankFrame,achieved,warned,tournament or m.kind=="progression")
-    if qualified then
-        PaintAdvancement(m,content)
-    elseif record then
-        Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(content.Text(m.preview and "PREVIEW: Personal record" or "NEW PERSONAL RECORD"))
-        RecordCell(recordIcon,m.record.index)
-        recordTitle:SetText(content.Text(m.record.label))
-        local R=ns.PersonalRecords
-        recordOld:SetText(R.Format(m.record.key,m.record.old))
-        recordNew:SetText(R.Format(m.record.key,m.record.new))
-        recordExtra:SetText(m.extra>0 and content.Format(m.extra==1 and "+%d more record" or "+%d more records",m.extra) or "")
-        rankHalo:SetVertexColor(1,.73,.28,1)
-    elseif warned then
-        Position(close,panel,294,9,21,22)
-        warningTitle:SetText(content.Title(m))
-        content.Fit(warningDescription,content.Words(m),213,23,8,true)
-    elseif achieved then
-        Position(close,panel,WIDTH-27,32,19,19)
-        achCategory:SetText(content.Text(m.testTournament and (m.privateTest and "PRIVATE TEST: Achievement" or "LOCAL TEST: Achievement") or m.preview and "PREVIEW: Achievement unlocked" or m.achievement.category=="Challenges" and "CHALLENGE MILESTONE" or "ACHIEVEMENT UNLOCKED"))
-        Visible(achIcon,true);Visible(achDescription,true);Visible(achPoints,true);Visible(achPointsLabel,true)
-        ns.AchievementUI.PaintAchievementIcon(achIcon,m.achievement.id,false,achievement)
-        achTitle:SetText(content.Text(m.achievement.title))
-        content.Fit(achDescription,content.Words(m),208,40,8,true)
-        achPoints:SetText(m.testTournament and content.Text("TEST") or "+"..(m.combinedPoints or m.achievement.points))
-        local rarityColors={{1,.78,.36},{.57,1,.43},{.39,.70,1},{.80,.48,1},{1,.67,.22}}
-        local color=rarityColors[m.achievement.rarity] or rarityColors[1]
-        achGlow:SetVertexColor(color[1],color[2],color[3],1)
-    elseif ranked then
-        Position(close,panel,WIDTH-29,8,23,23)
-        rankCategory:SetText(content.Text(m.placement and (m.preview and "PREVIEW: First rank" or "FIRST RANK EARNED") or m.preview and "PREVIEW: Rank promotion" or "RANK PROMOTION"))
-        rankArt.Paint(m.newRank);oldRankArt.Paint(m.oldRank)
-        newRank:SetText(content.Text(m.newRank.label))
-        local color=rankColors[m.newRank.name] or C.pale
-        newRank:SetTextColor(unpack(color))
-        rankHalo:SetVertexColor(color[1],color[2],color[3],1)
-        transition:SetText(content.Format("%s > %s",content.Text(m.oldRank.label),content.Text(m.newRank.label)))
-        congrats:SetText(content.Text(m.rankContext or "Congratulations!"))
-        ratingGain:SetText(content.RatingText(m))
-        if S.ConstrainText then S.ConstrainText(congrats,222,24,9);S.ConstrainText(ratingGain,232,25,9) end
-    else
-        Position(close,panel,WIDTH-35,12,18,18)
-        category:SetText(content.Text(m.kind=="progression" and "Duel Level 3" or tournament and (m.productionTournament and "Tournament" or m.privateTest and "PRIVATE TEST: Tournament" or "LOCAL TEST: Tournament") or m.preview and "PREVIEW: Addon update" or "Addon update"))
-        heading:SetText(content.Title(m))
-        content.Fit(description,content.Words(m),264,56,9,true)
-    end
-    if panel.rewardHit then panel.rewardHit:SetShown(achieved and content.Destination(m,true)~=nil and m.rewardTarget~=nil) end
-    Pose(m,1)
-end
-
+    local updateAction=Button("Get update",true,function()if actions.open then actions.open()end end)
+    local updateDismiss=Button("Remind tomorrow",false,function()if actions.dismiss then actions.dismiss(true)end end)
+    local close=CreateFrame("Button",nil,panel);close:SetFrameLevel(panel:GetFrameLevel()+6)
+    local closeText=S.Text(close,"×",18,C.pale);closeText:SetAllPoints(close);closeText:SetJustifyH("CENTER")
+    close:SetScript("OnClick",function()if actions.dismiss then actions.dismiss(false)end end)
     if actions.interactive then
         if ns.InterfaceAudio then
-            ns.InterfaceAudio.Bind(updateAction)
-            ns.InterfaceAudio.Bind(updateDismiss,"close")
-            ns.InterfaceAudio.Bind(close,"close")
+            ns.InterfaceAudio.Bind(updateAction);ns.InterfaceAudio.Bind(updateDismiss,"close");ns.InterfaceAudio.Bind(close,"close")
         end
-        panel.rewardHit=CreateFrame("Button",nil,achievement)
-        panel.rewardHit:SetAllPoints(achDescription)
-        panel.rewardHit:RegisterForClicks("LeftButtonUp")
-        panel.rewardHit:SetScript("OnClick",function()if actions.reward then actions.reward()end end)
-        panel.rewardHit:Hide()
-        if ns.Tooltips then ns.Tooltips.Bind(panel.rewardHit,function()return {title=ns.NotificationContent.Text("Unlocked reward"),detail=ns.NotificationContent.Text("Click to open your reward collection."),outsideWindow=true}end) end
-        actions.hoverTargets={panel.rewardHit,updateAction,updateDismiss,close}
+        rewardHit=CreateFrame("Button",nil,panel);rewardHit:SetFrameLevel(panel:GetFrameLevel()+6)
+        rewardHit:SetAllPoints(body);rewardHit:RegisterForClicks("LeftButtonUp")
+        rewardHit:SetScript("OnClick",function()if actions.reward then actions.reward()end end)
+        rewardHit:Hide()
+        if ns.Tooltips then ns.Tooltips.Bind(rewardHit,function()return {title=Content.Text("Unlocked reward"),detail=Content.Text("Click to open your reward collection."),outsideWindow=true}end) end
+        actions.hoverTargets={rewardHit,updateAction,updateDismiss,close}
     else
         for _,button in ipairs({updateAction,updateDismiss,close}) do button:EnableMouse(false) end
     end
-    return {panel=panel,connector=connector,glow=glow,rankHeaderGlow=rankHeaderGlow,rankHalo=rankHalo,achGlow=achGlow,achConnector=achConnector,warningConnector=warningConnector,Paint=Paint,Pose=Pose,StopFX=StopFX}
+    local fx=Frame(panel,2);fx:SetAllPoints(panel)
+    local function Effect(file)
+        local t=fx:CreateTexture(nil,"ARTWORK")
+        t:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\"..file)
+        if t.SetBlendMode then t:SetBlendMode("ADD") end
+        t:Hide();return t
+    end
+    local shock=Effect("BoundaryHalo.tga")
+    local arc=Effect("ProfileEffectArc.tga")
+    local flash=Effect("ProfileEffectGlow.tga")
+    local rays={Light(fx,"ARTWORK"),Light(fx,"ARTWORK")}
+    local sparks={}
+    for i=1,16 do
+        local a=i*2.399963
+        local t=Effect("ProfileEffectSpark.tga")
+        sparks[i]={t=t,x=math.cos(a),y=math.sin(a),phase=i*17%23/23,drift=i*29%37/37}
+    end
+    local w,h,cap,size,cx,cy,free,cell,hot,bright,tw,tx,ty,wingWidth
+    local function StopFX()
+        fx:Hide();flash:Hide();arc:Hide();shock:Hide()
+        for _,t in ipairs(rays) do t:Hide() end
+        for _,s in ipairs(sparks) do s.t:Hide() end
+    end
+    local function Spot(t,x,y,width,height,a)
+        if a<.002 then t:Hide();return end
+        Position(t,panel,x-width*.5,y-height*.5,width,height);t:SetAlpha(Clamp(a));t:Show()
+    end
+    local function EffectsPose(m,p,level)
+        if p>=1 or Settings.Get("reduceMotion") then StopFX();return end
+        local alarm=m.kind=="warning"
+        local u=Clamp(p*2.4)
+        local travel=1-(1-u)^3
+        local power=level==3 and 1 or level==2 and .85 or .62
+        fx:Show()
+        local pulse=math.sin(2*math.pi*p)^2
+        local r=size*(.81+travel*(level==3 and 1.15 or .79))
+        Spot(shock,cx,cy,r,r,alarm and pulse*.88 or (1-u)^2*power)
+        Spot(flash,cx,cy,w*.7,15,math.max(0,1-math.abs(u-.24)*4)*power)
+        if arc.SetRotation then arc:SetRotation(p*4.8) end
+        Spot(arc,cx,cy,size*1.14,size*1.14,level>=2 and math.sin(math.pi*p)*.68 or 0)
+        for i,t in ipairs(rays) do Spot(t,w*(.5+(i==1 and -1 or 1)*.43*travel),cap,98,6,math.sin(u*math.pi)) end
+        local n=level==3 and 16 or 12
+        if level<2 then n=alarm and 6 or 5 end
+        for i,s in ipairs(sparks) do
+            if i>n then s.t:Hide() else
+                local k=Clamp((p-s.phase*.21)/(.79+s.phase*.18))
+                local d=1-(1-k)^3
+                local radius=size*(.32+d*(.22+s.drift*.52))
+                local x,y=cx+radius*s.x,cy+radius*s.y-24*k*k
+                if i%3==0 then x=w*(.12+.76*s.drift);y=cap+(h-cap)*(.9-.64*s.phase)-k*57
+                elseif m.record then x=cx+114*k-44*s.drift;y=cy+46*s.y end
+                local a=math.sin(math.pi*k)^.65*(.72+.28*math.sin(19*p+i))
+                local len=(i%4==0 and 24 or i%3==0 and 15 or 8)*(.65+.45*a)
+                Spot(s.t,x,y,len,len,a*power)
+            end
+        end
+    end
+    local function Tint(t,c)t:SetVertexColor(c[1],c[2],c[3],1)end
+    local function Ease(t)return 1-(1-Clamp(t))^3 end
+    local function Pose(m,p)
+        if not w then return end
+        if Settings.Get("reduceMotion") then p=1 end
+        local level=Content.Intensity(m)
+        if m.title=="Tournament complete" or m.kind=="progression" then level=3 end
+        local bloom=Ease(p*(m.kind=="promotion" and 4 or 2.7))
+        local beat=math.sin(math.pi*bloom)
+        local reveal=Ease((p-.11)*3)
+        local scale=.82+.18*bloom+.16*beat
+        local r=size*scale
+        Center(dial,icon,r*.92,r*.92)
+        if dial.SetRotation then dial:SetRotation(.7*(1-bloom)) end
+        Center(halo,icon,r*1.86,r*1.86)
+        halo:SetAlpha(.38+beat*.29)
+        if cell then
+            local d=r*(cell==13 and .78 or .70)
+            Center(mark,icon,d,d)
+            if cell==2 or cell==5 then
+                Center(hand,icon,d,d,0,cell==5 and -d*.14*(1-bloom) or 0)
+                if hand.SetRotation then hand:SetRotation(cell==2 and (1-bloom)*4.7 or 0) end
+            end
+        elseif m.kind=="promotion" then
+            local old=not m.placement and reveal<1
+            oldRankArt:SetShown(old)
+            if old then oldRankArt:SetAlpha(1-reveal) end
+            rankArt:SetAlpha(m.placement and 1 or reveal)
+            rankArt:SetScale(.93+.07*bloom+.12*math.sin(math.pi*reveal))
+        else Center(logo,icon,r*.61,r*.61) end
+        if wingWidth then
+            local span=wingWidth*(.1+.9*bloom+.045*beat)
+            Position(wings,panel,(w-span)*.5,cap-span*45/420,span,span*90/420)
+            wings:SetAlpha(bloom)
+        end
+        local rise=Ease(p*3.5)
+        copy:ClearAllPoints();copy:SetPoint("TOPLEFT",panel,"TOPLEFT",tx,-ty-6*(1-rise))
+        title:SetAlpha(.62+.38*rise);body:SetAlpha(.43+.57*reveal)
+        reward:SetAlpha(Ease((p-.18)*3));star:SetAlpha(reward:GetAlpha())
+        if m.record then
+            arrow:SetAlpha(bloom);recordNew:SetAlpha(reveal)
+            recordNew:SetTextColor(bright[1],bright[2],bright[3],1)
+        end
+        for i,t in ipairs(glints) do
+            local x=w*(.5+(i==1 and -1 or 1)*.41)
+            Spot(t,x,cap,112,6,.45+beat*.55)
+        end
+        EffectsPose(m,p,level)
+    end
+    local rule,mirror=Light(copy,"ARTWORK"),Light(copy,"ARTWORK")
+    local function Line(f,words,y,height,pt,color,wrap,x,width,justify)
+        width=width or tw
+        Position(f,copy,x or 0,y,width,height)
+        f:SetJustifyH(justify or (free and "CENTER" or "LEFT"))
+        f:SetWordWrap(wrap==true)
+        if S.ResizeText then S.ResizeText(f,pt) end
+        f:SetTextColor(color[1],color[2],color[3],1)
+        Content.Fit(f,type(words)=="table" and words or {words},width,height,math.max(9,math.floor(pt*.62)),wrap)
+    end
+    local accents={wash,halo,arc,shock,flash,rule,mirror,edges[1],edges[2]}
+    local highlights={star,arrow,hand,dial,rays[1],rays[2],glints[1],glints[2],wings}
+    local function ApplyPalette(hue)
+        hot,bright=hues[hue][1],hues[hue][2]
+        for _,t in ipairs(accents) do Tint(t,hot) end
+        for _,t in ipairs(highlights) do Tint(t,bright) end
+        for _,s in ipairs(sparks) do Tint(s.t,bright) end
+    end
+    local function PaintArt(m,detached)
+        free=detached==true
+        w,h,cap,size=Dimensions(m,free)
+        local hue,category,name
+        cell,hue,category,name=Identity(m)
+        ApplyPalette(hue)
+        local compact=size==81 or size==99
+        local rank=m.kind=="promotion"
+        local update=not m.kind
+        card:SetSize(w,h);Position(panel,card,0,0,w,h)
+        Crop(veil,free and 1540 or 1028,516,504,248)
+        Position(veil,panel,0,cap,w,h-cap)
+        cx=free and w*.5 or 31+size*.5
+        cy=free and cap-(compact and 11 or 18) or update and 62 or h*.5
+        Position(icon,panel,cx-size*.5,cy-size*.5,size,size)
+        Position(wash,panel,cx-145,cy-85,290,170);wash:SetAlpha(.29)
+        for i,t in ipairs(edges) do
+            Position(t,panel,w*.01,(i==1 and cap or h)-12,w*.98,24)
+        end
+        wingWidth=free and m.kind~="warning" and m.kind~="instance" and (compact and 320 or 420) or nil
+        wings:SetShown(wingWidth~=nil)
+        mark:SetShown(cell~=nil);logo:SetShown(update)
+        dial:SetShown(not rank);hand:SetShown(cell==2 or cell==5)
+        if cell then Cell(mark,cell);Tint(mark,cell==13 and {1,1,1} or bright) end
+        if cell==2 or cell==5 then Cell(hand,cell==2 and 14 or 15) end
+        oldRankArt:Hide();rankArt:SetShown(rank)
+        if rank then
+            local d=size*1.07
+            rankArt:SetSize(d,d);oldRankArt:SetSize(d,d)
+            rankArt.Paint(m.newRank);oldRankArt.Paint(m.oldRank)
+        end
+        return category,name,compact,rank,update
+    end
+    local function Paint(m,detached)
+        local category,name,compact,rank,update=PaintArt(m,detached)
+        local record=m.record~=nil
+        local words=Content.Words(m)
+        local bonus
+        if rank then
+            words=m.placement and Content.Text(m.rankContext or "Congratulations!") or
+                Content.Format("%s > %s",Content.Text(m.oldRank.label),Content.Text(m.newRank.label))
+            bonus=Content.RatingText(m)
+        elseif m.advancement then
+            words=Content.Format("Round %d / %d",m.advancement.round,m.advancement.total)
+        elseif m.achievement then
+            bonus=m.testTournament and Content.Text("TEST") or "+"..(m.combinedPoints or m.achievement.points).." "..Content.Text("Achievement Points")
+        elseif record and (m.extra or 0)>0 then
+            bonus=Content.Format(m.extra==1 and "+%d more record" or "+%d more records",m.extra)
+        end
+        tx=free and 63 or 31+size+15
+        tw=free and w-126 or w-tx-41
+        ty=free and cap+(compact and 39 or 51) or update and 10 or compact and 15 or bonus and 16 or 24
+        Position(copy,panel,tx,ty,tw,h-ty)
+        local heading=free and not compact and 44 or 32
+        local textY=20+heading
+        local lines=free and not compact and 44 or 40
+        Line(tag,string.upper(Content.Text(category)),0,18,free and 13 or 12,bright)
+        local len=tag.GetStringWidth and tag:GetStringWidth() or tw
+        local dash=math.min(62,(tw-len)*(free and .5 or 1)-7)
+        rule:SetShown(dash>8);mirror:SetShown(free and dash>8)
+        if dash>8 then
+            local x=free and (tw-len)*.5 or 0
+            Position(rule,copy,x+len+5,8,dash,2)
+            if free then Position(mirror,copy,x-5-dash,8,dash,2) end
+        end
+        Line(title,m.version and Content.Title(m) or Content.Text(name),19,heading,free and (compact and 29 or 34) or compact and 23 or 25,parchment)
+        body:SetShown(not record)
+        recordOld:SetShown(record);recordNew:SetShown(record);arrow:SetShown(record)
+        if record then
+            local x=free and tw*.5 or tw*.44
+            local R=ns.PersonalRecords
+            Line(recordOld,R.Format(m.record.key,m.record.old),textY,lines,free and 20 or 17,C.pale,false,0,x-23,"RIGHT")
+            Position(arrow,copy,x-15,textY+lines*.5-9,30,18)
+            Line(recordNew,R.Format(m.record.key,m.record.new),textY,lines,free and 23 or 20,bright,false,x+23,tw-x-23,"LEFT")
+        else
+            Line(body,words,textY,lines,free and not compact and 16 or 14,ivory,true)
+        end
+        reward:SetShown(bonus~=nil);star:SetShown(bonus~=nil)
+        if bonus then
+            local y=textY+lines
+            Line(reward,bonus,y,22,free and 17 or 15,bright,false,free and 0 or 20,tw-20)
+            local length=reward.GetStringWidth and reward:GetStringWidth() or tw-20
+            Position(star,copy,free and (tw-length)*.5-29 or 0,y+3,16,16)
+        end
+        if rewardHit then rewardHit:SetShown(m.achievement~=nil and Content.Destination(m,true)~=nil and m.rewardTarget~=nil) end
+        updateAction:SetShown(update);updateDismiss:SetShown(update)
+        if update then
+            Position(updateAction,panel,w*.5-158,h-53,154,34)
+            Position(updateDismiss,panel,w*.5+4,h-53,154,34)
+        end
+        Position(close,panel,w-(free and 103 or 53),cap+5,28,28);close:SetShown(not actions.passive)
+        Pose(m,1)
+    end
+    return {panel=panel,Paint=Paint,Pose=Pose,StopFX=StopFX,Detached=function()return free end}
 end
 local liveActions={interactive=true}
 local liveView=NewNotificationView(card,liveActions)
-local panel,connector,glow,rankHeaderGlow,rankHalo,achGlow,achConnector,warningConnector,Paint=liveView.panel,liveView.connector,liveView.glow,liveView.rankHeaderGlow,liveView.rankHalo,liveView.achGlow,liveView.achConnector,liveView.warningConnector,liveView.Paint
+local panel,Paint=liveView.panel,liveView.Paint
 local current,closing,shownSound,animationKey
 local queue,seen={},{}
 local ready,loginDone=false,false
@@ -570,7 +426,7 @@ lifetime.track=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,3)
 lifetime.fill=lifetime.layer:CreateTexture(nil,"OVERLAY",nil,4)
 lifetime.track:SetColorTexture(.13,.095,.055,.78);lifetime.fill:SetColorTexture(.86,.64,.29,.88)
 lifetime.track:Hide();lifetime.fill:Hide()
-local rankGlowKey,promotionCelebrated
+local rankGlowKey,celebrated
 local lastSound,lastWarning,lastPreviewSound=-math.huge,-math.huge,-math.huge
 local function Plain(fn,...)
     if type(fn)~="function" then return nil end
@@ -581,7 +437,12 @@ local function Plain(fn,...)
     end
     return v
 end
+local function Detached()
+    return ns.NotificationLayout and ns.NotificationLayout.Detached() or false
+end
+function N.LayoutSize()return WIDTH,BODY end
 local function HUDVisible()
+    if Detached() then return true end
     local hud=ns.DuelHUD and ns.DuelHUD.GetNotificationAnchor()
     return hud and hud:IsShown() and (not hud.IsVisible or hud:IsVisible())
 end
@@ -592,6 +453,7 @@ local function Enabled()
     return Settings.Get("notificationEnabled") and (HUDVisible() or TemporarilyHidden())
 end
 local function Blocked()
+    if ns.EditMode and ns.EditMode.IsActive and ns.EditMode.IsActive() then return true end
     if TemporarilyHidden() or not ns.Client.IsSupported() then return true end
     if type(InCombatLockdown)=="function" and Plain(InCombatLockdown)~=false then return true end
     if type(IsInInstance)=="function" and Plain(IsInInstance)~=false then return true end
@@ -621,9 +483,10 @@ end
 -- Match the existing live kinds and sample-state aliases. Each category
 -- has its own sound preference; defaults retain the original artwork timing.
 local function NotificationKind(state)
-    if state=="promotion" or state=="placement" then return "promotion" end
+    if state=="promotion" or state=="placement" or state=="rankup" then return "promotion" end
     if state=="achievement" or state=="legendary" then return "achievement" end
-    if state=="tournament" or state=="advancement" then return "tournament" end
+    if state=="tournament" or state=="advancement" or state=="ready" then return "tournament" end
+    if state=="outside" then return "warning" end
     if state=="warning" or state=="record" then return state end
     return "update"
 end
@@ -699,45 +562,90 @@ local function Play(retried)
     end
 end
 local offset=0
-local function Place()
-    local hud=ns.DuelHUD and ns.DuelHUD.GetNotificationAnchor()
-    local scale=ns.DuelHUD and ns.DuelHUD.GetNotificationScale() or (hud and hud:GetScale() or 1)
-    card:SetScale(scale)
-    local factor=card:GetEffectiveScale()/UIParent:GetEffectiveScale()
-    local below=false
-    local isAch=current and current.kind=="achievement"
-    local isWarning=current and current.kind=="warning"
-    local width=isWarning and WARN_WIDTH or WIDTH
-    local body=isWarning and WARN_BODY or isAch and ACH_BODY or BODY
-    local extension=isWarning and WARN_EXTENSION or isAch and ACH_CONNECTOR-ACH_OVERLAP or CONNECTOR
-    card:SetSize(width,body+extension);panel:SetSize(width,body)
-    if not HUDVisible() or not hud:GetTop() or not hud:GetBottom() then return false end
-    local hf=hud:GetEffectiveScale()/UIParent:GetEffectiveScale()
-    local top=hud:GetTop()*hf
-    below=ns.DuelHUD.IsTournamentHUDActive() or (UIParent:GetHeight()-top<(body+extension+8)*factor and hud:GetBottom()*hf>(body+extension+8)*factor)
-    card:ClearAllPoints()
-    if below then card:SetPoint("TOP",hud,"BOTTOM",0,-2+offset)
-    else card:SetPoint("BOTTOM",hud,"TOP",0,2-offset) end
-    panel:ClearAllPoints()
-    panel:SetPoint("TOPLEFT",card,"TOPLEFT",0,below and -extension or 0)
-    local inset=isWarning and 82 or isAch and 113 or 36
-    lifetime.span=math.max(1,width-inset-22)
-    Position(lifetime.track,panel,inset,body-(isWarning and 9 or 12),lifetime.span,2)
+-- Compare the two connected positions only on arrival or an explicit
+-- relayout. Never inspect chat contents or change Blizzard frame anchors.
+local obstacles={"ChatFrame1","ChatFrame2","ChatFrame3","ChatFrame4","ChatFrame5",
+    "ChatFrame6","ChatFrame7","ChatFrame8","ChatFrame9","ChatFrame10","MainMenuBar",
+    "MainActionBar","MultiBarBottomLeft","MultiBarBottomRight","MultiBarLeft",
+    "MultiBarRight","MultiBar5","MultiBar6","MultiBar7","PetActionBar","StanceBar"}
+local function PreferBelow(hud,hf,w,h)
+    local top,bottom=hud:GetTop()*hf,hud:GetBottom()*hf
+    local up,down=UIParent:GetHeight()-top,bottom
+    local prefer=ns.DuelHUD.IsTournamentHUDActive()
+    if up+.01<h+8 or down+.01<h+8 then
+        if up~=down then return down>up end
+        return prefer
+    end
+    local x=Plain(hud.GetCenter,hud)
+    if type(x)~="number" then return prefer end
+    local left=math.max(0,math.min(UIParent:GetWidth()-w,x*hf-w/2))
+    local above,below=0,0
+    for _,key in ipairs(obstacles) do
+        local f=_G[key]
+        if type(f)=="table" and (not f.IsForbidden or Plain(f.IsForbidden,f)==false) and Plain(f.IsVisible,f) then
+            local scale=Plain(f.GetEffectiveScale,f)
+            local l,r=Plain(f.GetLeft,f),Plain(f.GetRight,f)
+            local b,t=Plain(f.GetBottom,f),Plain(f.GetTop,f)
+            if type(scale)=="number" and type(l)=="number" and type(r)=="number"
+                and type(b)=="number" and type(t)=="number" then
+                scale=scale/UIParent:GetEffectiveScale()
+                local span=math.max(0,math.min(left+w,r*scale+6)-math.max(left,l*scale-6))
+                b,t=b*scale-6,t*scale+6
+                above=above+span*math.max(0,math.min(top+h+2,t)-math.max(top+2,b))
+                below=below+span*math.max(0,math.min(bottom-2,t)-math.max(bottom-h-2,b))
+            end
+        end
+    end
+    -- A chat margin touching a corner must not reverse the entire stack.
+    -- Preserve the existing fallback for a genuinely obstructed upper lane.
+    if not prefer and above-below<w*h*.5 then return false end
+    if above==below then return prefer end
+    return below<above
+end
+local below
+local function Place(animate,resizing)
+    local detached=Detached()
+    local width,body=Dimensions(current,detached)
+    if liveView.Detached()~=detached then Paint(current,detached) end
+    if detached then
+        local x,y,scale=ns.NotificationLayout.Get()
+        local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+        x,y,scale=Settings.ClampVisualLayout(x,y,scale,w,h,WIDTH,BODY)
+        if not x then return false end
+        scale=scale*DETACHED_SCALE
+        below=false
+        card:SetScale(scale);card:ClearAllPoints()
+        card:SetPoint("CENTER",UIParent,"BOTTOMLEFT",w*x/scale,h*y/scale-offset)
+    else
+        local hud=ns.DuelHUD and ns.DuelHUD.GetNotificationAnchor()
+        if not HUDVisible() or not hud:GetTop() or not hud:GetBottom() then return false end
+        local scale=ATTACHED_SCALE*(ns.DuelHUD.GetNotificationScale and ns.DuelHUD.GetNotificationScale() or hud:GetScale())
+        local hf=hud:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        local room=UIParent:GetHeight()-hud:GetTop()*hf-8
+        -- Allow a modest size adjustment near the top edge before flipping.
+        if not ns.DuelHUD.IsTournamentHUDActive() and room>=body*scale*.8 then
+            scale=math.min(scale,room/body)
+        end
+        card:SetScale(scale)
+        local factor=card:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        if not animate then
+            if resizing and not ns.DuelHUD.IsTournamentHUDActive() then
+                below=room+0.01<body*factor and hud:GetBottom()*hf>room+8
+            else below=PreferBelow(hud,hf,width*factor,body*factor) end
+        end
+        card:ClearAllPoints()
+        if below then card:SetPoint("TOP",hud,"BOTTOM",0,-2+offset)
+        else card:SetPoint("BOTTOM",hud,"TOP",0,2-offset) end
+    end
+    local inset=math.floor(width*.2)
+    lifetime.span=width-inset*2
+    Position(lifetime.track,panel,inset,body-8,lifetime.span,2)
     lifetime.fill:ClearAllPoints();lifetime.fill:SetPoint("TOPLEFT",lifetime.track,"TOPLEFT")
-    if isAch then
-        Position(achConnector,card,122,below and 0 or body-ACH_OVERLAP,166,ACH_CONNECTOR)
-        achConnector:SetTexCoord(8.5/1024,339.5/1024,(below and 402.5 or 300.5)/512,(below and 300.5 or 402.5)/512)
-    end
-    if isWarning then
-        Position(warningConnector,card,147,below and 0 or body-8,26,22)
-        warningConnector:SetTexCoord(684.5/1024,735.5/1024,(below and 46.5 or 4.5)/256,(below and 4.5 or 46.5)/256)
-    end
-    Position(connector,card,0,below and 0 or BODY,WIDTH,CONNECTOR)
-    if below then connector:SetTexCoord(8.5/1024,799.5/1024,437.5/512,372.5/512)
-    else connector:SetTexCoord(8.5/1024,799.5/1024,372.5/512,437.5/512) end
     return true
 end
-function N.Reanchor() if card:IsShown() then Place() end end
+function N.Reanchor(resizing)
+    if card:IsShown() and not (resizing and Detached()) then Place(false,resizing) end
+end
 local function StopAnimation()
     if animationKey then M.Stop(animationKey);animationKey=nil end
 end
@@ -748,13 +656,7 @@ local function Animate(from,to,duration,done)
     local function Apply(_,v)
         if animationKey~=key then return end
         offset=(1-v)*18;card:SetAlpha(v)
-        if current and (current.kind=="promotion" or current.kind=="record" or current.advancement) then
-            glow:SetAlpha(0);rankHeaderGlow:SetAlpha(v*.82);rankHalo:SetAlpha(v*.68)
-        elseif current and current.kind=="achievement" then
-            glow:SetAlpha(0);achGlow:SetAlpha(v*.85)
-        elseif current and current.kind=="warning" then glow:SetAlpha(0)
-        else glow:SetAlpha(v*.85) end
-        Place()
+        Place(true)
         if v==to then animationKey=nil;if done then done() end end
     end
     Apply(key,from)
@@ -793,7 +695,7 @@ local function StopRankGlow(skipPose)
 end
 local function Clear(completed,failed)
     local wasStudio=current and current.studioPreview
-    CancelExpiry(false);lifetime.hovered=nil;StopRankGlow(failed);promotionCelebrated=nil
+    CancelExpiry(false);lifetime.hovered=nil;StopRankGlow(failed);celebrated=nil
     StopAnimation();StopAudio();card:Hide()
     current,closing,shownSound=nil,false,false;offset=0;lifetime.soundDuration=nil
     if wasStudio and ns.OptionsPreview then
@@ -903,6 +805,7 @@ if ns.Tooltips then ns.Tooltips.Bind(card,function()return ns.NotificationConten
 local function CelebrationDuration(m)
     if m.kind=="promotion" then return m.placement and 4 or 3 end
     if m.kind=="warning" then return 1.5 end
+    if m.kind=="progression" or m.title=="Tournament complete" then return 2.2 end
     local level=ns.NotificationContent.Intensity(m)
     return level==3 and 2.2 or level==2 and 1.8 or .95
 end
@@ -912,7 +815,6 @@ local function Celebrate()
     if not m then return end
     if Settings.Get("reduceMotion") then liveView.Pose(m,1);return end
     local key={};rankGlowKey=key
-    local level=ns.NotificationContent.Intensity(m)
     -- Shared Motion still owns the tween; use elapsed time for cinematic
     -- beats rather than easing the entire clock and compressing the impact.
     local duration=CelebrationDuration(m)
@@ -923,26 +825,21 @@ local function Celebrate()
         local now=Plain(GetTime)
         local p=v==1 and 1 or type(now)=="number" and type(started)=="number" and Clamp((now-started)/duration) or v
         liveView.Pose(m,p)
-        if level==1 and m.kind=="achievement" then achGlow:SetAlpha(.72+.28*(1-v)) end
         if v==1 then rankGlowKey=nil end
     end,"Notification Effects",function()if current==m then AnimationFailed()end end)
 end
 local function ShowCurrent()
     if not current or card:IsShown() then return end
-    Paint(current);offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
+    Paint(current,Detached());offset=18;if not Place() then return end;card:SetAlpha(0);card:Show()
     if not current.preview and not current.boundaryCycle and not Retired(current.id,true) then seen[current.id]=true end
-    local isPromotion=current.kind=="promotion" or current.kind=="achievement" or current.kind=="record" or current.advancement~=nil or current.kind=="warning"
-    local firstAppearance=not promotionCelebrated
-    if isPromotion then
-        promotionCelebrated=true
-        if firstAppearance and (ns.NotificationContent.Intensity(current)>=2 or current.kind=="warning") then liveView.Pose(current,0) end
-    end
-    -- The shared entrance owns the glow until complete; celebration owns
-    -- it only afterwards and never replays on a combat resume.
-    if Animate(0,1,.32,isPromotion and firstAppearance and Celebrate or nil)==false then return end
+    local firstAppearance=not celebrated
+    celebrated=true
+    if firstAppearance then liveView.Pose(current,0) end
+    -- A paused alert resumes at rest, without another burst or sound.
+    if Animate(0,1,.32,firstAppearance and Celebrate or nil)==false then return end
     if not current then return end
     Play()
-    if isPromotion or current.kind=="progression" or current.kind=="warning" or current.kind=="tournament" or current.studioPreview then StartExpiry() end
+    if current.kind or current.studioPreview then StartExpiry() end
 end
 local function Snoozed(m)
     local now=Plain(GetServerTime)
@@ -981,6 +878,10 @@ local function WantsNotice(kind)
     return kind~="achievement" or Settings.Get("achievementNotices")~=false
 end
 local function EligibleMessage(m)
+    if m.kind=="record" and m.record and ns.DuelEnding and ns.DuelEnding.Celebrated(m.id,m.record.key) then
+        if not m.alternate then return false end
+        m.record,m.alternate,m.extra=m.alternate,nil,m.extra-1
+    end
     return (m.preview or not seen[m.id]) and not Snoozed(m)
         and WantsNotice(m.kind)
 end
@@ -988,13 +889,13 @@ end
 -- Preserve the exact remaining lifetime and sound/celebration flags.
 local function HoldCurrent(slot)
     lifetime[slot or "held"]={message=current,remaining=lifetime.remaining,total=lifetime.total,
-        sound=shownSound,soundDuration=lifetime.soundDuration,celebrated=promotionCelebrated}
+        sound=shownSound,soundDuration=lifetime.soundDuration,celebrated=celebrated}
     Clear()
 end
 local function RestoreHeld(slot)
     local h=lifetime[slot];lifetime[slot]=nil
     if h and not Snoozed(h.message) and WantsNotice(h.message.kind) then
-        current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
+        current=h.message;shownSound=h.sound;celebrated=h.celebrated
         lifetime.soundDuration=h.soundDuration
         lifetime.remaining=h.remaining;lifetime.total=h.total
     end
@@ -1058,7 +959,7 @@ Pump=function()
     if not held and lifetime.held then
         local h=lifetime.held;lifetime.held=nil
         if not Snoozed(h.message) and WantsNotice(h.message.kind) then
-            current=h.message;shownSound=h.sound;promotionCelebrated=h.celebrated
+            current=h.message;shownSound=h.sound;celebrated=h.celebrated
             lifetime.soundDuration=h.soundDuration
             lifetime.remaining=h.remaining;lifetime.total=h.total
             ShowCurrent();return
@@ -1154,13 +1055,15 @@ function N.CaptureRecordBaseline()
     if d.scope~="LOCAL" or d.recordingDisabled or d.storageReason or not d.me then return nil end
     local profile=d.current>0 and d.view.Profile(d.me,d.current) or nil
     local model=ns.PersonalRecords.Evaluate(d,"All Duels",profile)
-    return {me=d.me,client=d.client,values=model.values,count=model.count,row=d.matches[1],rank=ns.NotificationContent.RankSnapshot(profile,d.current)}
+    return {me=d.me,client=d.client,values=model.values,count=model.count,row=d.matches[1],rank=ns.NotificationContent.RankSnapshot(profile,d.current),
+        streak=d.personal and d.personal.signedStreak,rival=d.latestRival}
 end
 function N.PrepareRecordNotice(before,after,outcome)
     local row=after and after.row
     if not before or not row or before.me~=after.me or before.client~=after.client or
         before.row and before.row.id==row.id or after.count~=before.count+1 or
         row.kind~="standard" or row.outcome~=outcome or (outcome~="won" and outcome~="lost") then return nil end
+    if ns.DuelEnding then pcall(ns.DuelEnding.Highlight,before,after) end
     return {id=row.id,me=after.me,client=after.client,before=before.values,after=after.values,rankBefore=before.rank}
 end
 function N.RankedUnlocked()
@@ -1198,7 +1101,7 @@ function N.EmitRecordNotice(notice,settled)
         if skip or (promoted and key=="rating") then table.remove(changes,i) end
     end
     if #changes==0 then return promoted end
-    return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],extra=#changes-1}) or promoted
+    return Enqueue({id="record:"..notice.id,kind="record",record=changes[1],alternate=changes[2],extra=#changes-1}) or promoted
 end
 function N.Preview()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
@@ -1207,7 +1110,7 @@ function N.Preview()
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:update",preview=true,title="New update available",
-        body="Example version 0.2.0.\nSimulated preview — not a real release."})
+        body="CurseForge  /  GitHub"})
 end
 function N.PreviewPromotion()
     if not PREVIEW_ENABLED or not ready then return false,"Preview unavailable" end
@@ -1475,42 +1378,27 @@ function N.PreviewWarning()
     if not HUDVisible() then return false,"Show the Duel HUD to receive notifications" end
     if current or lifetime.held or #queue>0 or ResultHeld() then return false,"Dismiss the current notification first" end
     return Enqueue({id="preview:warning",kind="warning",preview=true,
-        title="Preview: Disputed result",body="Rating was not changed.",warningAction="history"})
+        title="Disputed result",body="Rating was not changed.",warningAction="history"})
 end
 -- Visibility notice belongs to Notifications, but is deliberately not queued
 -- against the hidden HUD. It has no sound or mouse capture; existing alerts
 -- retain their own queue/anchor and are not replayed by this notice.
-local instanceNotice,instanceLine,instanceProgress,instanceTimer
+local instanceNotice,instanceView,instanceProgress,instanceTimer
 local instanceLabels={party="Hidden in this dungeon.",raid="Hidden in this raid.",pvp="Hidden in this battleground.",arena="Hidden in this arena."}
 function N.HideInstanceNotice()
     if instanceTimer then local old=instanceTimer;instanceTimer=nil;pcall(old.Cancel,old) end
     if instanceNotice then
-        M.Stop(instanceProgress);instanceNotice:Hide()
+        M.Stop(instanceProgress);instanceView.StopFX();instanceNotice:Hide()
     end
 end
 local function BuildInstanceNotice()
     instanceNotice=CreateFrame("Frame","DuelsReimaginedInstanceNotice",UIParent)
     local f=instanceNotice
-    f:SetSize(340,76);f:SetFrameStrata("HIGH");f:SetClampedToScreen(true);f:EnableMouse(false)
+    f:SetFrameStrata("HIGH");f:SetClampedToScreen(true);f:EnableMouse(false)
     f:SetPoint("TOP",UIParent,"TOP",0,-112)
-    local back=f:CreateTexture(nil,"BACKGROUND")
-    back:SetAllPoints(f);back:SetColorTexture(.075,.045,.026,.97)
-    S.Plate(f,"shellCopper",{corner=12,layer="ARTWORK",sublevel=1})
-    local icon=f:CreateTexture(nil,"ARTWORK")
-    icon:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Icons\\DuelsDRIcon.png")
-    Position(icon,f,14,17,40,40)
-    local function Line(value,size,color,y,h)
-        local label=ns.NotificationContent.BindText(S.Text(f,value,size,color),value)
-        Position(label,f,66,y,256,h);label:SetJustifyH("LEFT");label:SetWordWrap(false)
-        if S.ConstrainText then S.ConstrainText(label,256,h,8) end
-        return label
-    end
-    Line("Duel Widget hidden",15,C.pale,9,23)
-    instanceLine=Line("",12,C.text,32,17)
-    Line("Returns when you leave.",11,C.muted or C.text,49,16)
-    instanceProgress=f:CreateTexture(nil,"OVERLAY")
-    instanceProgress:SetColorTexture(.78,.56,.27,.85)
-    Position(instanceProgress,f,14,70,312,2)
+    instanceView=NewNotificationView(f,{passive=true})
+    instanceProgress=instanceView.panel:CreateTexture(nil,"OVERLAY")
+    instanceProgress:SetColorTexture(.68,.81,1,.85)
     f:Hide()
     if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Instance visibility notice",f) end
 end
@@ -1519,8 +1407,14 @@ function N.ShowInstanceNotice(kind)
     if not label or Settings.Get("duelHUDInstanceNotice")~=true or not C_Timer or type(C_Timer.NewTimer)~="function" then return false end
     N.HideInstanceNotice()
     if not instanceNotice then BuildInstanceNotice() end
-    instanceLine:SetText(ns.NotificationContent.Text(label))
-    instanceProgress:SetSize(312,2)
+    local m={kind="instance",title="Duel Widget hidden",localizedBody=true,
+        body=Content.Text(label).." "..Content.Text("Returns when you leave.")}
+    -- This separate, silent lane remains clear of queued detached alerts.
+    local detached=Detached()
+    instanceNotice:SetScale(detached and DETACHED_SCALE or ATTACHED_SCALE)
+    instanceView.Paint(m,detached)
+    Position(instanceProgress,instanceView.panel,(instanceNotice:GetWidth()-312)*.5,instanceNotice:GetHeight()-8,312,2)
+    instanceProgress:SetShown(not Settings.Get("reduceMotion"))
     instanceNotice:Show()
     local t
     t=C_Timer.NewTimer(5,function()
@@ -1528,21 +1422,35 @@ function N.ShowInstanceNotice(kind)
     end)
     instanceTimer=t
     if Settings.Get("reduceMotion")~=true then
-        M.Value(instanceProgress,312,0,5,function(_,v)instanceProgress:SetSize(math.max(.1,v),2)end,"Notification Effects",N.HideInstanceNotice)
+        local settled=false
+        M.Value(instanceProgress,312,0,5,function(_,v)
+            if instanceTimer~=t then return end
+            instanceProgress:SetSize(math.max(.1,v),2)
+            if not settled then
+                local p=Clamp((312-v)/100)
+                instanceView.Pose(m,p);settled=p==1
+            end
+        end,"Notification Effects",N.HideInstanceNotice)
     end
     return true
 end
 -- One explicit sample factory for embedded and actual-position previews.
 -- No calls to the rank settlement, grant, record, or tournament producers.
 local function Sample(state)
-    local m={id="preview:studio:"..state,preview=true,title="New update available",body="Sample notification — not a real release."}
-    if state=="promotion" or state=="placement" then
+    local m={id="preview:studio:"..state,preview=true,title="New update available",body="CurseForge  /  GitHub"}
+    if state=="unlock" then
+        m.kind="progression";m.title="Ranked unlocked";m.body="Challenge another Level 3 duelist to begin placements."
+    elseif state=="ready" then
+        m.kind="tournament";m.title="Your match is ready";m.body=Content.Format("%s\nBest of %d","Thornblade",3);m.localizedBody=true
+    elseif state=="outside" then
+        m.kind="warning";m.boundarySample=true;m.title="OUT OF BOUNDS!";m.body="Return to the duel area immediately!"
+    elseif state=="promotion" or state=="placement" or state=="rankup" then
         local rules=ns.SeasonRules
         m.kind="promotion";m.placement=state=="placement"
-        m.oldRank=rules.Rank(m.placement and 1186 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
-        m.rating=m.placement and 1280 or 2212
+        m.oldRank=rules.Rank(m.placement and 1186 or state=="rankup" and 1788 or 2188,m.placement and 0 or rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
+        m.rating=m.placement and 1280 or state=="rankup" and 1812 or 2212
         m.newRank=rules.Rank(m.rating,rules.PLACEMENT_CREDIT,rules.MIN_RIVALS)
-        m.gain=24;m.rankContext=m.placement and "Rank earned this season!" or "New season rating peak!"
+        m.gain=24;m.rankContext=m.placement and "Rank earned this season!" or state=="rankup" and "Congratulations!" or "New season rating peak!"
     elseif state=="record" then
         m.kind="record";m.record={key="fastest",index=1,label="Shortest Victory",old=12.6,new=8.4};m.extra=2
     elseif state=="achievement" or state=="legendary" then
@@ -1555,7 +1463,7 @@ local function Sample(state)
         m.rewardText,m.rewardTarget=RewardText(row)
     elseif state=="advancement" then
         m.kind="tournament";m.advancement={label="Final qualified",round=3,total=3}
-        m.title=m.advancement.label;m.body="Sample notification — no tournament activity."
+        m.title=m.advancement.label;m.body=""
     elseif state=="warning" then
         m.kind="warning";m.title="Disputed result";m.body="Rating was not changed.";m.warningAction="history"
     elseif state~="update" then return nil end
@@ -1590,39 +1498,29 @@ end
 function N.GetPreviewDuration(state)
     local m=Sample(state)
     if not m then return .7 end
-    if m.kind=="promotion" or m.kind=="record" or m.kind=="achievement" or m.advancement or m.kind=="warning" then
-        return .32+CelebrationDuration(m)
-    end
-    return .7
+    return .32+CelebrationDuration(m)
 end
 -- Isolated, inert sample view: uses exactly the live art and Pose routine.
-function N.CreateEmbedded(parent)
-    local host=CreateFrame("Frame",nil,parent);host:SetSize(450,265);host:EnableMouse(false)
+function N.CreateEmbedded(parent,layoutOnly)
+    local host=CreateFrame("Frame",nil,parent);host:EnableMouse(false)
+    host:SetSize(layoutOnly and WIDTH or 660,layoutOnly and BODY or 336)
     local sample=CreateFrame("Frame",nil,host);sample:EnableMouse(false)
-    sample:SetPoint("CENTER",host,"CENTER",0,-12)
+    sample:SetPoint("CENTER",host,"CENTER")
     local view=NewNotificationView(sample,{})
-    local prior,m,duration
+    local prior,m,duration,priorDetached
     function host.Paint(state,p)
-        if prior~=state then
+        local detached=layoutOnly or Detached()
+        if prior~=state or priorDetached~=detached then
             m=Sample(state)
             if not m then return end
-            local width=m.kind=="warning" and WARN_WIDTH or WIDTH
-            local height=m.kind=="warning" and WARN_BODY or m.kind=="achievement" and ACH_BODY or BODY
-            local extension=m.kind=="warning" and WARN_EXTENSION or m.kind=="achievement" and ACH_CONNECTOR-ACH_OVERLAP or CONNECTOR
-            sample:SetSize(width,height+extension)
-            view.panel:SetSize(width,height);view.panel:ClearAllPoints();view.panel:SetPoint("TOPLEFT",sample,"TOPLEFT")
-            view.Paint(m);prior=state
+            sample:SetScale(detached and DETACHED_SCALE or 1.30*ATTACHED_SCALE)
+            view.Paint(m,detached);prior=state;priorDetached=detached
             duration=N.GetPreviewDuration(state)
         end
         if not m then return end
         local v=p or 1
         local elapsed=v*duration
         local alpha=Settings.Get("reduceMotion") and 1 or math.min(1,elapsed/.32)
-        local rank=m.kind=="promotion" or m.kind=="record" or m.advancement
-        view.glow:SetAlpha(m.kind==nil and .85*alpha or 0)
-        view.rankHeaderGlow:SetAlpha(rank and .82*alpha or 0)
-        view.rankHalo:SetAlpha(rank and .68*alpha or 0)
-        view.achGlow:SetAlpha(m.kind=="achievement" and .85*alpha or 0)
         view.Pose(m,Clamp((elapsed-.32)/math.max(.01,duration-.32)))
         sample:SetAlpha(alpha)
     end

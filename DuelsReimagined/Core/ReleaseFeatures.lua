@@ -9,7 +9,7 @@ if (retail or forever) and type(metadata)=="function" then
     local ok,channel=pcall(metadata,addon,"X-DR-Channel")
     if ok and channel=="release" then
         local known,version=pcall(metadata,addon,"Version")
-        ns.Client.CombatReviewEnabled=known and version=="1.1.0"
+        ns.Client.CombatReviewEnabled=known and (version=="1.1.0" or version=="1.2.0")
     elseif ok and (channel=="beta" or channel=="dev") then
         ns.Client.CombatReviewEnabled=retail==true
         ns.Client.ForeverMeterTrial=forever and channel=="dev" or false

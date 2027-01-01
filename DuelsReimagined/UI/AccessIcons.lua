@@ -51,10 +51,6 @@ local function Mode()
     return Settings.Get("iconMode") or "minimap"
 end
 
-local function SmoothStep(t)
-    return t * t * (3 - 2 * t)
-end
-
 -- Shared animation driver is UI/Motion.lua. Never create an OnUpdate loop
 -- for hovering, clicking or idling; only the minimap drag briefly polls.
 local function AnimateScale(root, target, duration)
@@ -95,26 +91,9 @@ local function BuildFace(button)
     highlight:SetVertexColor(1, 0.77, 0.52)
     highlight:SetAlpha(0.02)
 
-    -- Reuse earlier project's masked one-shot sweep when masks are supported.
-    local sweep = face:CreateTexture(nil, "OVERLAY")
-    sweep:SetColorTexture(1, 0.89, 0.70, 1)
-    sweep:SetSize(7, 42)
-    sweep:SetBlendMode("ADD")
-    if sweep.SetRotation then sweep:SetRotation(math.rad(-18)) end
-    sweep:SetAlpha(0)
-    sweep:Hide()
-    local mask
-    if face.CreateMaskTexture and sweep.AddMaskTexture then
-        mask = face:CreateMaskTexture()
-        mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
-        mask:SetPoint("CENTER")
-        mask:SetSize(30, 30)
-        sweep:AddMaskTexture(mask)
-    end
-
     local style = {
         face = face, glow = glow, ring = ring, icon = mark,
-        highlight = highlight, sweep = sweep,
+        highlight = highlight,
     }
     local function Size(size)
         face:SetSize(size, size)
@@ -123,26 +102,10 @@ local function BuildFace(button)
         local glyph = math.max(18, math.floor(size * 0.82 + 0.5))
         mark:SetSize(glyph, glyph)
         highlight:SetSize(glyph, glyph)
-        sweep:SetSize(math.max(3, size * 7 / 42), size)
-        if mask then mask:SetSize(glyph, glyph) end
     end
     style.Size = Size
     Size(button:GetWidth())
     return style
-end
-
-local function Sweep(style)
-    local sweep = style.sweep
-    Motion.Stop(sweep, 0)
-    sweep:Show()
-    Motion.Value(sweep, 0, 1, 0.28, function(region, progress)
-        local v = SmoothStep(progress)
-        region:ClearAllPoints()
-        local width = style.face:GetWidth()
-        region:SetPoint("CENTER", style.face, "CENTER", width * (v - 0.5), 0)
-        region:SetAlpha(math.sin(math.pi * progress) * 0.40)
-        if progress >= 1 then region:Hide() end
-    end)
 end
 
 local function Hover(button, on)
@@ -152,7 +115,6 @@ local function Hover(button, on)
     Motion.Fade(style.glow, on and 0.18 or 0.035, 0.18)
     Motion.Fade(style.ring, on and 0.30 or 0.10, 0.18)
     Motion.Fade(style.highlight, on and 0.30 or 0.02, 0.18)
-    if on then Sweep(style) end
 end
 
 local function Press(button, on)
@@ -295,8 +257,6 @@ local function ConnectClick(button, isWidget)
         Motion.Stop(face.glow, 0.035)
         Motion.Stop(face.ring, 0.10)
         Motion.Stop(face.highlight, 0.02)
-        Motion.Stop(face.sweep, 0)
-        face.sweep:Hide()
         self.duelsHovering = false
         self.duelsDragging = false
     end)

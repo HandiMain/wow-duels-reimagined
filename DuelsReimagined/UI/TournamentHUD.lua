@@ -541,7 +541,7 @@ local function Paint(m)
     if m.waiting then fields.game:SetText("")end
     local reconnect=m.status and m.status:match("^Reconnecting (%d%d:%d%d)$")
     fields.status:SetText(m.confirmedWinner and Fmt(m.forfeit and "%s wins by forfeit" or "%s wins",m.confirmedWinner) or reconnect and Fmt("Reconnecting %s",reconnect) or Tr(m.status))
-    fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="PUBLIC_SPECTATOR" and "ORGANIZER REPORTED" or m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN PREVIEW" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
+    fields.test:SetText(Tr(m.owner=="spectator" and (m.scope=="SIMULATED" and "SIMULATED" or "MANUAL") or m.scope=="PUBLIC_SPECTATOR" and "ORGANIZER REPORTED" or m.scope=="TOURNAMENT" and "TOURNAMENT" or m.scope=="SHOWDOWN" and "SHOWDOWN · UNRANKED" or m.owner=="showdown" and "SHOWDOWN" or m.scope=="PRIVATE_TEST" and "PRIVATE TEST" or "LOCAL TEST"))
     -- Class icons are illustrative only in local simulation; private test
     -- snapshots use an unknown portrait until observed class data exists.
     local classes={"WARRIOR","MAGE","ROGUE","PRIEST","DRUID","SHAMAN","WARLOCK","HUNTER","PALADIN"}
@@ -779,7 +779,7 @@ function B.ShowShowdownPreview(best,score,other,round,status)
     if editing or shownModel and (shownModel.owner~="showdown" or shownModel.scope~="SIMULATED") or not SafeIdle() then return false end
     if best~=3 and best~=5 then return false end
     return B.Show({scope="SIMULATED",owner="showdown",title="SHOWDOWN",round="Round "..round,
-        bestOf=best,game=round,left="Test Priest",right="Gåsens",score=score,opponentScore=other,
+        bestOf=best,game=round,left="Handi",right="Gåsens",score=score,opponentScore=other,
         status=status,hpA=100,hpB=100,canPlay=false})
 end
 function B.ShowShowdownLive(s,status)

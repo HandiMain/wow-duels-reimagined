@@ -28,43 +28,34 @@ local function Scene(parent,w,h)
     local f=CreateFrame("Frame",nil,parent);f:SetSize(w,h);f:EnableMouse(false);return f
 end
 local function Boundary(parent)
-    local f=Scene(parent,330,190)
-    local compass=Scene(f,124,124);compass:SetPoint("CENTER",f,"CENTER",-70,0)
-    Tex(compass,"BoundaryDial.tga",124,124)
-    Tex(compass,"BoundaryGaugeBase.tga",124,124)
-    local segments={}
-    for i=1,24 do
-        local t=Tex(compass,"BoundaryGaugeSegment.tga",124,124)
-        t:SetRotation(-(i-.5)*math.pi*2/24);segments[i]=t
-    end
-    local halo=Tex(compass,"BoundaryHalo.tga",124,124,"OVERLAY")
-    local needle=Tex(compass,"BoundaryCompassNeedle.tga",72,72,"OVERLAY")
-    needle:ClearAllPoints();needle:SetPoint("CENTER",compass,"CENTER",0,6)
-    local spec=Tex(compass,"BoundaryCompassSpec.tga",72,72,"OVERLAY");spec:SetAllPoints(needle)
-    local label=Text(compass,"",13,C.pale,116,22,0,-33)
-    local caption=Text(f,"",12,C.pale,310,24,0,-78)
-    local map=Scene(f,130,130);map:SetPoint("CENTER",f,"CENTER",87,0)
+    local f=Scene(parent,396,256)
+    local compass=Scene(f,158,186)
+    local view=ns.DuelBoundaryUI.CreateCompass(compass)
+    local map=Scene(f,130,130)
     local ground=Tex(map,"BoundaryDial.tga",130,130,"BACKGROUND");ground:SetAlpha(.35)
     local dots={}
     for i=1,64 do
         local t=map:CreateTexture(nil,"ARTWORK");t:SetColorTexture(1,1,1,1);dots[i]=t
     end
     local marker=Tex(map,"BoundaryNeedle.tga",13,13,"OVERLAY")
-    local glow=Tex(f,"BoundaryVignette.tga",330,190,"BACKGROUND")
+    local glow=Tex(f,"BoundaryVignette.tga",396,256,"BACKGROUND")
     function f.Paint(state,p)
-        local stage=state=="return" and "inside" or state
+        local stage=state=="return" and "returned" or state
         local d=state=="outside" and 88 or state=="near" and 61 or state=="return" and 67 or 26
         local c=ns.DuelBoundaryUI.StateColor(stage)
         local s={stage=stage,distance=d,radius=80,outside=stage=="outside",returned=state=="return",angle=.6}
         local visible,alpha=ns.DuelBoundary.Visible(S.Get("boundaryVisibility"),s)
         compass:SetShown(S.Get("boundaryShowCompass")==true and visible==true)
-        compass:SetScale(S.Get("boundaryScale") or 1);compass:SetAlpha((S.Get("boundaryOpacity") or 1)*(alpha or 1))
-        needle:SetRotation(.6);spec:SetRotation(.6);needle:SetVertexColor(unpack(c));halo:SetVertexColor(unpack(c))
-        for i,t in ipairs(segments) do t:SetShown(i<=math.min(24,math.ceil(d/80*24)));t:SetVertexColor(unpack(c)) end
-        local distance=ns.DuelBoundary.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),true,Fmt,Tr)
-        label:SetText(distance or "")
-        caption:SetText(Tr(state=="return" and "BACK IN BOUNDS" or stage=="outside" and "RETURN NOW" or stage=="near" and "APPROACHING EDGE" or "INSIDE BOUNDARY"))
-        caption:SetTextColor(unpack(c))
+        local scale=S.Get("boundaryScale") or 1
+        compass:SetScale(scale);compass:SetAlpha((S.Get("boundaryOpacity") or 1)*(alpha or 1))
+        compass:ClearAllPoints()
+        compass:SetPoint("CENTER",f,"CENTER",S.Get("boundaryMinimap") and -83/scale or 0,0)
+        if compass:IsShown() then
+            local distance,desc=ns.DuelBoundary.DistanceText(s,S.Get("boundaryDistanceUnit"),S.Get("boundaryDistanceMode"),true,Fmt,Tr)
+            view.Turn(s.angle)
+            view.Paint(s,c,distance,Tr(state=="return" and "BACK IN BOUNDS" or stage=="outside" and "RETURN NOW" or stage=="near" and "NEAR EST. EDGE" or desc))
+        end
+        map:ClearAllPoints();map:SetPoint("CENTER",f,"CENTER",compass:IsShown() and 113 or 0,0)
         map:SetShown(S.Get("boundaryMinimap")==true)
         local rr=42;local cx=-rr*d/80*.8;local size=2.5*(S.Get("boundaryRingThickness") or 1)
         for i,t in ipairs(dots) do
@@ -78,12 +69,14 @@ local function Boundary(parent)
     end
     return f
 end
-local choices={{key="countdown",label="Countdown"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="ranked",label="Ranked Confrontation"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"},{key="wheel",label="Action Wheel"}}
+local choices={{key="countdown",label="Unranked"},{key="ranked",label="Ranked"},{key="showdown",label="Showdown"},{key="result",label="Duel Result"},{key="notification",label="Notifications"},{key="boundary",label="Boundary Assistant"},{key="flow",label="Full Duel Flow"},{key="wheel",label="Action Wheel"}}
 local states={
-    showdown={{key="showdown",label="Showdown series"},{key="ranked",label="Ranked duel"},
+    ranked={{key="ranked",label="Ranked duel"},
         {key="placement",label="Placement match"},{key="rivalry",label="Rivalry"},{key="rematch",label="Rematch"}},
     result={{key="won",label="Victory"},{key="lost",label="Defeat"}},
     notification={{key="update",label="Update"},{key="placement",label="Rank cinematic"},
+        {key="rankup",label="Rank promotion"},{key="unlock",label="Ranked unlocked"},
+        {key="ready",label="Your match is ready"},{key="outside",label="OUT OF BOUNDS!"},
         {key="record",label="Personal record"},
         {key="achievement",label="Achievement"},{key="legendary",label="Legendary achievement"},
         {key="advancement",label="Tournament advancement"},{key="warning",label="Warning"}},
@@ -107,7 +100,7 @@ function P.FlowStages(mode,outcome,get)
         Add("countdown",.94,"FIGHT!","fight",nil,"FIGHT!",style)
     end
     if get("duelResultVisual")==true then
-        if #stages>0 then Add("interval",1.5,"Sample duel · abbreviated") end
+        if #stages>0 then Add("interval",1.5,"Duel in progress") end
         Add("result",5.85,outcome=="won" and "Victory" or "Defeat",outcome=="won" and "victory" or "defeat")
     end
     if get("notificationEnabled")==true then Add("notification",4,"Example achievement","notification","achievement") end
@@ -231,7 +224,7 @@ end
 -- An open color draft belongs to its original saved effect context.
 -- Changing the sample within that context is safe; crossing contexts is not.
 function P.ColorDraftContextChanged(kind,state,nextKind,nextState,resolve)
-    return kind~=nextKind or kind=="showdown" and resolve(state)~=resolve(nextState)
+    return kind~=nextKind or kind=="ranked" and resolve(state or "ranked")~=resolve(nextState or "ranked")
 end
 
 function P.Create(parent,onClose)
@@ -279,7 +272,7 @@ function P.Create(parent,onClose)
     function f.GetEffect()return kind,state end
     function f.GetDiagnosticSnapshot()return {visible=f:IsShown(),playing=playing==true,effect=kind}end
     function f.RefreshEditor(reset)
-        local editorKind=kind=="showdown" and ns.DuelCountdown.CinematicContext and ns.DuelCountdown.CinematicContext(state) or kind
+        local editorKind=kind
         if f.OnEditorLayout then f.OnEditorLayout(editorKind,state,editorBody:GetWidth()) end
         if kind=="wheel" and EnsureWheel and EnsureWheel() then
             wheelStudio.Show(editorBody:GetWidth(),editor:GetHeight())
@@ -317,7 +310,7 @@ function P.Create(parent,onClose)
     viewport:HookScript("OnSizeChanged",FitStageArt)
     local previewEdge=viewport:CreateTexture(nil,"ARTWORK",nil,-7)
     previewEdge:SetAllPoints(viewport);previewEdge:SetTexture(MEDIA.."DuelResultVignette.tga");previewEdge:Hide()
-    local hint=Style.Text(f,Tr("Sample only · no duel activity"),11,C.muted)
+    local hint=Style.Text(f,"",11,C.muted)
     hint:SetPoint("BOTTOM",f,"BOTTOM",0,9);hint:SetJustifyH("CENTER")
     local picker,variant,play,world
     local winButton,loseButton
@@ -398,7 +391,7 @@ function P.Create(parent,onClose)
     function P.WorldPreviewFinished(owner)return returner.Complete(owner)end
     function P.WorldPreviewCancelled(owner)return returner.Cancel(owner)end
     local function Context()
-        return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind=="showdown" and ns.DuelCountdown.CinematicContext(state) or kind
+        return kind=="flow" and (flow.mode=="unranked" and "countdown" or flow.mode) or kind
     end
     local function Enabled()
         if kind=="wheel" then return false
@@ -454,22 +447,21 @@ function P.Create(parent,onClose)
         local progress=flow.stage and flow.progress or .38
         if not stage or stage.key=="interval" then
             for _,scene in pairs(scenes)do scene:Hide()end
-            hint:SetText(Tr(stage and "Sample duel · abbreviated · no duel activity" or "Enable an effect to preview the sequence."))
+            hint:SetText(stage and "" or Tr("Enable an effect to preview the sequence."))
         else
             local introduction=(stage.key=="ranked" or stage.key=="countdown") and stage.number~="FIGHT!"
                 and ns.DuelCountdown.UsesCinematic(Context())
-            local scene=ActiveScene(introduction and "ranked" or stage.key)
+            local scene=ActiveScene(introduction and "ranked" or stage.key=="ranked" and "countdown" or stage.key)
             local reduced=S.Get("reduceMotion")==true
             if introduction then
                 scene.Paint(progress,stage.number,stage.style,ColorConfig(),flow.mode,Context())
                 local q=flow.stage and math.min(1,progress/.82) or .28
                 local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro(flow.mode,u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
-            elseif stage.key=="countdown" then
-                scene.Paint(stage.style,stage.number,reduced and .38 or progress,flow.mode=="showdown",ColorConfig(),Context())
-                local q=flow.stage and math.min(1,progress/.82) or .28
-                local u=q<.28 and q/.28 or (1-q)/.72
-                PaintIntro("showdown",u*u*(3-2*u),flow.mode=="showdown" and stage.number=="3" and progress<.82)
+                if flow.mode~="unranked" then
+                    PaintIntro(flow.mode,u*u*(3-2*u),(not flow.stage and previewScope=="intro") or stage.number=="3" and progress<.82)
+                end
+            elseif stage.key=="countdown" or stage.key=="ranked" then
+                scene.Paint(stage.style,stage.number,reduced and .38 or progress,false,ColorConfig(),Context())
             elseif stage.key=="result" then
                 local elapsed=progress*stage.seconds
                 local alpha=not flow.stage and 1 or reduced and 1 or math.min(1,elapsed/.68,math.max(0,(stage.seconds-elapsed)/.55))
@@ -477,7 +469,7 @@ function P.Create(parent,onClose)
             else
                 scene.Paint("achievement",not flow.stage and 1 or reduced and 1 or math.min(1,progress*stage.seconds/.32))
             end
-            hint:SetText(Fmt("%s · Sample only",flow.stage and stage.cue=="countdown" and Fmt("Countdown · %d",stage.arg) or Tr(flow.stage and stage.label or "Ready to preview")))
+            hint:SetText("")
         end
         local safe=CanPlay()
         play:SetEnabled(safe and (playing or (Enabled()==true and C_Timer and type(C_Timer.NewTimer)=="function")))
@@ -511,12 +503,14 @@ function P.Create(parent,onClose)
             local value=stage>=3 and "FIGHT!" or tostring(3-stage)
             if ns.DuelCountdown.UsesCinematic(context) and stage<3 then
                 scene=ActiveScene("ranked")
-                scene.Paint(playing and (v-stage) or .85,value,style,ColorConfig(),kind=="showdown" and state or "ranked",context)
+                local scenario=kind=="ranked" and (state or "ranked") or kind
+                if not playing and previewScope=="intro" then value=nil end
+                scene.Paint(playing and (v-stage) or .42,value,style,ColorConfig(),scenario,context)
             else
                 scene=ActiveScene("countdown")
-                scene.Paint(style,value,playing and (v-stage) or .38,context=="showdown",ColorConfig(),context)
+                scene.Paint(style,value,playing and (v-stage) or .38,false,ColorConfig(),context)
             end
-            if ns.DuelCountdown.UsesCinematic(context) then
+            if context~="countdown" and ns.DuelCountdown.UsesCinematic(context) then
                 local q=math.min(1,(v-stage)/.82)
                 local u=q<.28 and q/.28 or (1-q)/.72
                 PaintIntro(context,playing and u*u*(3-2*u) or 1,
@@ -525,12 +519,9 @@ function P.Create(parent,onClose)
         else scene=ActiveScene();scene.Paint(state,p or 1) end
         scene:SetShown(Enabled()==true)
         if not playing then
-            local seconds=kind=="result" and ns.DuelResult.ReadingTime(false)
-                or kind=="notification" and ns.Notifications.SampleReadingTime(state)
             if not Enabled() and kind=="notification" and S.Get("notificationEnabled") then hint:SetText(Tr("Enable this alert in Options under Duel Widget."))
             elseif not Enabled() then hint:SetText(Tr("Enable this effect to preview it."))
-            elseif seconds then hint:SetText(Fmt("Reading time: %s seconds",string.format("%.1f",seconds)))
-            else hint:SetText(Tr("Sample only · no duel activity")) end
+            else hint:SetText("") end
         end
         play:SetEnabled(Enabled()==true and CanPlay())
     end
@@ -544,7 +535,25 @@ function P.Create(parent,onClose)
             end
         end)
     end
+    function f.PreviewStyle(context)
+        if kind~=context or not CanPlay() or not Enabled() then return end
+        Stop();GuardPreview()
+        -- A single silent FIGHT! cue, without replaying the countdown.
+        playing=true;lastCue=3
+        local function Done() Stop();if f:IsVisible() then Paint() end end
+        if S.Get("reduceMotion") then
+            Paint(3.38/3.9)
+            if C_Timer and C_Timer.NewTimer then stepTimer=C_Timer.NewTimer(.95,Done) else Done() end
+            return
+        end
+        local start=GetTime()
+        M.Value(animationKey,0,1,.95,function(_,v)
+            if not CanPlay() or v>=1 then Done();return end
+            Paint((3+math.min(.89,GetTime()-start))/3.9)
+        end,"Studio Preview",Stop)
+    end
     local function IsInGamePreview(k)
+        if k=="boundary" then return S.Get("boundaryCompass")==true and S.Get("boundaryShowCompass")==true end
         if k=="notification" and state=="placement" then return false end
         return k=="countdown" or k=="showdown" or k=="ranked" or k=="result" or k=="notification"
     end
@@ -562,7 +571,8 @@ function P.Create(parent,onClose)
     end
     function f.Select(k,s)
         Stop();StopWorld();if ns.CountdownAudio then ns.CountdownAudio.Stop("preview") end
-        -- Old search links open the same Aspirant example.
+        -- Keep old Studio links on the correct settings page.
+        if k=="showdown" and s and ns.DuelCountdown.CinematicContext(s)=="ranked" then k="ranked" end
         if k=="notification" and s=="promotion" then s="placement" end
         local nextState=k=="flow" and (s=="lost" and "lost" or "won") or s or (states[k] and states[k][1].key)
         if colorEditor and colorEditor:IsShown() and P.ColorDraftContextChanged(kind,state,k,nextState,ns.DuelCountdown.CinematicContext) then
@@ -587,7 +597,7 @@ function P.Create(parent,onClose)
         f.Layout();Paint();f.RefreshEditor(true)
     end
     picker=W.ChoiceRow(f,"Effect","Choose an effect to inspect.",function(v)f.Select(v)end,nil,false)
-    variant=W.ChoiceRow(f,"State","Choose a sample state.",function(v)
+    variant=W.ChoiceRow(f,"State","Preview",function(v)
         if kind=="flow" then flow.mode=v;f.Select(kind,state) else f.Select(kind,v) end
     end,nil,false)
     for _,r in ipairs({picker,variant}) do
@@ -675,7 +685,9 @@ function P.Create(parent,onClose)
             if kind=="countdown" then
                 ok,why=ns.DuelCountdown.Preview(syncSounds,true)
             elseif kind=="showdown" or kind=="ranked" then
-                ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and "ranked" or state,syncSounds)
+                ok,why=ns.DuelCountdown.PreviewCinematic(kind=="ranked" and (state or "ranked") or "showdown",syncSounds)
+            elseif kind=="boundary" then
+                ok,why=ns.DuelBoundary.TogglePreview(true)
             elseif kind=="notification" then
                 ok,why=ns.Notifications.PreviewInGame(state,syncSounds)
             else
@@ -683,7 +695,7 @@ function P.Create(parent,onClose)
             end
             if ok then
                 if ns.Window and ns.Window.frame:IsShown() and C_Timer and type(C_Timer.After)=="function" then
-                    returner.Begin(kind=="result" and "result" or kind=="notification" and "notification" or "countdown")
+                    returner.Begin(kind=="boundary" and "boundary" or kind=="result" and "result" or kind=="notification" and "notification" or "countdown")
                     ns.Window.Toggle()
                 end
             elseif ns.Feedback then ns.Feedback.Toast(Tr(why or "Preview unavailable"),world) end

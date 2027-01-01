@@ -220,8 +220,8 @@ local function RegisterOption(key, name, detail, pageKey, widget, available)
     if key~="interfaceSounds" and key~="interfaceSoundChannel" and (category=="Combat Visuals" or category=="Sounds" or category=="Boundary Assistant" or category=="Notifications") then category="Customization Studio" end
     local context=key:match("^showdownCountdown") or key:match("^showdownFight")
     local contextLabel=context and "Showdown" or
-        (key:match("^rankedCountdown") or key:match("^rankedFight")) and "Ranked Confrontation" or
-        (key:match("^duelCountdown") or key:match("^duelFight")) and "Countdown"
+        (key:match("^rankedCountdown") or key:match("^rankedFight")) and "Ranked" or
+        (key:match("^duelCountdown") or key:match("^duelFight")) and "Unranked"
     if contextLabel then category="Customization Studio" end
     ns.Search.Register("setting:" .. key, name,
         "Options / " .. category .. (contextLabel and " / "..contextLabel or ""),
@@ -380,7 +380,7 @@ local countdownRow=AddToggle(countdownCard,"combatvisuals","duelCountdownVisual"
     "Animate the numbers and FIGHT! when a duel starts. Works independently of the Duel Widget.",-90,false)
 local countdownChoice=Widgets.ChoiceRow(countdownCard,"Animation style",
     "Choose a different entrance, impact and exit animation.",
-    function(key) Settings.Set("duelCountdownStyle",key) end,
+    function(key) Settings.Set("duelCountdownStyle",key);if previewPanel then previewPanel.PreviewStyle("countdown") end end,
     function() Settings.Reset("duelCountdownStyle") end,false)
 MarkPosition(countdownChoice,countdownCard,-125)
 RegisterOption("duelCountdownStyle","Animation style","Choose a cinematic countdown style","combatvisuals",countdownChoice)
@@ -457,8 +457,8 @@ local function ResultAudio(kind,title,prefix,top,enabled)
 end
 local victoryAudio=ResultAudio("victory","Victory","duelVictory",-161,victorySounds)
 local defeatAudio=ResultAudio("defeat","Defeat","duelDefeat",-338,defeatSounds)
-RegisterOption("previewResultwon","Preview victory","Inspect the result banner with sample data.","combatvisuals",nil)
-RegisterOption("previewResultlost","Preview defeat","Inspect the result banner with sample data.","combatvisuals",nil)
+RegisterOption("previewResultwon","Preview victory","Duel Result","combatvisuals",nil)
+RegisterOption("previewResultlost","Preview defeat","Duel Result","combatvisuals",nil)
 local warConsentRow
 if ns.Client.IsRetail() and ns.WarGames and ns.WarGames.PeerTestingEnabled() then
     warConsentRow=AddToggle(behaviorCard,"interface","warGamesConsent","War Games captain exchange",
@@ -521,7 +521,7 @@ typographyCard.playerTooltipEnabled=AddToggle(typographyCard,"interface","player
     "Show your recorded duel history in native player tooltips. No network requests on hover.",-120,false)
 
 local notifyRow=AddToggle(hudNotificationsCard,"widget","notificationEnabled","Show notifications",
-    "Show cards while the Duel HUD is visible or folded. Only the out-of-bounds warning appears during combat.",-174,false)
+    "Show alerts after combat. Only the out-of-bounds warning appears during combat.",-174,false)
 local notifyBoundaryRow=AddToggle(hudNotificationsCard,"widget","notificationOutOfBounds","Out-of-bounds notification",
     "Warn immediately when leaving the duel area. Clears when you return or the duel ends.",-208,false)
 local notifySoundRow=AddToggle(hudNotificationsCard,"widget","notificationSounds","Notification sounds",
@@ -810,7 +810,10 @@ do
         local function Choice(lane,base,label,detail,source,font,grouped,gate)
             local key=Key(base)
             local row=Widgets.ChoiceRow(countdownCard,label,detail,
-                function(v)Settings.Set(key,v)end,function()Settings.Reset(key)end,false,font,grouped)
+                function(v)
+                    Settings.Set(key,v)
+                    if base=="duelCountdownStyle" and previewPanel then previewPanel.PreviewStyle(context) end
+                end,function()Settings.Reset(key)end,false,font,grouped)
             MarkPosition(row,countdownCard,-125)
             RegisterOption(key,label,detail,"combatvisuals",row)
             local function RefreshChoices()
@@ -829,15 +832,9 @@ do
             Choice("visual","duelCountdownStyle","Animation style","Choose a different entrance, impact and exit animation.",
                 function()return ChoiceLabels(Settings.GetCountdownStyles(context))end)
         end
-        if context=="showdown" then Animation() end
+        Animation()
         Choice("visual","duelCountdownFont","Countdown font","Follow the interface font or choose a separate countdown font.",
             function(v)return Fonts.GetCountdownChoices(v)end,true,false)
-        -- Ranked retains its fixed VS entrance; style affects the number
-        -- palette and the FIGHT! animation, not portrait choreography.
-        if context=="ranked" then
-            cfg.visual[#cfg.visual+1]=Sub(countdownCard,"FIGHT!")
-            Animation()
-        end
         local function Audio(prefix,cue,enabledLabel,enabledHelp,packLabel,packHelp,channelLabel,channelHelp,source)
             local toggle,key=Toggle("sound",prefix.."Sounds",enabledLabel,enabledHelp)
             local function On()return VisualOn() and Settings.Get(key)==true end
@@ -925,7 +922,32 @@ do
             sound={E(boundaryRows[5],Boundary),E(boundarySoundChoice,Boundary)}},
     }
     do
+        local title="Show duel introduction"
+        local help="Show both players beside the countdown. Turn off for just the numbers."
+        countdownCard.quickDraw={}
+        for _,context in ipairs({"ranked","showdown"}) do
+            local function change(value)
+                ns.QuickDraw.Set(value,context)
+                Options.Refresh()
+            end
+            local toggle=Widgets.ToggleRow(countdownCard,title,help,change,function()change(true)end)
+            table.insert(studioGroups[context].visual,2,E(toggle))
+            countdownCard.quickDraw[context]=toggle
+            RegisterOption(context.."CountdownIntro",title,help,"combatvisuals",toggle)
+        end
+    end
+    do
         local list=studioGroups.notification.visual
+        local title="Detach notifications"
+        local help="Show alerts even when the Duel Widget is off. Move and resize them in Edit Mode."
+        local function SetDetached(value)
+            ns.NotificationLayout.SetDetached(value)
+            Options.Refresh()
+        end
+        local detach=Widgets.ToggleRow(hudNotificationsCard,title,help,SetDetached,function()SetDetached(false)end)
+        hudNotificationsCard.detach=detach
+        RegisterOption("notificationDetached",title,help,"widget",detach)
+        table.insert(list,2,E(detach))
         local toggle=Widgets.ToggleRow(hudNotificationsCard,"Rank cinematic",
             "Celebrate a new rank on screen. Turn off for a short notice.",
             function(v)Settings.Set("rankCinematic",v)end,function()Settings.Reset("rankCinematic")end)
@@ -1469,8 +1491,19 @@ function Options.RefreshIntegrations()
 end
 
 function Options.Refresh()
+    if ns.QuickDraw then
+        for context,row in pairs(countdownCard.quickDraw) do
+            local enabled=ns.QuickDraw.Enabled(context)
+            row:RefreshColors();row:SetChecked(enabled);row:SetModified(not enabled)
+        end
+    end
     -- Refresh the existing Studio once, after all preference controls settle.
     Options.RefreshBoundaryModified(true)
+    local detach=hudNotificationsCard.detach
+    if detach and ns.NotificationLayout then
+        local value=ns.NotificationLayout.Detached()
+        detach:RefreshColors();detach:SetChecked(value);detach:SetModified(value)
+    end
     local ready = Theme.IsAvailable()
     local compartmentAvailable = AddonCompartmentFrame and
         type(AddonCompartmentFrame.RegisterAddon) == "function"
@@ -1604,8 +1637,8 @@ previewPanel=ns.OptionsPreview.Create(Window.content,function()
 end)
 if installStudio then installStudio(previewPanel) end
 for _,effect in ipairs({
-    {"countdown","Countdown"},{"showdown","Showdown"},{"result","Duel Result"},
-    {"ranked","Ranked Confrontation"},{"notification","Notifications"},
+    {"countdown","Unranked"},{"showdown","Showdown"},{"result","Duel Result"},
+    {"ranked","Ranked"},{"notification","Notifications"},
     {"boundary","Boundary Assistant"},{"flow","Full Duel Flow"},
 })do
     local key,label=effect[1],effect[2]

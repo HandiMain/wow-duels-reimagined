@@ -17,6 +17,7 @@ local timer,combatRetry,unsubscribe,pending,current,tracked,deadline
 local lastSeen,visibleProgress=0,0
 local vignettePulse=false
 local animation={}
+local ending
 local sampleStats={124600,37200,18900}
 local statTargets,statsSettled
 local lastMeterPaint="No live meter presentation observed"
@@ -99,8 +100,9 @@ local function BuildResultScene(root)
         local icon=cell:CreateTexture(nil,"ARTWORK");icon:SetSize(34,34);icon:SetPoint("LEFT",cell,"LEFT",7,0)
         icon:SetTexture(MEDIA.."DuelResultStatIcons.tga");icon:SetTexCoord(unpack(icons[i]))
         if ns.Chrome.Sharp then ns.Chrome.Sharp(icon) end
-        local name=Style.Text(cell,Tr(labels[i]),11,C.muted);name:SetSize(128,18);name:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-7)
-        local value=Style.Text(cell,Tr("Not available"),15,C.text);value:SetSize(128,23);value:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-25)
+        local name=Style.Text(cell,Tr(labels[i]),13,C.pale);name:SetSize(128,18);name:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-7)
+        local value=Style.Text(cell,Tr("Not available"),19,C.pale,false,"display");value:SetSize(128,23);value:SetPoint("TOPLEFT",cell,"TOPLEFT",45,-25)
+        if Style.ConstrainText then Style.ConstrainText(name,128,18,10);Style.ConstrainText(value,128,23,10) end
         statValues[i]=value
         if i>1 then
             local rule=cell:CreateTexture(nil,"ARTWORK");rule:SetColorTexture(.55,.37,.16,.58)
@@ -128,6 +130,11 @@ function R.CreateEmbedded(parent,layoutOnly)
     vignette:SetPoint("TOPLEFT",parent,"TOPLEFT",1,-1);vignette:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-1,1)
     vignette:SetTexture(MEDIA.."DuelResultVignette.tga");vignette:SetBlendMode("ADD")
     local p=BuildResultScene(frame)
+    local sample
+    if ns.DuelEnding then
+        p.decorate=ns.DuelEnding.Decorate(p)
+        sample=ns.DuelEnding.Attach(p)
+    end
     local lastWin,lastMode,lastLocale
     function frame.Paint(outcome,progress,mode)
         local win=outcome~="lost"
@@ -136,13 +143,15 @@ function R.CreateEmbedded(parent,layoutOnly)
         -- Sample content is independent of animation progress. Keep dynamic
         -- appearance and preference reads below on their original path.
         if win~=lastWin or mode~=lastMode or locale~=lastLocale then
+            if sample then sample.clear() end
             p.background:SetVertexColor(1,win and 1 or .39,win and 1 or .36)
             p.heading:SetText(Tr(win and "VICTORY" or "DEFEAT"))
             p.subtitle:SetText(Fmt(win and "You defeated %s" or "You were defeated by %s","Thornblade"))
             p.meta:SetText(Fmt("Duel duration: %02d:%02d",0,28))
             p.rank.label:SetText(mode=="unranked" and Tr("Unranked") or mode=="showdown" and Tr("Showdown round · Unranked") or Fmt("%+d Rating",win and 10 or -9))
-            p.detail:SetText(Tr("PREVIEW  •  SAMPLE DATA"))
+            p.detail:SetText("")
             for j,v in ipairs(p.statValues) do v:SetText(FormatTotal(sampleStats[j])) end
+            if sample then sample.start({preview=true,win=win,mode=mode,opponent="Thornblade",duration=28}) end
             lastWin,lastMode,lastLocale=win,mode,locale
         end
         p.strip:SetShown(S.Get("showCombatTotals")~=false)
@@ -150,6 +159,7 @@ function R.CreateEmbedded(parent,layoutOnly)
         vignette:SetVertexColor(win and .95 or .66,win and .58 or .09,win and .14 or .07,.11)
         vignette:SetShown(not layoutOnly and S.Get("duelResultVignette")==true)
         ResultPose(p,progress or 1)
+        if sample then sample.paint(progress or 1) end
         p.card:SetAlpha(progress or 1)
         p.scene:SetAlpha(progress or 1)
     end
@@ -166,6 +176,14 @@ local function Build()
     root=CreateFrame("Frame","DuelsReimaginedResult",UIParent)
     root:SetSize(W,H);root:SetFrameStrata("FULLSCREEN_DIALOG");root:EnableMouse(false);root:Hide()
     parts=BuildResultScene(root)
+    if ns.DuelEnding then
+        parts.decorate=ns.DuelEnding.Decorate(parts)
+        ending=ns.DuelEnding.Attach(parts,function()
+            local reviewed=current and current.reviewed
+            Clear()
+            if reviewed then reviewed() end
+        end)
+    end
     if type(UISpecialFrames)=="table" then
         table.insert(UISpecialFrames,"DuelsReimaginedResult")
         root:SetScript("OnHide",function()if current then Clear() end end)
@@ -198,6 +216,7 @@ Clear=function(nextData,completed)
     local held=(pending and pending.live) or (current and current.live)
     CancelTimer();CancelCombatRetry();pending=nil;current=nil;visibleProgress=0;vignettePulse=false
     M.Stop(animation);statTargets=nil;statsSettled=false
+    if ending then M.Stop(rank);M.Stop(ending);ending.clear() end
     if ns.CountdownAudio then
         ns.CountdownAudio.Stop("resultPreview")
         if held then ns.CountdownAudio.Stop("victory");ns.CountdownAudio.Stop("defeat") end
@@ -281,6 +300,25 @@ local function PaintStats(p)
     end
     statsSettled=fraction>=1
 end
+local function ShowRating(data,label,delta)
+    if data.rankText==label then return end
+    data.rankText=label
+    if ending then M.Stop(rank) end
+    if not ending or not delta or delta==0 or data.exiting or S.Get("reduceMotion") then
+        rank.label:SetText(label);return
+    end
+    -- A late confirmation gets its own short roll without replaying the result.
+    local last
+    local function paint(_,fraction)
+        if current~=data or data.rankText~=label then return end
+        local amount=math.max(1,math.floor(math.abs(delta)*fraction+.5))
+        if fraction==1 then rank.label:SetText(label)
+        elseif amount~=last then rank.label:SetText(Fmt("%+d Rating",delta<0 and -amount or amount)) end
+        last=amount
+    end
+    paint(nil,0)
+    M.Value(rank,0,1,.95,paint,"Duel rating",function()rank.label:SetText(label)end)
+end
 local function RefreshRankLabel(data)
     if not data or not data.live or data.series or data.privateTournament or data.tournament then return end
     local L=ns.CompetitiveLifecycle
@@ -299,7 +337,7 @@ local function RefreshRankLabel(data)
     elseif hint=="confidence" then label=Tr("More ranked duels needed")
     elseif hint=="protected" then label=Tr("No rating lost") end
     data.rankState=state
-    if data.rankText~=label then data.rankText=label;rank.label:SetText(label) end
+    ShowRating(data,label,state=="confirmed" and not hint and delta or nil)
 end
 local function Progress(v)
     local p=math.max(0,math.min(1,v))
@@ -387,6 +425,11 @@ local function HoldResult(data,seconds)
         end
         data.waitingRank=nil
         data.exiting=true
+        if ending then
+            M.Stop(rank);M.Stop(ending)
+            if data.rankText then rank.label:SetText(data.rankText) end
+            ending.refresh()
+        end
         CancelCombatRetry()
         FadeResultSound(data)
         M.Value(animation,1,0,.55,function(_,p)
@@ -404,6 +447,7 @@ local function Show(data)
         WakeNotifications(true)
     end
     local win=data.outcome=="won" or data.outcome=="they_fled"
+    data.win=win
     background:SetVertexColor(1,win and 1 or .39,win and 1 or .36)
     heading:SetText(Tr(data.series and (win and "SERIES VICTORY" or "SERIES DEFEAT") or data.champion and "CHAMPION" or data.spectated and "MATCH WINNER" or win and "VICTORY" or "DEFEAT"))
     if win then heading:SetTextColor(1,.79,.37);edge.texture:SetVertexColor(.95,.58,.14)
@@ -422,7 +466,7 @@ local function Show(data)
     if series then
         local gold=win and "|cffffd987" or "|cffe28c83"
         seriesScore:SetText(gold..data.score.."|r  |cffb9a17c:|r  |cffd1c9bc"..data.opponentScore.."|r")
-        seriesCaption:SetText(Fmt(data.preview and "BEST OF %d  ·  UNRANKED  ·  SIMULATED" or "BEST OF %d  ·  UNRANKED",data.bestOf))
+        seriesCaption:SetText(Fmt("BEST OF %d  ·  UNRANKED",data.bestOf))
         seriesGlow:SetVertexColor(win and 1 or .85,win and .63 or .12,win and .18 or .07,1)
     end
     local duration=data.duration
@@ -434,8 +478,9 @@ local function Show(data)
         rank.label:SetText(Fmt("Series: %d - %d",data.score,data.opponentScore))
         detail:SetText(Fmt("LOCAL TEST  •  %s",Tr(data.champion and "Tournament complete" or data.spectated and (data.complete and "Series complete" or "Tournament game") or data.complete and (data.advanced and "Series won" or "Series lost") or "Tournament game")))
     else
-        rank.label:SetText(data.preview and Fmt("%+d Rating",win and 10 or -9) or Tr("Rating not confirmed"))
-        detail:SetText(data.preview and Tr("PREVIEW  •  SAMPLE DATA") or "")
+        if data.preview then ShowRating(data,Fmt("%+d Rating",win and 10 or -9),win and 10 or -9)
+        else rank.label:SetText(Tr("Rating not confirmed")) end
+        detail:SetText("")
     end
     statTargets=data.preview and not data.tournament and not series and sampleStats or nil
     statsSettled=false
@@ -445,8 +490,12 @@ local function Show(data)
     PaintMeterTotals(data)
     vignettePulse=S.Get("duelResultVignette")==true and not S.Get("reduceMotion")
     root:Show();edge:SetShown(S.Get("duelResultVignette")==true and not data.edgeSuppressed)
-    if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     Progress(0)
+    if ending then
+        parts.decorate(win,0,not data.privateTournament and not data.tournament)
+        ending.start(data)
+    end
+    if data.live and data.auditCycle and ns.EventAudit then pcall(ns.EventAudit.Display,data.auditCycle) end
     if ns.CountdownAudio and data.audible~=false then
         local cue=win and "victory" or "defeat"
         if ns.CountdownAudio.PlayResult(win and "victory" or "defeat",not data.live,true) then
@@ -464,6 +513,11 @@ local function Show(data)
         if not data.revealed then Presentation(data,"failed") end
         return false
     end
+    if ending and not data.privateTournament and not data.tournament then
+        M.Value(ending,0,1,series and 2.8 or 1.48,function(_,p)
+            if current==data and not data.exiting then ending.paint(p) end
+        end,"Duel ending",function()ending.clear()end)
+    end
     ObserveMeterPaint(data)
     local wait=data.meterCollecting and ns.DuelMeter.GetPresentationWaitLimit()
     HoldResult(data,wait or R.ReadingTime(data.series))
@@ -478,7 +532,7 @@ local function PendingValid(data)
         or (ns.EditMode and ns.EditMode.IsActive()) then return false end
     local snap=Read(ns.DuelDetection.GetSnapshot)
     if not snap or snap.scope~="LOCAL" or snap.state~="idle" or snap.active or snap.challenge then return false end
-    if data.live and (not snap.last or snap.last.id~=data.auditCycle) then return false end
+    if data.live and not data.series and (not snap.last or snap.last.id~=data.auditCycle) then return false end
     return true
 end
 local function ResolvePending(regen)
@@ -527,6 +581,7 @@ ResolveVisibleCombat=function(regen)
     if Idle() then
         data.combatBanner=nil
         CancelCombatRetry()
+        if ending then ending.refresh() end
         -- The collection watchdog already covers the full recovery window.
         -- Do not restart it when combat ends.
     elseif regen and not data.combatRetried and C_Timer and type(C_Timer.NewTimer)=="function" then
@@ -544,7 +599,10 @@ end
 local function CaptureDuration(s)
     local a=s.active
     if not a then return end
-    if tracked~=a.id then tracked=a.id;deadline=nil end
+    if tracked~=a.id then
+        tracked=a.id;deadline=nil
+        if ns.DuelEnding then ns.DuelEnding.Begin(a) end
+    end
     if s.reason=="countdown_observed" and Number(a.countdown) and a.countdown>=0 and a.countdown<=10 then
         local e=s.trace and s.trace[#s.trace]
         if e and e.cycle==a.id and e.reason=="countdown_observed" and Number(e.time) then
@@ -574,6 +632,12 @@ function R.GetEventExpectation(r)
 end
 -- Cycle-scoped read-only reservation for the regular duel widget. Pending,
 -- visible, extended meter hold and exit all use this same presentation owner.
+-- Expose only the ending's validated award for this exact live duel.
+function R.GetWidgetXP(cycle)
+    local data=current
+    if data and data.live and not data.preview and not data.series and data.auditCycle==cycle
+        and type(data.xp)=="number" and data.xp>0 then return data.xp end
+end
 function R.GetWidgetResultHold(cycle)
     if not unsubscribe or not S.Get("duelResultVisual") then return nil end
     local data=current or pending
@@ -607,13 +671,19 @@ local function Receive(s)
     lastSeen=l.id
     local start=tracked==l.id and deadline or nil
     tracked,deadline=nil,nil
+    local duration=start and Number(l.endedAt) and l.endedAt>=start and l.endedAt-start or nil
+    if l.duelMode=="showdown" and ns.DuelEnding then ns.DuelEnding.Round(l,duration) end
     -- Series results are shown only after the Showdown engine confirms both observations.
     if not Eligible(s) then presentationStatus="not_eligible";return end
     presentationStatus="detected"
     local opponent=l.opponent and l.opponent.display
     if type(opponent)~="string" or #opponent>128 or #opponent==0 then opponent=nil end
-    local duration=start and l.endedAt>=start and l.endedAt-start or nil
     local data={live=true,outcome=l.outcome,opponent=opponent,duration=duration,privateTournament=l.duelMode=="tournament",auditCycle=l.id}
+    if l.opponent then
+        data.guid=l.opponent.guid
+        local meta=l.opponent.metadata
+        if meta and meta.guid==data.guid and meta.scope=="LOCAL" then data.class=meta.class end
+    end
     local audit=ns.EventAudit
     if audit then pcall(audit.Mark,l.id,"result","attempted") end
     local accepted=PresentOrDefer(data)
@@ -678,24 +748,37 @@ local function SeriesData(s,preview,finish)
         if row.outcome=="won" then won=won+1 elseif row.outcome=="lost" then lost=lost+1 else return nil end
     end
     if won~=s.score or lost~=s.opponentScore then return nil end
-    return {series=true,preview=preview,outcome=won==needed and "won" or "lost",
-        opponent=s.peer.name,score=won,opponentScore=lost,bestOf=s.bestOf,finish=finish}
+    local rounds,title
+    if ns.DuelEnding then
+        rounds,title=ns.DuelEnding.Series(s)
+        if not rounds then return nil end
+    end
+    return {series=true,preview=preview,outcome=won==needed and "won" or "lost",rounds=rounds,title=title,class=s.peer.class,
+        opponent=s.peer.name,guid=s.peer.guid,score=won,opponentScore=lost,bestOf=s.bestOf,finish=finish}
 end
 local function SeriesIdle(live)
     local snap=ns.DuelDetection.GetSnapshot()
     return (Idle() or live and Read(InCombatLockdown)==true) and ns.Client.IsSupported() and snap and snap.state=="idle" and not snap.active and not snap.challenge
         and not (ns.EditMode and ns.EditMode.IsActive())
 end
+-- Studio's countdown, finale and recap all follow the same sample series.
+function R.ShowdownSample(outcome,best)
+    if (best~=3 and best~=5) or (outcome~="won" and outcome~="lost") then return end
+    local s={state="complete",rankEligible=false,bestOf=best,peer={name="Gåsens"},score=0,opponentScore=0,rounds={}}
+    local path=best==5 and "LLWWW" or "WLW"
+    for i=1,best do
+        local won=(path:sub(i,i)=="W")==(outcome=="won")
+        if won then s.score=s.score+1 else s.opponentScore=s.opponentScore+1 end
+        s.rounds[i]={outcome=won and "won" or "lost"}
+    end
+    return s
+end
 function R.PreviewShowdownFinale(outcome,best,finish)
-    if not SeriesIdle() or (best~=3 and best~=5) or (outcome~="won" and outcome~="lost") then return false end
-    local needed=(best+1)/2
-    local rounds={}
-    for i=1,needed+1 do rounds[i]={outcome=i==2 and (outcome=="won" and "lost" or "won") or outcome} end
-    local data=SeriesData({state="complete",rankEligible=false,bestOf=best,peer={name="Gåsens"},
-        score=outcome=="won" and needed or 1,opponentScore=outcome=="won" and 1 or needed,rounds=rounds},true,finish)
+    if not SeriesIdle() then return false end
+    local data=SeriesData(R.ShowdownSample(outcome,best),true,finish)
     return data and Show(data) or false
 end
-function R.ShowShowdownFinale(finish)
+function R.ShowShowdownFinale(finish,reviewed)
     local L=ns.ShowdownSession
     if not SeriesIdle(true) or not L or not L.IsEnabled() then return false end
     local s=L.GetSnapshot()
@@ -705,7 +788,7 @@ function R.ShowShowdownFinale(finish)
     if lastSeriesKey==key then return false end
     local data=SeriesData(s,false,finish)
     if not data then return false end
-    data.live=true;data.combatBanner=not Idle()
+    data.live=true;data.combatBanner=not Idle();data.reviewed=reviewed
     if not Show(data) then return false end
     lastSeriesKey=key
     return true
@@ -727,10 +810,14 @@ function R.ShowTournamentPreview(data)
         champion=type(data.champion)=="string" and data.champion or nil,
         duration=Number(data.duration) and data.duration>=0 and data.duration<=60 and data.duration or nil})
 end
+function R.RecordingSaved()
+    if ending and current and current.live and not current.exiting then ending.refresh() end
+end
 function R.Refresh()
     if not S.Get("duelResultVisual") then if current and current.series then Finish() else Clear() end;return end
     local prior=current and current.rankState
     RefreshRankLabel(current)
+    if ending and current then ending.refresh() end
     if current and not current.exiting and current.rankState~="pending"
         and (current.waitingRank or prior=="pending") then
         local now=Now()
@@ -742,7 +829,14 @@ function R.Refresh()
     if edge then
         edge:SetShown(current~=nil and S.Get("duelResultVignette")==true and not current.edgeSuppressed)
         PaintVignette()
-        if current and S.Get("reduceMotion") then PaintStats(1);ResultPose(parts,1) end
+        if current and S.Get("reduceMotion") then
+            PaintStats(1);ResultPose(parts,1)
+            if ending then
+                M.Stop(rank);M.Stop(ending)
+                if current.rankText then rank.label:SetText(current.rankText) end
+                ending.paint(1)
+            end
+        end
     end
 end
 function R.SuppressVignette()

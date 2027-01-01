@@ -678,6 +678,7 @@ local function Page(key,title,subtitle,previewX,owner)
     local parent=owner or ns.Window.content
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOPLEFT",parent,"TOPLEFT",22,-17);f:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",-22,14)
+    if ns.LivingSurfaces and ns.LivingSurfaces.PageLight then ns.LivingSurfaces.PageLight(f) end
     if f.SetClipsChildren then f:SetClipsChildren(true) end
     local heading=(owner or key=="overview") and S.Text(f,title,owner and 34 or 30,C.pale,nil,"display") or T(f,title,26,C.pale)
     local sub=owner and S.Text(f,subtitle,15,C.pale,nil,"display") or T(f,subtitle,13,C.text)
@@ -774,6 +775,10 @@ local rating=Text(hero,34,C.pale,"CENTER")
 local progressText=Text(hero,12,C.pale,"CENTER")
 local rail=Art(hero,"ProgressRail","ARTWORK",0)
 local progressFill=hero:CreateTexture(nil,"ARTWORK",nil,1);progressFill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar");progressFill:SetVertexColor(.93,.65,.19,1)
+if ns.HallMotion then
+    hall.PaintMotion=ns.HallMotion.Create(hall,emblem,hero,rating,progressFill,Number)
+    hall.PaintLatest=ns.HallMotion.Quick(hall,Place,Action,Panel,Text,Number,Duration,Outcome)
+end
 local plate=CreateFrame("Frame",nil,hero)
 local plateL=Art(plate,"CreditPlateL");local plateM=Art(plate,"CreditPlateM");local plateR=Art(plate,"CreditPlateR")
 plateL:SetPoint("TOPLEFT",plate,"TOPLEFT");plateL:SetPoint("BOTTOMLEFT",plate,"BOTTOMLEFT");plateL:SetWidth(12)
@@ -856,6 +861,9 @@ for i,tier in ipairs(tiers) do
     end) end
     tierCells[i]={f=f,icon=icon,title=title,light=light,tier=tier}
 end
+if ns.HallMotion then
+    hall.PaintScene=ns.HallMotion.Scene(hall,tierCells,ladderLinks,sockets,emblem,HallSceneUV)
+end
 local function RelativeTime(d,item)
     if type(d.asOf)~="number" or type(item.time)~="number" then return "—" end
     local elapsed=math.max(0,d.asOf-item.time)
@@ -930,6 +938,8 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
     if placementKey~=lastPlacementKey then lastCredit=nil;lastPlacementKey=placementKey end
     local railW=step*4+shield;local x0=center-railW/2
     local showRating=not locked and not placement
+    local latest=showRating and ns.HallMotion and ns.HallMotion.Latest(d,p)
+    if hall.PaintLatest then hall.PaintLatest(d,latest,w,h,g) end
     rail:SetShown(showRating)
     for i,link in ipairs(placementLinks) do
         local length=step-shield-4
@@ -968,6 +978,9 @@ local function RenderHero(d,p,rank,currentSlot,w,h,g)
         if rp then Set(progressText,"Next: %s  •  %d rating needed",nil,"format",RankLabel(ns.SeasonRules.Rank(rp.nextRating,ns.SeasonRules.PLACEMENT_CREDIT,ns.SeasonRules.MIN_RIVALS)),rp.remaining)
         else Set(progressText,currentSlot==6 and "Highest rank reached" or "No active season",nil,"source") end
         if S.ConstrainText then S.ConstrainText(progressText,plateW,g.progressH,8) end
+        if hall.PaintMotion then hall.PaintMotion(d,p,latest,fraction,plateW,rp) end
+    elseif hall.PaintMotion then
+        hall.PaintMotion(d,p,nil)
     end
 end
 local function RenderSeason(d,p,w,g)
@@ -1049,6 +1062,7 @@ function hall.Render()
     RenderHero(d,p,rank,currentSlot,w,h,g)
     RenderSeason(d,p,w,g)
     RenderBottom(d,w,g,currentSlot)
+    if hall.PaintScene then hall.PaintScene(d,p,currentSlot,w,g,rankScene:IsShown()) end
 end
 end -- Hall page scope
 -- Leaderboard: native controls, bounded scroll and detail navigation.
@@ -2249,6 +2263,7 @@ for i,name in ipairs({"Opponent","Type","Outcome","Elapsed","Rating change","Dat
     historyHeaders[i]=b
 end
 historyState.mode="encounters";historyState.tabs={}
+if ns.LivingSurfaces and ns.LivingSurfaces.TabRail then historyState.rail=ns.LivingSurfaces.TabRail(history) end
 for i,entry in ipairs({{"duels","Individual Duels"},{"encounters","Encounters"},{"sessions","Sessions"},{"showdowns","Showdowns"}}) do
     local key=entry[1]
     historyState.tabs[i]=S.Action(history,entry[2],"footer",{plate="studioControl",text=C.pale,tooltip=false})
@@ -2468,6 +2483,7 @@ function historyState.DrawSessions(d,w,h,reset,reveal,animate)
     historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide()
     historyState.dateChoice:Show()
     local tw=(w-184-24)/4
+    if historyState.rail then historyState.rail(3,tw,92) end
     for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,32);b:SetAlpha(i==3 and 1 or .70);b:Show() end
     Place(historyState.dateChoice,history,w-178,58,178,32)
     Place(historyState.note,history,0,96,w,24);historyState.note:Show()
@@ -2719,6 +2735,7 @@ function historyState.DrawShowdowns(d,w,h,reset,reveal,animate)
     local item=chosen or groups[1];f.item=item
     historyStats:Hide();historySearch:Hide();typeChoice:Hide();outcomeChoice:Hide();historyState.classChoice:Hide();historyState.dateChoice:Show()
     local tw=(w-184-24)/4
+    if historyState.rail then historyState.rail(4,tw,92) end
     for i,tab in ipairs(historyState.tabs) do Place(tab,history,(i-1)*(tw+6),58,tw,32);tab:SetAlpha(i==4 and 1 or .70);tab:Show() end
     Place(historyState.dateChoice,history,w-178,58,178,32)
     Place(v.note,history,0,96,w,24);v.note:Show()
@@ -2818,6 +2835,7 @@ function history.Render(reset,reveal,animate)
     historyState.session=nil
     historyStats:Show();historySearch:Show();typeChoice:Show();outcomeChoice:Show();historyState.classChoice:Show();historyState.dateChoice:Show();historyHeader:Show();historyList:Show()
     local tw=(w-18)/4
+    if historyState.rail then historyState.rail(historyState.mode=="duels" and 1 or 2,tw,91) end
     for i,b in ipairs(historyState.tabs) do Place(b,history,(i-1)*(tw+6),58,tw,30);b:SetAlpha((i==1 and historyState.mode=="duels" or i==2 and historyState.mode=="encounters") and 1 or .70);b:Show() end
     Place(historyStats,history,0,95,w,66);Place(historyIcon,historyStats,17,6,60,54)
     FitMetrics(historyMetrics,historyStats,95,3,w-105,60)
@@ -2839,7 +2857,7 @@ function history.Render(reset,reveal,animate)
     if reset then historyList.SetOffset(0) end
 end
 -- Exact retained history link; the source record is rechecked on click.
-function U.OpenRecordedDuel(id,peer,winOnly)
+function U.OpenRecordedDuel(id,peer,winOnly,encounter)
     local d=ns.CompetitivePreview.Local();if not d or d.scope~="LOCAL" or d.storageReason then return false end
     local found
     for _,row in ipairs(d.matches or {}) do
@@ -2853,6 +2871,13 @@ function U.OpenRecordedDuel(id,peer,winOnly)
     if not ns.Navigation.SelectKey("matchhistory","history") then return false end
     historyState.mode="duels";historyState.encounters=false
     historyState.sessionID=nil;historyState.showdownID=nil;historyState.revealID=nil;historyState.openGroup=nil
+    if encounter then
+        local group=ns.HistoryRecap.EncounterIndex(d.matches)[id]
+        if group then
+            historyState.mode="encounters";historyState.encounters=true
+            historyState.openGroup=group.id
+        end
+    end
     historyState.query="";historyState.kind="All duels";historyState.outcome="All outcomes";historyState.class="All classes"
     historyState.day=nil;historyState.period="All time";historyState.sort="recent";historyState.ascending=false
     historySearch.edit:SetText("");typeChoice.SetChoice("All duels");outcomeChoice.SetChoice("All outcomes")

@@ -126,7 +126,7 @@ local chapters={
             {"Start each round","Use the next-round action when you're ready, then accept the normal duel invitation. Watch the Showdown HUD for the score."},
             {"If something goes wrong","If a round doesn't count or the score can't be confirmed, check the Showdown status before starting another fight."},
             {"Finish the series","Once the winner is decided, review the result. If you both want another series, use the available rematch action."},
-            "Rematch prompts and countdown styles can be changed in Options."),
+            "Change rematch prompts in Options and countdown styles in Studio."),
     }},
     {key="rewards",short="Achievements & Rewards",icon="achievements",art=8,spreads={
         Spread("Road to Glory","Achievements & Titles",

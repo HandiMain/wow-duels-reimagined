@@ -32,7 +32,7 @@ local instancePrefs={party="duelHUDHideDungeon",raid="duelHUDHideRaid",pvp="duel
 local tournamentActive,tournamentSuspended,switchingAnchor=false,false,false
 local tournamentUnsubscribe,tournamentRetry
 local tournamentKey
-local HEIGHTS={idle=84,selected=248,pending=220,incoming=188,active=232,result=136}
+local HEIGHTS={idle=80,selected=246,pending=238,incoming=211,active=159,result=249}
 local root=CreateFrame("Frame","DuelsReimaginedDuelHUD",UIParent)
 root:SetSize(WIDTH,HEIGHT);root:SetFrameStrata("MEDIUM")
 if ns.DiagnosticAudit then ns.DiagnosticAudit.RegisterUIRoot("Duel HUD",root) end
@@ -69,10 +69,9 @@ local prestigeArt={
 }
 -- Native health track, timer and red forfeit retain the original artwork.
 local premiumArt={
-    timerFace={26,82,142,76},timerBlade={172,82,103,32},
+    timerBlade={172,82,103,32},
     red={594,224,280,64},healthTrack={26,292,284,38}}
-local art={swords={410,0,30,30},
-    playerRing={342,238,48,48},enemyRing={396,238,48,48}}
+local art={playerRing={342,238,48,48},enemyRing={396,238,48,48}}
 local function Place(f,x,y,w,h)
     f:ClearAllPoints();f:SetPoint("TOPLEFT",f:GetParent(),"TOPLEFT",x,-y);f:SetSize(w,h)
 end
@@ -92,6 +91,38 @@ end
 local function Artwork(key,x,y,w,h,layer,flip)
     local t=surface:CreateTexture(nil,layer or "ARTWORK");Region(t,key,flip);Place(t,x,y,w,h);return t
 end
+-- Spectral uses the Hall wordmark and the same ornament atlas as the ending.
+-- The legacy fixed-height preference applies only while expanded.
+local spectral={media="Interface\\AddOns\\DuelsReimagined\\Media\\"}
+function spectral.Art(parent,layer,file,x,y,w,h,sub)
+    local t=parent:CreateTexture(nil,layer,nil,sub or 0)
+    t:SetTexture(spectral.media..file)
+    Place(t,x,y,w,h)
+    return t
+end
+-- Native-size, antialiased rings. Match the circular portrait without
+-- reducing the thin metallic strokes of the large victory banner.
+function spectral.Rim(parent,layer,column,x,y,size)
+    local t=spectral.Art(parent,layer,"Skin\\SpectralHUD.png",x,y,size,size)
+    t:SetTexCoord(column/8,(column+1)/8,0,.5)
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+    return t
+end
+function spectral.Trim(parent,layer,x,y,w,h,u,v,tw,th)
+    local t=spectral.Art(parent,layer,"Skin\\DuelEnding.png",x,y,w,h)
+    t:SetTexCoord(u/512,(u+tw)/512,v/512,(v+th)/512)
+    return t
+end
+-- Each band fades to transparent at both ends, including on clients without
+-- gradient support. Nothing in this layer owns a mouse target.
+function spectral.Band(host,r,g,b,a)
+    local t=host:CreateTexture(nil,"BACKGROUND",nil,-6)
+    t:SetTexture(spectral.media.."Skin\\DuelEnding.png")
+    t:SetTexCoord(0,1,266/512,310/512)
+    t:SetVertexColor(r,g,b,a)
+    return t
+end
 -- Fixed-size corners with matching, independently stretched edges.
 -- There is no rectangular backing behind the transparent outer corners.
 -- Both heights use this single shell builder; the content owns no skin.
@@ -110,6 +141,37 @@ function prestigeArt.BuildShell(host,height,isFolded)
     shell.bottomFabric=Piece("bottomFabric","ARTWORK")
     shell.topCrest=Piece("topCrest","OVERLAY")
     shell.bottomCrest=Piece("bottomCrest","OVERLAY")
+    local trim={}
+    for _,part in pairs(shell) do trim[#trim+1]=part end
+    local shadow=spectral.Trim(host,"BACKGROUND",-25,-28,386,height+56,0,350,512,162)
+    local field=spectral.Band(host,.78,.85,1,.84)
+    local ribbon=spectral.Band(host,1,.48,.52,.88)
+    local warmth=spectral.Art(host,"BORDER","Skin\\RankReveal\\Bloom.png",0,0,WIDTH,34)
+    warmth:SetVertexColor(.65,.07,.07,.34);warmth:SetBlendMode("ADD")
+    -- A pair of narrow highlights gives the strip a defined edge without
+    -- enclosing the game in a metal frame. The bloom fades at both ends.
+    local edges={}
+    for i=1,2 do
+        local edge=spectral.Art(host,"BORDER","Skin\\RankReveal\\Bloom.png",20,0,296,1)
+        edge:SetTexCoord(0,1,.48,.52);edge:SetBlendMode("ADD");edge:SetVertexColor(1,.70,.32,.94)
+        edges[i]=edge
+    end
+    local function Skin(h)
+        local soft=isFolded or Settings.Get("duelHUDAdaptive")~=false
+        for _,t in ipairs(trim) do t:SetShown(not soft) end
+        shadow:SetShown(soft);field:SetShown(soft)
+        local quiet=isFolded and h==FOLDED_HEIGHT or not isFolded and spectral.kind=="idle"
+        local heading=soft and not quiet and (isFolded or spectral.kind~="active")
+        edges[1]:SetShown(soft and quiet);edges[2]:SetShown(soft and quiet)
+        ribbon:SetShown(heading);warmth:SetShown(heading)
+        if not soft then return end
+        -- The base atlas is nearly black. Tint the header separately.
+        shadow:SetAlpha(quiet and .40 or .61)
+        Place(shadow,-31,-12,398,h+24)
+        Place(field,-9,0,354,h)
+        Place(edges[2],20,h-1,296,1)
+        Place(ribbon,0,0,WIDTH,34)
+    end
     function shell.Layout(h)
         local c=20
         local span=math.max(1,h-2*c)
@@ -129,6 +191,8 @@ function prestigeArt.BuildShell(host,height,isFolded)
         shell.bottomFabric:SetShown(not isFolded)
         Place(shell.topCrest,WIDTH/2-16,-9,32,20)
         Place(shell.bottomCrest,WIDTH/2-16,h-11,32,20)
+        Skin(h)
+        if isFolded then shell.bottomFabric:Hide() end
     end
     shell.Layout(height)
     return shell
@@ -136,6 +200,7 @@ end
 local expandedShell=prestigeArt.BuildShell(body,HEIGHT,false)
 local leftRail,rightRail=expandedShell.sideEdge,expandedShell.rightEdge
 function prestigeArt.LayoutShell(height)
+    spectral.skinKind=spectral.kind;spectral.adaptive=Settings.Get("duelHUDAdaptive")
     expandedShell.Layout(height)
 end
 local content=CreateFrame("Frame",nil,body)
@@ -143,25 +208,27 @@ content:SetPoint("TOPLEFT",body,"TOPLEFT");content:SetSize(WIDTH,HEIGHT)
 local timerGroup=CreateFrame("Frame",nil,content)
 timerGroup:SetPoint("TOPLEFT",content,"TOPLEFT");timerGroup:SetSize(WIDTH,HEIGHT)
 surface=timerGroup
-Artwork("timerFace",121,93,94,36)
-Artwork("timerBlade",69,101,48,15)
-Artwork("timerBlade",219,101,48,15,nil,true)
+prestigeArt.leftBlade=Artwork("timerBlade",69,101,48,15)
+prestigeArt.rightBlade=Artwork("timerBlade",219,101,48,15,nil,true)
 local participants=CreateFrame("Frame",nil,content)
 participants:SetPoint("TOPLEFT",content,"TOPLEFT");participants:SetSize(WIDTH,HEIGHT)
 surface=participants
-Artwork("swords",156,137,24,24)
 surface=content
 local function Rect(x,y,w,h,r,g,b,a)
     local t=surface:CreateTexture(nil,"BORDER")
     t:SetColorTexture(r,g,b,a or 1);Place(t,x,y,w,h);return t
 end
--- Only the standalone mode separator is drawn here.
-local modeDivider=Rect(14,74,308,1,.48,.32,.16,.35)
 local function Label(value,size,color,x,y,w,h,align)
     local f=H.BindPresentationText(S.Text(surface,value,size,color or C.text),value)
     f:SetJustifyH(align or "CENTER");f:SetWordWrap(false);Place(f,x,y,w,h)
     S.ConstrainText(f,w,h,8);return f
 end
+-- Leave the middle between the two portrait columns free for the clock.
+surface=participants
+prestigeArt.versus=Label("VS",17,C.pale,143,81,50,32)
+prestigeArt.leftLine=Rect(123,96,19,1,.87,.61,.27,.68)
+prestigeArt.rightLine=Rect(194,96,19,1,.87,.61,.27,.68)
+surface=content
 -- Three-piece pill art: caps keep their aspect ratio; only the centre
 -- stretches. The native button remains the sole interaction owner.
 function prestigeArt.Pill(parent,height)
@@ -194,14 +261,20 @@ local function Action(value,x,y,w,h,fn,red)
     local legacy=red and b:CreateTexture(nil,"BACKGROUND") or nil
     if legacy then legacy:SetAllPoints(b);legacy:Hide() end
     local isMode=value=="Ranked" or value=="Unranked"
-    local label=H.BindPresentationText(S.Text(b,value,12,C.text),value);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
+    local label=H.BindPresentationText(S.Text(b,value,value=="Challenge Target" and 15 or 12,C.text),value);label:SetAllPoints(b);label:SetJustifyH("CENTER");label:SetWordWrap(false)
     S.ConstrainText(label,w-8,h-4,8)
     b.label=label;b.selected=false;b.usable=true
     b.Paint=function()
         local normal=value=="Challenge Target" and "challenge" or "normal"
+        if b.rematch then normal="challenge" end
         local useLegacy=red and b.usable and not b.selected
         local v=not b.usable and not b.selected and .69 or b.pressed and .78 or b.hovered and b.usable and 1 or .98
         prestigeArt.PaintPill(parts,b.selected and "selected" or normal,v,not useLegacy and (not isMode or b.selected))
+        if value=="Challenge Target" or b.rematch then
+            local hot=b.usable and 1 or .52
+            for _,tex in ipairs(parts) do tex:SetVertexColor(v*1.5,v*.54,v*.54,hot) end
+            if b.blades then b.blades:SetAlpha(hot) end
+        end
         if legacy then
             legacy:SetShown(useLegacy==true)
             if useLegacy then Region(legacy,"red");legacy:SetVertexColor(v,v,v,1) end
@@ -220,7 +293,7 @@ end
 -- Their hitboxes touch but never overlap.
 do
     local track=CreateFrame("Frame",nil,content)
-    Place(track,38,40,260,30)
+    Place(track,16,40,304,30)
     track:SetFrameLevel(content:GetFrameLevel())
     track:EnableMouse(false)
     prestigeArt.PaintPill(prestigeArt.Pill(track,30),"normal",1,true)
@@ -253,18 +326,16 @@ surface=root
 local foldedTrim=CreateFrame("Frame",nil,root)
 Place(foldedTrim,0,0,WIDTH,FOLDED_HEIGHT)
 foldedTrim:EnableMouse(false)
-prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)
+prestigeArt.foldShell=prestigeArt.BuildShell(foldedTrim,FOLDED_HEIGHT,true)
 foldedTrim:Hide()
 surface=headerLayer
 local header=CreateFrame("Frame",nil,headerLayer)
 Place(header,0,0,230,35);header:EnableMouse(true);header:RegisterForDrag("LeftButton")
--- Exact main-window silver/gold crossed swords, sampled independently.
-local brand=headerLayer:CreateTexture(nil,"OVERLAY")
-brand:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\DuelBrand.png")
-brand:SetTexCoord(10/512,77/512,22/128,91/128)
-ns.Chrome.Sharp(brand)
-Place(brand,29,2,31,32)
-local headerTitle=Label("Duels Reimagined",16,C.pale,64,4,163,26,"LEFT")
+-- Keep the same Hall wordmark when folding with a duel or a target.
+spectral.swords=spectral.Art(headerLayer,"ARTWORK","Skin\\DuelBrand.png",20,3,33,28)
+spectral.swords:SetTexCoord(0,80/512,25/128,93/128)
+spectral.logo=spectral.Art(headerLayer,"ARTWORK","Skin\\DuelBrand.png",54,9,130,17)
+spectral.logo:SetTexCoord(80/512,384/512,25/128,65/128)
 local function OpenOptions()
     if Combat() then return end
     if not ns.Window.frame:IsShown() then ns.Window.Toggle() end
@@ -337,18 +408,23 @@ local function SetReactiveAccent(kind)
     end)
 end
 function H.RefreshReactiveAccent()
+    if Settings.Get("reduceMotion") and spectral.Stop then spectral.Stop() end
     ns.Motion.Stop(reactiveKey)
     if folded or not root:IsShown() then ClearReactiveAccent();return end
     PaintReactiveAlpha((reactiveColors[reactiveState] or reactiveColors.idle)[4])
 end
 local function PaintFold()
     local dy=folded and 4 or 0
-    Place(brand,29,2+dy,31,32)
-    Place(headerTitle,64,4+dy,163,26)
+    local branded=folded and foldedTrim:GetHeight()>FOLDED_HEIGHT or not folded and spectral.kind~="idle"
+    spectral.swords:SetShown(branded);spectral.logo:SetShown(branded)
+    headerLayer:SetShown(folded or spectral.kind~="active")
+    if folded and spectral.stats then spectral.stats:Hide() end
+    Place(spectral.swords,20,3+dy,33,28)
+    Place(spectral.logo,54,9+dy,130,17)
     Place(gear,236,6+dy,22,22)
     Place(foldButton,262,6+dy,22,22)
     Place(close,288,6+dy,22,22)
-    Place(header,0,0,230,folded and FOLDED_HEIGHT or 35)
+    Place(header,0,0,folded and 230 or 198,folded and FOLDED_HEIGHT or 35)
     local up=Settings.Get("duelHUDGrowUp")==true
     foldButton:SetGlyph((folded~=up) and "FoldDown" or "FoldUp")
     ns.Motion.Fade(foldButton.chosen,folded and .42 or 0,ns.Motion.Duration("quick"))
@@ -357,8 +433,8 @@ PaintFold()
 foldButton:SetScript("OnClick",function()H.Fold(not folded)end)
 if ns.Tooltips then
     ns.Tooltips.Bind(gear,function()return {title=H.PresentationText("Duel HUD options"),detail=H.PresentationText("Open Widget settings.")}end)
-    ns.Tooltips.Bind(close,function()return {title=H.PresentationText("Hide Duel HUD"),detail=H.PresentationText("Also hides notifications. Show it again in Options or with /duels hud.")}end)
-    ns.Tooltips.Bind(foldButton,function()return {title=H.PresentationText("Fold / unfold Duel HUD"),detail=H.PresentationText("Collapse to the header while keeping notifications available.")}end)
+    ns.Tooltips.Bind(close,function()return {title=H.PresentationText("Hide Duel HUD")}end)
+    ns.Tooltips.Bind(foldButton,function()return {title=H.PresentationText("Fold / unfold Duel HUD"),detail=H.PresentationText(folded and "Unfold window" or "Fold window")}end)
 end
 surface=content
 local modeRank,modePractice
@@ -387,9 +463,9 @@ local function Mode(practice)
     end
     Settings.Set("practiceDuels",practice)
 end
-modeRank=Action("Ranked",38,40,130,30,function() Mode(false) end)
-modePractice=Action("Unranked",168,40,130,30,function() Mode(true) end)
-H.levelBar=S.DuelLevelBar(content)
+modeRank=Action("Ranked",16,40,152,30,function() Mode(false) end)
+modePractice=Action("Unranked",168,40,152,30,function() Mode(true) end)
+H.levelBar=S.DuelLevelBar(content,true)
 H.gain=S.Text(H.levelBar,"",15,C.gold)
 H.gain:Hide()
 function H.ClearGain()
@@ -403,11 +479,17 @@ function H.UpdateGain(level)
     if not previous or not total or total<=previous or preview or folded
         or not H.levelBar:IsShown() or ns.CompetitivePreview.IsActive() then return end
     local label=H.gain
+    local function Position(rise)
+        label:ClearAllPoints()
+        if H.gainOverBar then
+            label:SetPoint("CENTER",H.levelBar,"TOP",0,-10+rise)
+        else label:SetPoint("BOTTOM",H.levelBar,"TOP",0,rise) end
+    end
     H.ClearGain()
     label:SetText(H.PresentationFormat("+%d XP",total-previous))
     label:Show()
     if Settings.Get("reduceMotion") then
-        label:ClearAllPoints();label:SetPoint("BOTTOM",H.levelBar,"TOP",0,0);label:SetAlpha(1)
+        Position(0);label:SetAlpha(1)
         local timer
         timer=C_Timer.NewTimer(1.8,function()
             if H.gainTimer==timer then H.gainTimer=nil;label:Hide() end
@@ -415,26 +497,33 @@ function H.UpdateGain(level)
         H.gainTimer=timer;return
     end
     ns.Motion.Value(label,0,1,1.8,function(_,p)
-        label:ClearAllPoints()
-        label:SetPoint("BOTTOM",H.levelBar,"TOP",0,Settings.Get("reduceMotion") and 0 or p*12)
+        Position(Settings.Get("reduceMotion") and 0 or p*(H.gainOverBar and 4 or 12))
         label:SetAlpha(math.min(1,(1-p)*3))
         if p>=1 then label:Hide() end
     end)
 end
 H.lockHint=Label("",11,C.gold,14,74,308,18)
 modeRank.lock=S.DuelLock(modeRank)
-modeRank.lock:SetPoint("LEFT",modeRank,"LEFT",15,0)
+modeRank.lock:SetPoint("LEFT",modeRank,"LEFT",6,0)
 local state=Label("Select a player to duel",13,C.pale,10,77,WIDTH-20,18)
 surface=timerGroup
 local timer=Label("00:00",20,C.text,121,96,94,27)
 surface=participants
 local function Side(x,enemy)
     local side={}
-    local ix=enemy and x+104 or x+2
-    local tx=enemy and x or x+42
-    local align=enemy and "RIGHT" or "LEFT"
+    local ix=x+47
+    side.enemy=enemy
+    side.halo=participants:CreateTexture(nil,"BACKGROUND")
+    side.halo:SetTexture("Interface\\AddOns\\DuelsReimagined\\Media\\Skin\\ProfileEffectGlow.tga")
+    side.halo:SetBlendMode("ADD");side.halo:SetAlpha(.38);Place(side.halo,x-13,41,168,132)
+    local tint=enemy and {1,.38,.12} or {.15,.66,1}
+    side.halo:SetVertexColor(unpack(tint))
+    local light=spectral.Art(participants,"BACKGROUND","Skin\\RankReveal\\Bloom.png",x-12,31,166,135)
+    light:SetVertexColor(tint[1],tint[2],tint[3],.38);light:SetBlendMode("ADD")
+    local ray=spectral.Art(participants,"BACKGROUND","Skin\\RankReveal\\Bloom.png",x-12,97,166,1)
+    ray:SetTexCoord(0,1,.48,.52);ray:SetBlendMode("ADD");ray:SetVertexColor(unpack(tint))
     side.icon=participants:CreateTexture(nil,"ARTWORK")
-    Place(side.icon,ix,126,36,36)
+    Place(side.icon,ix,73,48,48)
     if participants.CreateMaskTexture and side.icon.AddMaskTexture then
         pcall(function()
             local mask=participants:CreateMaskTexture()
@@ -443,29 +532,26 @@ local function Side(x,enemy)
             side.mask=mask
         end)
     end
-    Artwork(enemy and "enemyRing" or "playerRing",ix-4,122,44,44,"OVERLAY")
-    side.name=Label("",13,C.pale,tx,127,100,20,align)
+    side.ring=spectral.Rim(participants,"OVERLAY",enemy and 1 or 0,ix-8,65,64)
+    local stone=spectral.Trim(participants,"OVERLAY",ix+18,116,12,12,245,323,22,22)
+    stone:SetVertexColor(enemy and 1 or .57,enemy and .72 or .88,enemy and .43 or 1)
+    side.crown=spectral.Trim(participants,"OVERLAY",ix+11,58,26,17,256,0,256,160)
+    side.crown:Hide()
+    side.name=Label("",17,C.pale,x,126,142,20)
+    -- Use one line beneath each name. A known peer level has its own
+    -- space below VS, so it cannot collide with rating or protected HP.
+    side.rating=Label("",12,C.pale,x+84,146,58,17)
     if enemy then
-        side.level=Label("",11,C.gold,tx,127,36,20,"LEFT")
+        side.level=Label("",10,C.gold,148,121,40,16)
         function side.ShowLevel(level)
-            local w=level and math.min(59,25+5*#tostring(level)) or 0
             side.level:SetShown(level~=nil)
-            if level then
-                Place(side.level,tx,127,w,20)
-                side.level:SetText(H.PresentationFormat("Lv. %d",level))
-                S.ConstrainText(side.level,w,20,8)
-            end
-            Place(side.name,tx+w,127,100-w,20)
-            S.ConstrainText(side.name,100-w,20,8)
+            if level then side.level:SetText(H.PresentationFormat("Lv. %d",level)) end
         end
     end
-    side.rating=Label("",11,C.pale,tx,148,100,15,align)
-    side.badge=ns.CompetitiveUI.CreateRankEmblem(participants,19,false)
-    Place(side.badge,enemy and x+123 or x+2,163,19,19)
-    side.rank=Label("Rank unknown",11,C.text,enemy and x or x+23,163,119,18,align)
+    side.rank=Label("Rank unknown",11,C.text,x,146,80,17)
     -- Pill-shaped track and alpha-shaped fill, driven by Blizzard's native
     -- StatusBar. Do not size textures from restricted health values.
-    Artwork("healthTrack",x,181,142,19)
+    side.track=Artwork("healthTrack",x+5,181,132,9)
     -- The primary fill is always the exact latest native health value.
     -- The separate amber trail is cosmetic and receives readable numbers only.
     side.trail=CreateFrame("StatusBar",nil,participants);Place(side.trail,x+3,184,136,13)
@@ -497,7 +583,7 @@ local function Side(x,enemy)
     -- registry but is never measured or fitted on text change.
     -- The complete identity panel opens the existing profile. Keep the
     -- native health bar readable and place input above its text overlay.
-    local click=CreateFrame("Button",nil,participants);Place(click,x,122,142,78)
+    local click=CreateFrame("Button",nil,participants);Place(click,x,68,142,132)
     click:SetFrameLevel(overlay:GetFrameLevel()+1)
     click:RegisterForClicks("LeftButtonUp")
     click:SetEnabled(false)
@@ -507,9 +593,16 @@ local function Side(x,enemy)
         ns.CompetitiveUI.OpenContextProfile(side.id)
     end)
     side.click=click
+    -- Health percentages are native text sinks. Keep them out of text fitting.
+    side.track:SetAlpha(.4)
+    if enemy and side.hp.SetReverseFill and side.trail.SetReverseFill then
+        side.hp:SetReverseFill(true);side.trail:SetReverseFill(true)
+    end
+    Place(overlay,x,161,142,19)
+    side.overlay=overlay
     return side
 end
-local me,other=Side(12,false),Side(182,true)
+local me,other=Side(6,false),Side(188,true)
 surface=content
 -- Damage is not available per duel on the supported clients. No empty rows.
 local note=Label("",10,C.muted,16,251,WIDTH-32,15)
@@ -577,7 +670,7 @@ local function Native(fn,unit)
     end
     note:SetText(H.PresentationText("Request sent to Blizzard; awaiting observation."));return true
 end
-challenge=Action("Challenge Target",38,268,124,25,function()
+challenge=Action("Challenge Target",16,244,304,32,function()
     if preview or ns.CompetitivePreview.IsActive() or ns.ShowdownSession and ns.ShowdownSession.IsEngaged() or Combat() or not snap or snap.state~="idle" then return end
     local id=Identity("target");local self=Identity("player")
     local now=Now()
@@ -604,6 +697,14 @@ challenge=Action("Challenge Target",38,268,124,25,function()
         else note:SetText(H.PresentationText("Request not confirmed; try again")) end
     end
 end,false)
+-- The selected mode is already beside the action. Keep its explicit
+-- wording in the tooltip and revalidate the very same mode at click time.
+challenge.blades=spectral.Art(challenge,"ARTWORK","Skin\\DuelBrand.png",13,5,25,22)
+challenge.blades:SetTexCoord(0,80/512,25/128,93/128)
+Place(challenge.label,38,1,86,30)
+if ns.Tooltips then ns.Tooltips.Bind(challenge,function()
+    return {title=H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked")}
+end) end
 forfeit=Action("Forfeit",174,268,124,25,function()
     if preview or ns.CompetitivePreview.IsActive() or not snap or snap.state=="finishing" then return end
     if snap.challenge and snap.challenge.direction=="outgoing" then
@@ -647,6 +748,7 @@ participants:HookScript("OnHide",function()ResetHealthTrail(me);ResetHealthTrail
 local function Health(side,unit)
     local wasVisible=side.hp:IsVisible()
     side.hp:Hide()
+    if side.overlay then side.overlay:SetShown(side.showPercent==true) end
     side.hpText:SetText(H.PresentationText("Unavailable"))
     if not unit or type(UnitHealth)~="function" or type(UnitHealthMax)~="function" then ResetHealthTrail(side);return end
     -- Readable numbers can be formatted; secret values go directly to native
@@ -661,6 +763,7 @@ local function Health(side,unit)
     end)
     if not painted then ResetHealthTrail(side);return end
     side.hp:Show()
+    if side.overlay then side.overlay:SetShown(side.showPercent==true) end
     if not restricted then
         UpdateHealthTrail(side,unit,value,max,wasVisible)
         side.hpText:SetText(string.format("%d%%",math.floor(math.max(0,math.min(100,100*value/max))+.5)))
@@ -712,16 +815,44 @@ function H.CachedConfrontationHistory(guid)
         or not ns.CompetitiveStorage.LocalRecordingEnabled() then return nil,false end
     return familiar.index[guid],true
 end
+function prestigeArt.Portrait(side,class)
+    local icon=class and "Interface\\Icons\\ClassIcon_"..class or "Interface\\Icons\\INV_Misc_QuestionMark"
+    if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
+    local c=class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    local r,g,b=c and c.r or 1,c and c.g or .81,c and c.b or .56
+    if side.halo then
+        if side.enemy then side.name:SetTextColor(1,.76,.58) else side.name:SetTextColor(.53,.89,1) end
+    else side.name:SetTextColor(r,g,b) end
+end
+function prestigeArt.SettlePortrait(side)
+    ns.Motion.Stop(side.halo);side.halo:SetAlpha(.38)
+end
+function prestigeArt.Entrance(side)
+    if not participants:IsVisible() or Combat() or Settings.Get("reduceMotion") then return end
+    ns.Motion.Value(side.halo,0,1,.36,function(_,p)
+        if not participants:IsVisible() or Combat() or Settings.Get("reduceMotion") then
+            prestigeArt.SettlePortrait(side);return
+        end
+        side.halo:SetAlpha(.38+.25*math.sin(math.pi*p))
+    end)
+end
+participants:HookScript("OnShow",function()
+    prestigeArt.Entrance(me);prestigeArt.Entrance(other)
+end)
+participants:HookScript("OnHide",function()
+    prestigeArt.SettlePortrait(me);prestigeArt.SettlePortrait(other)
+end)
 local function PaintSide(side,id,unit,own)
+    local changed=side.id and id and side.id~=id.guid
     side.id=id and id.guid;side.profile=false
     local v=id and (id.metadata or id)
     side.name:SetText(id and (v.name or id.display or id.fullName) or H.PresentationText(own and "You" or "No target"))
     if side.ShowLevel then
-        local d=side.id and Settings.Get("duelHUDLevels")~=false and ns.OpponentDiscovery.GetSnapshot()
+        local d=spectral.kind=="selected" and side.id and Settings.Get("duelHUDLevels")~=false and ns.OpponentDiscovery.GetSnapshot()
         side.ShowLevel(d and d.state=="compatible" and d.opponent and d.opponent.guid==side.id and d.duelLevel or nil)
     end
-    local icon=v and v.class and "Interface\\Icons\\ClassIcon_"..v.class or "Interface\\Icons\\INV_Misc_QuestionMark"
-    if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
+    prestigeArt.Portrait(side,v and v.class)
+    if changed then prestigeArt.Entrance(side) end
     local held=side.rankProjection
     local engaged=snap and (snap.challenge or snap.active)
     if not engaged or not held or held.guid~=side.id then
@@ -732,11 +863,18 @@ local function PaintSide(side,id,unit,own)
     end
     side.profile=side.id~=nil
     side.click:SetEnabled(side.profile and not Combat() and not ns.CompetitivePreview.IsActive())
-    side.badge:SetShown(held.rank~=nil)
-    side.badge.Paint(held.rank)
+    local stats=spectral.kind~="active" and spectral.kind~="result"
     side.rank:SetText(H.PresentationText(held.rank and held.rank.label or (not id and "—" or "Rank unknown")))
     side.rating:SetText(held.rating and tostring(held.rating) or "")
-    Health(side,unit)
+    side.showPercent=spectral.kind=="active" or stats and held.rating==nil
+    if spectral.kind=="result" then
+        local outcome=shownResult.outcome
+        local won=outcome=="won" and own or outcome=="lost" and not own
+        side.crown:SetShown(won==true)
+        side.rank:SetText(H.PresentationText((outcome=="won" or outcome=="lost") and (won and "Victory" or "Defeat") or "—"))
+        -- Never borrow live health from a new target for a finished fight.
+        ResetHealthTrail(side);side.hp:Hide()
+    else Health(side,unit) end
 end
 local function PreviewSide(side,name,class,rank,value,health)
     ResetHealthTrail(side)
@@ -744,9 +882,7 @@ local function PreviewSide(side,name,class,rank,value,health)
     side.click:SetEnabled(false)
     side.name:SetText(name)
     if side.ShowLevel then side.ShowLevel(nil) end
-    local icon="Interface\\Icons\\ClassIcon_"..class
-    if type(SetPortraitToTexture)~="function" or not pcall(SetPortraitToTexture,side.icon,icon) then side.icon:SetTexture(icon) end
-    side.badge:Show();side.badge.Paint(rank)
+    prestigeArt.Portrait(side,class)
     side.rank:SetText(H.PresentationText(rank.label));side.rating:SetText(tostring(value))
     side.hp:SetMinMaxValues(0,100);side.hp:SetValue(health);side.hp:Show();side.hpText:SetText(health.."%")
 end
@@ -761,6 +897,8 @@ local function CancelCollapse()
 end
 local function StopLayout()
     CancelCollapse();ns.Motion.Stop(layoutKey);layoutHeight=nil
+    spectral.slide=nil;spectral.extra=nil;spectral.layoutTarget=nil
+    if body.SetClipsChildren then body:SetClipsChildren(false) end
 end
 local function AlignPreparation()
     if ns.PreparationUI then ns.PreparationUI.Align(not folded and not dragging and root:IsShown() and layoutHeight~=nil and math.abs(root:GetHeight()-layoutHeight)<.02) end
@@ -768,28 +906,37 @@ end
 local function ApplyHeight(height)
     root:SetHeight(height);body:SetHeight(height)
     prestigeArt.LayoutShell(height)
-    -- Hide content during growth until its bottom lane fits. On shrink the
-    -- new, shorter content already fits. No clipping or protruding controls.
-    content:SetShown(not folded and layoutHeight~=nil and height>=layoutHeight-.01)
+    -- Clip just the incoming lower edge while growing. Never hide the
+    -- portraits, labels or buttons to resize a warning or open statistics.
+    if body.SetClipsChildren then body:SetClipsChildren(height<layoutHeight-.01) end
+    content:SetShown(not folded)
+    if spectral.slide then spectral.SlideRows(height-layoutHeight) end
     AlignPreparation()
-    if ns.Notifications then ns.Notifications.Reanchor() end
+    if ns.Notifications then ns.Notifications.Reanchor(true) end
 end
 local function Resize(height,quietIdle)
-    if layoutHeight==height then return end
+    if layoutHeight==height then
+        if spectral.skinKind~=spectral.kind or spectral.adaptive~=Settings.Get("duelHUDAdaptive") then
+            prestigeArt.LayoutShell(root:GetHeight())
+        end
+        if spectral.slide then spectral.SlideRows(root:GetHeight()-height) end
+        return
+    end
     local first=layoutHeight==nil
     CancelCollapse();ns.Motion.Stop(layoutKey);layoutHeight=height
     if ns.PreparationUI then ns.PreparationUI.Disarm() end
     local function Move()
         if folded or not root:IsShown() or layoutHeight~=height then return end
         local from=root:GetHeight()
-        if first then ApplyHeight(height);return end
-        content:SetShown(from>=height)
+        if first or not body.SetClipsChildren or spectral.kind=="result" then ApplyHeight(height);return end
+        ApplyHeight(from)
         ns.Motion.Value(layoutKey,from,height,ns.Motion.Duration("normal"),function(_,v)
             ApplyHeight(v)
+        end,"Duel widget resize",function()
+            if layoutHeight==height and not folded then ApplyHeight(height) end
         end)
     end
-    -- Clear unsafe controls immediately; delay only the idle resize, so a
-    -- brief target gap cannot repeatedly collapse and expand the copper rim.
+    -- A brief target gap must not repeatedly collapse and expand the HUD.
     if quietIdle and not first and root:GetHeight()>height and C_Timer and C_Timer.NewTimer then
         content:Show()
         collapseTimer=C_Timer.NewTimer(.18,function() collapseTimer=nil;Move() end)
@@ -798,10 +945,33 @@ end
 -- One optional panel; existing HUD resize owns its entire footprint.
 local sessionPanel=CreateFrame("Frame",nil,content)
 sessionPanel:SetSize(WIDTH,104);sessionPanel:Hide()
+-- Options and both HUD buttons have exactly one saved source of truth.
+-- Settings.Set refreshes the HUD and Options together.
+function spectral.ToggleStats()
+    Settings.Set("duelHUDSessionStats",Settings.Get("duelHUDSessionStats")~=true)
+end
+spectral.stats=CreateFrame("Button",nil,headerLayer)
+Place(spectral.stats,195,5,36,24)
+spectral.stats:SetScript("OnClick",spectral.ToggleStats)
+for i,h in ipairs({7,14,10}) do
+    local bar=spectral.stats:CreateTexture(nil,"ARTWORK")
+    bar:SetColorTexture(1,.79,.43,1);Place(bar,6+i*5,18-h,3,h)
+end
+if ns.Tooltips then ns.Tooltips.Bind(spectral.stats,function()return {title=H.PresentationText("Show session statistics")}end) end
+spectral.stats:Hide()
 surface=sessionPanel
 -- Session stats sit directly on the widget face; only a quiet separator.
 Rect(20,0,296,1,.48,.32,.16,.45)
-local sessionHeading=Label("CURRENT SESSION",11,C.pale,20,5,296,17)
+local sessionHeading=Label("CURRENT SESSION",11,C.pale,20,5,262,17,"LEFT")
+sessionPanel.toggle=CreateFrame("Button",nil,sessionPanel)
+Place(sessionPanel.toggle,16,2,304,23)
+sessionPanel.indicator=Label("−",15,C.gold,284,3,29,20)
+sessionPanel.toggle:SetScript("OnClick",spectral.ToggleStats)
+if ns.InterfaceAudio then ns.InterfaceAudio.Bind(sessionPanel.toggle) end
+sessionPanel.details=CreateFrame("Frame",nil,sessionPanel)
+Place(sessionPanel.details,0,0,WIDTH,104)
+sessionPanel.details:EnableMouse(false)
+surface=sessionPanel.details
 local sessionValues={}
 for i,name in ipairs({"Duels","Wins","Losses","Rating"}) do
     local x=20+(i-1)*74
@@ -842,6 +1012,12 @@ local function PaintSession()
 end
 -- The normal adaptive layout owns the extra post-duel lane. Preview
 -- controls are explicitly separated from live native rematch actions.
+function H.RequestRematch(guid)
+    local now=Now()
+    if not now or lastRequest and now-lastRequest<5 then return false,"Rematch unavailable" end
+    lastRequest=now
+    return ns.Showdown.Rematch(guid)
+end
 local rematchPanel
 local function LayoutRematch(base,actions)
     if not actions then
@@ -861,10 +1037,7 @@ local function LayoutRematch(base,actions)
                 if ns.Feedback then ns.Feedback.Toast(H.PresentationText("Preview only - no duel sent"),panel.rematch)end
                 return
             end
-            local now=Now()
-            if not now or lastRequest and now-lastRequest<5 then return end
-            lastRequest=now
-            local ok,why=ns.Showdown.Rematch(data.guid)
+            local ok,why=H.RequestRematch(data.guid)
             if not ok and ns.Feedback then ns.Feedback.Toast(H.PresentationText(why or "Rematch unavailable"),panel.rematch)end
         end)
         panel.showdown=Action("Showdown  v",177,41,145,25,function()
@@ -895,7 +1068,7 @@ local function LayoutRematch(base,actions)
     if not panel.data or panel.data.guid~=actions.guid then panel.open=false end
     panel.data=actions
     local menu=actions.showdown and (actions.preview or actions.canShowdown) and panel.open
-    panel.heading:SetText(H.PresentationFormat(actions.preview and "PREVIEW · %s" or "Previous opponent · %s",actions.name or H.PresentationText("Unknown")))
+    panel.heading:SetText(H.PresentationFormat("Previous opponent · %s",actions.name or H.PresentationText("Unknown")))
     panel.reason:SetText(H.PresentationText(actions.reason or ""))
     panel.showdown:SetShown(actions.showdown==true)
     panel.three:SetShown(menu==true);panel.five:SetShown(menu==true)
@@ -904,7 +1077,7 @@ local function LayoutRematch(base,actions)
     Enable(panel.showdown,actions.showdown and (actions.preview or actions.canShowdown))
     panel.rematch.label:SetText(H.PresentationText(actions.preview and "Rematch" or actions.ranked and "Rematch Ranked" or "Rematch Unranked"))
     local h=menu and 130 or 72
-    Place(panel,0,base-14,WIDTH,h);panel:Show()
+    panel.restY=base-14;Place(panel,0,panel.restY,WIDTH,h);panel:Show()
     return base+h
 end
 -- Familiar opponents share the existing adaptive height and history owner.
@@ -969,83 +1142,458 @@ function familiar.Layout(base,data)
         else cell.back:SetColorTexture(.20,.16,.10,1) end
     end
     Enable(p.link,p.guid~=nil)
-    Place(p,0,base-14,WIDTH,90);p:Show()
+    p.restY=base-14;Place(p,0,p.restY,WIDTH,90);p:Show()
     return base+90
+end
+-- Compact personal strip. No idle discovery, extra subscription or polling.
+spectral.badge=ns.CompetitiveUI.CreateRankEmblem(content,46,false)
+Place(spectral.badge,12,11,56,56)
+spectral.personal=Label("",16,C.pale,75,7,90,21,"LEFT")
+spectral.score=Label("",13,C.pale,166,7,42,21,"RIGHT")
+spectral.headline=Label("",20,C.gold,34,32,268,25)
+spectral.medal=spectral.Art(content,"OVERLAY","Artwork\\Landing\\LandingArenaCrest.png",136,-43,64,45)
+spectral.aura=spectral.Art(participants,"BACKGROUND","Skin\\RankReveal\\Bloom.png",124,53,88,88)
+spectral.aura:SetVertexColor(1,.54,.12,.43);spectral.aura:SetBlendMode("ADD")
+spectral.center=spectral.Rim(participants,"ARTWORK",2,136,65,64)
+spectral.cross=spectral.Art(participants,"ARTWORK","Artwork\\Landing\\LandingArenaCrest.png",150,84,36,26)
+spectral.dismiss=Action("Dismiss",24,199,134,29,function()
+    if not shownResult or not snap or snap.active or snap.challenge then return end
+    shownResult=nil;H.Refresh()
+end)
+spectral.again=Action("Rematch",172,199,140,29,function()
+    local r=shownResult
+    if not r or not r.opponent or not snap or not snap.last or snap.last.id~=r.cycle
+        or snap.state~="idle" or preview or folded or Combat() then return end
+    local ok,why=H.RequestRematch(r.opponent.guid)
+    if not ok and ns.Feedback then ns.Feedback.Toast(H.PresentationText(why or "Rematch unavailable"),spectral.again) end
+end)
+spectral.again.rematch=true;spectral.again.Paint()
+-- Folded exploration uses the same personal summary and XP line, without
+-- a second expanded body or a discovery subscription.
+spectral.small=CreateFrame("Frame",nil,foldedTrim)
+Place(spectral.small,0,0,230,FOLDED_HEIGHT)
+spectral.small:EnableMouse(false)
+spectral.small.emblem=ns.CompetitiveUI.CreateRankEmblem(spectral.small,35,false)
+Place(spectral.small.emblem,15,3,35,35)
+surface=spectral.small
+spectral.small.name=Label("",13,C.pale,56,2,122,16,"LEFT")
+spectral.small.points=Label("",12,C.pale,179,2,48,16,"RIGHT")
+spectral.small.level=S.DuelLevelBar(spectral.small,true)
+Place(spectral.small.level,56,18,171,21)
+surface=content
+function spectral.Personal(own,small)
+    ReadRanks()
+    local rank,rating=ns.OpponentDiscovery.ProjectLocalRank(rankView,rankSeason,own and own.guid,true,H.rankReadReason)
+    local badge=small and small.emblem or spectral.badge
+    local name=small and small.name or spectral.personal
+    local points=small and small.points or spectral.score
+    name:SetText(H.PresentationText(rank and rank.label or "Rank unknown"))
+    points:SetText(rating and tostring(rating) or "")
+    badge.Paint(rank);badge:SetShown(rank~=nil)
+    if small then
+        local enabled=Settings.Get("duelHUDLevels")~=false
+        Place(name,56,enabled and 2 or 12,122,16)
+        Place(points,179,enabled and 2 or 12,48,16)
+        small.level:SetShown(enabled)
+        if enabled then
+            if not H.levelRead then H.level=ns.CompetitiveLifecycle.ReadDuelProgression();H.levelRead=H.level~=nil end
+            small.level.Paint(H.level,171,21,false,true)
+        end
+    end
+end
+function spectral.Sides(kind)
+    local active=kind=="active"
+    local result=kind=="result"
+    local browsing=not active and not result
+    local selected=kind=="selected"
+    for _,side in ipairs({me,other}) do
+        side.crown:Hide()
+        side.rating:SetShown(browsing)
+        side.rank:SetShown(not active)
+        side.overlay:SetShown(active)
+        side.track:SetShown(not result)
+        if side.level then side.level:Hide() end
+        local x=side==me and 6 or 188
+        local meta=selected and 151 or 146
+        Place(side.name,x,selected and 128 or 126,142,20)
+        Place(side.rank,x,meta,browsing and 80 or 142,17)
+        Place(side.rating,x+84,meta,58,17)
+        S.ConstrainText(side.rank,browsing and 80 or 142,17,8)
+        local y=selected and 173 or browsing and 165 or 167
+        Place(side.track,x+7,y,128,7)
+        Place(side.hp,x+8,y+1,126,5)
+        Place(side.trail,x+8,y+1,126,5)
+        Place(side.overlay,browsing and x+80 or x,meta,browsing and 62 or 142,17)
+        Place(side.click,x,68,142,selected and 112 or browsing and 104 or 107)
+    end
+    prestigeArt.versus:SetText("VS")
+    prestigeArt.versus:SetShown(not active)
+    spectral.cross:SetShown(active)
+    prestigeArt.leftLine:SetColorTexture(.65,.88,1,.74)
+    prestigeArt.rightLine:SetColorTexture(1,.66,.36,.78)
+    Place(prestigeArt.leftLine,104,97,41,1)
+    Place(prestigeArt.rightLine,191,97,41,1)
+end
+-- One bounded, noninteractive effect layer. A repaint, health update or
+-- duplicate countdown cannot replay a collision or a victory celebration.
+do
+    local layer=CreateFrame("Frame",nil,content)
+    layer:SetFrameLevel(root:GetFrameLevel()+10)
+    Place(layer,0,0,WIDTH,HEIGHT);layer:EnableMouse(false);layer:Hide()
+    local effects={}
+    -- Mirror the existing blade art around the centre of the VS medallion.
+    local blades={}
+    for i=1,2 do
+        local blade=spectral.Art(layer,"OVERLAY","Skin\\VersusBlade.tga",142,7,52,52)
+        if i==2 then blade:SetTexCoord(1,0,0,1) end
+        effects[i]=blade;blades[i]=blade
+    end
+    local function sprite(name)
+        local t=spectral.Art(layer,"ARTWORK","Skin\\RankReveal\\"..name..".png",0,0,1,1)
+        t:SetBlendMode("ADD");t:Hide()
+        effects[#effects+1]=t
+        return t
+    end
+    local bloom,ripple,ray=sprite("Bloom"),sprite("Ripple"),sprite("Bloom")
+    local trails={}
+    for i=1,2 do
+        trails[i]={sprite("Bloom"),sprite("Bloom")}
+        for _,t in ipairs(trails[i]) do
+            if i==1 then t:SetVertexColor(.32,.78,1) else t:SetVertexColor(1,.43,.12) end
+        end
+    end
+    local sparks={}
+    for i=1,20 do
+        local angle=i*2.399963
+        local t=sprite("Glint")
+        t:SetVertexColor(1,.61+.12*(i%4),.28)
+        sparks[i]={t=t,x=math.cos(angle)*(50+(i*29)%99),y=math.sin(angle)*(26+(i*19)%53),size=6+(i*7)%11}
+    end
+    local function put(t,x,y,w,h,alpha)
+        t:SetShown(alpha>.005)
+        if alpha<=.005 then return end
+        Place(t,x-w*.5,y-h*.5,w,h);t:SetAlpha(math.min(1,alpha))
+    end
+    function spectral.Stop()
+        ns.Motion.Stop(layer);layer:Hide()
+    end
+    function spectral.Burst(event)
+        spectral.Stop()
+        if not content:IsVisible() or folded or Settings.Get("reduceMotion") or preview then return end
+        for _,t in ipairs(effects) do t:Hide() end
+        local prize=event=="won"
+        local hit=event=="clash"
+        local center=prize and -17 or hit and 33 or 70
+        local start=prize and .17 or .38
+        bloom:SetVertexColor(1,.69,.29);ripple:SetVertexColor(1,.81,.47);ray:SetVertexColor(1,.81,.54)
+        layer:Show()
+        ns.Motion.Value(layer,0,1,prize and 1.65 or hit and 1.2 or .92,function(_,p)
+            if p>=1 or not content:IsVisible() or folded or Settings.Get("reduceMotion") then spectral.Stop();return end
+            if not prize then
+                local q=math.min(1,p/start)
+                for i,pair in ipairs(trails) do
+                    local sign=i==1 and -1 or 1
+                    local x=168+sign*85*(1-q)
+                    local y=center+sign*17*math.sin(math.pi*q)
+                    local opacity=math.sin(math.pi*q)
+                    put(pair[1],x,y,29,25,opacity)
+                    put(pair[2],x+sign*13,y,62,5,opacity)
+                end
+            end
+            if hit then
+                local travel=math.min(1,p/start)
+                local fade=math.max(0,math.min(1,(p-start-.07)/.26))
+                local distance=5+75*(1-travel)^2
+                for i,blade in ipairs(blades) do
+                    local direction=i==1 and -1 or 1
+                    if blade.SetRotation then blade:SetRotation(direction*(1-travel)*.56) end
+                    put(blade,168+direction*distance,center+4-15*(1-travel),52,52,1-fade)
+                end
+            end
+            if p<start then return end
+            local q=(p-start)/(1-start)
+            local fade=(1-q)^2
+            local radius=32+(hit and 169 or 136)*(1-fade)
+            put(bloom,168,center,127,99,fade^3)
+            put(ray,168,center,304,13,fade^4)
+            put(ripple,168,center,radius,radius,fade*.76)
+            for _,s in ipairs(sparks) do
+                put(s.t,168+s.x*(1-fade),center+s.y*(1-fade)+(prize and 96 or 20)*q*q,s.size,s.size,fade)
+            end
+        end,"Spectral Duel Widget",spectral.Stop)
+    end
+    function spectral.Cue()
+        if not content:IsVisible() or not spectral.pending then return end
+        local event=spectral.pending;spectral.pending=nil
+        spectral.Burst(event)
+    end
+    content:HookScript("OnShow",spectral.Cue)
+    content:HookScript("OnHide",spectral.Stop)
+end
+-- When only the warning height changes, keep the same target and header
+-- in place and slide all lower rows together. No new animation driver.
+function spectral.PositionActions(y)
+    Place(prestigeArt.modeTrack,25,y+1,144,30)
+    Place(modeRank,25,y+1,72,30);Place(modePractice,97,y+1,72,30)
+    Place(challenge,176,y,135,32)
+end
+function spectral.MoveRow(f,dy)
+    if f and f:IsShown() and f.restY then
+        f:ClearAllPoints();f:SetPoint("TOPLEFT",content,"TOPLEFT",0,-(f.restY+dy))
+    end
+end
+function spectral.SlideRows(dy)
+    dy=math.max(-spectral.extra,dy)
+    spectral.PositionActions(spectral.actionY+dy)
+    spectral.MoveRow(rematchPanel,dy)
+    spectral.MoveRow(familiar.panel,dy)
+    spectral.MoveRow(sessionPanel,dy)
+    if ns.PreparationUI and ns.PreparationUI.Reveal then ns.PreparationUI.Reveal(spectral.extra+dy) end
+    if math.abs(dy)<.01 then spectral.slide=nil end
 end
 local function Layout(kind,actions,familiarData,peerLocked)
     local selected=kind=="selected"
     local pending=kind=="pending" or kind=="incoming"
     local active=kind=="active"
     local result=kind=="result"
-    local sides=selected or pending or active
-    local browse=selected or kind=="idle"
+    local idle=kind=="idle"
+    local browse=selected
     local level=H.level
-    local offset=browse and (level and level.meetsUnlockLevel and 40 or 56) or 24
-    local top=browse and 74 or 37
-    local barW=browse and 260 or 304
-    local showLevels=Settings.Get("duelHUDLevels")~=false
+    local adaptive=Settings.Get("duelHUDAdaptive")~=false
+    if kind~=spectral.kind then spectral.Stop();spectral.pending=nil end
+    if selected and selectedTargetGuid and (spectral.kind~=kind or spectral.target~=selectedTargetGuid) and not Combat() then
+        spectral.pending="meet"
+    elseif result and shownResult.outcome=="won" and spectral.reward~=shownResult.cycle then
+        spectral.reward=shownResult.cycle;spectral.pending="won"
+    end
+    spectral.target=selectedTargetGuid
+    spectral.kind=kind
+    headerLayer:SetShown(not active)
+    spectral.logo:SetShown(not idle);spectral.swords:SetShown(not idle)
+    spectral.personal:SetShown(idle);spectral.score:SetShown(idle)
+    spectral.badge:SetShown(idle)
+    spectral.medal:SetShown(result and shownResult and shownResult.outcome=="won")
+    spectral.headline:SetShown(result)
+    if result then
+        local color=shownResult.outcome=="won" and C.gold or shownResult.outcome=="lost" and {1,.42,.31} or C.pale
+        spectral.headline:SetTextColor(unpack(color))
+        spectral.headline:SetText(H.PresentationText(shownResult.text))
+    end
+    spectral.lastCaption=nil
+    if not result then spectral.caption=nil end
+    local locked=not level or not level.meetsUnlockLevel
+    local levels=Settings.Get("duelHUDLevels")~=false
+    local showLevels=levels and (idle and snap.state~="unavailable" or selected and locked)
+    local offset=selected and locked and (levels and 58 or 25) or 0
+    local base=HEIGHTS[kind]+offset
+    H.gainOverBar=selected
     H.levelBar:SetShown(showLevels)
-    if not showLevels then H.ClearGain();H.lastXP=nil end
     H.lockHint:Hide()
     if showLevels then
-        Place(H.levelBar,(WIDTH-barW)/2,top,barW,offset-4)
-        H.levelBar.Paint(level,barW,offset-4,not browse)
+        local w,h=idle and 234 or 280,locked and (idle and 43 or 50) or 31
+        Place(H.levelBar,idle and 75 or 28,idle and (locked and 30 or 34) or 165,w,h)
+        H.levelBar.Paint(level,w,h,false)
         if not preview then H.UpdateGain(level) end
-    elseif browse and (not level or not level.meetsUnlockLevel) then
-        offset=20
-        H.lockHint:SetText(H.PresentationText(level and "Ranked unlocks at Duel Level 3" or "Duel Level unavailable"))
-        H.lockHint:Show()
-    else offset=0 end
-    modeRank:SetShown(browse);modePractice:SetShown(browse);modeDivider:SetShown(browse)
+    else
+        H.ClearGain()
+        if not levels then H.lastXP=nil end
+        if locked and (selected or idle) then
+            Place(H.lockHint,idle and 75 or 14,idle and 53 or 165,idle and 234 or 308,18)
+            H.lockHint:SetText(H.PresentationText(level and "Ranked unlocks at Duel Level 3" or "Duel Level unavailable"))
+            H.lockHint:Show()
+        end
+    end
+    modeRank:SetShown(browse);modePractice:SetShown(browse)
     prestigeArt.modeTrack:SetShown(browse)
-    Place(modeDivider,14,74+offset,308,1)
     modeRank.lock:SetShown(peerLocked==true or level~=nil and not level.meetsUnlockLevel)
     modeRank.label:ClearAllPoints()
-    modeRank.label:SetPoint("LEFT",modeRank,"LEFT",modeRank.lock:IsShown() and 30 or 4,0)
+    modeRank.label:SetPoint("LEFT",modeRank,"LEFT",modeRank.lock:IsShown() and 19 or 4,0)
     modeRank.label:SetPoint("RIGHT",modeRank,"RIGHT",-4,0)
-    S.ConstrainText(modeRank.label,modeRank.lock:IsShown() and 96 or 122,24,8)
-    participants:SetShown(sides)
+    S.ConstrainText(modeRank.label,modeRank.lock:IsShown() and 49 or 64,24,8)
+    participants:SetShown(not idle)
+    spectral.Sides(kind)
+    Place(participants,0,active and -64 or result and -3 or selected and -27 or -32,WIDTH,HEIGHT)
     timerGroup:SetShown(active or result)
+    prestigeArt.leftBlade:SetShown(result);prestigeArt.rightBlade:SetShown(result)
+    Place(timerGroup,0,0,WIDTH,HEIGHT)
+    Place(timer,active and 172 or 130,active and 116 or 164,active and 57 or 76,17)
+    S.ConstrainText(timer,active and 57 or 76,17,10)
+    Place(prestigeArt.leftBlade,76,164,45,14);Place(prestigeArt.rightBlade,215,164,45,14)
     challenge:SetShown(selected)
     forfeit:SetShown(kind=="pending" or active)
-    note:SetShown(kind~="idle" and not active)
-    Place(state,10,offset+(browse and 77 or 43),WIDTH-20,18)
-    Place(participants,0,offset+(selected and -20 or pending and -48 or -15),WIDTH,HEIGHT)
-    Place(timerGroup,0,offset-30,WIDTH,HEIGHT)
-    Place(note,16,offset+(selected and 184 or pending and 156 or 102),WIDTH-32,15)
-    Place(challenge,38,204+offset,WIDTH-76,25)
-    Place(forfeit,106,offset+(pending and 174 or 190),124,25)
-    local adaptive=Settings.Get("duelHUDAdaptive")~=false
-    local base=(adaptive and HEIGHTS[kind] or HEIGHTS.selected)+offset
-    if adaptive and kind=="idle" then base=base+34 end
+    note:SetShown(not idle and not active)
+    timer:Show()
+    state:SetShown(not result and (not idle or not levels or snap.state=="unavailable"))
+    Place(state,active and 8 or selected and 12 or idle and 75 or 10,selected and 165+offset or idle and 32 or active and 116 or 159,
+        active and 159 or selected and 133 or idle and 234 or WIDTH-20,18)
+    S.ConstrainText(state,active and 157 or selected and 131 or idle and 232 or WIDTH-22,18,8)
+    Place(note,selected and 149 or 16,selected and 166+offset or pending and 177 or 180,selected and 175 or WIDTH-32,15)
+    S.ConstrainText(note,selected and 173 or WIDTH-34,15,8)
+    Place(forfeit,active and 235 or 106,active and 114 or 193,active and 88 or 124,25)
+    S.ConstrainText(forfeit.label,active and 78 or 114,21,8)
+    spectral.dismiss:SetShown(result)
+    local rematch=result and shownResult and shownResult.opponent and shownResult.outcome
+        and ns.Showdown and ns.Showdown.GetRematchState and ns.Showdown.GetRematchState(snap)
+    local offer=rematch and rematch.guid==shownResult.opponent.guid and rematch.canRematch
+    if offer then
+        spectral.again.label:SetText(H.PresentationText(rematch.ranked and "Rematch Ranked" or "Rematch Unranked"))
+    end
+    spectral.again:SetShown(offer==true)
+    Place(spectral.dismiss,offer and 24 or 101,199,134,29)
     local prep=ns.DuelPreparation
     local prepUI=ns.PreparationUI
+    local extra=0
     if prep and prepUI then
-        if (kind=="idle" or kind=="selected" and visibility.expanded) and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
-        local allowed=(selected or kind=="idle" and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
-        local extra=prepUI.Layout(root,content,kind,offset+(selected and 204 or 100),allowed)
-        if allowed and selected then
-            Place(challenge,38,204+offset+extra,WIDTH-76,25)
-            base=base+extra
-        elseif allowed and kind=="idle" then base=math.max(base,100+offset+extra+17) end
+        if (idle or selected and visibility.expanded) and not preview and not (actions and actions.preview) and not Combat() and prep.BeginRecovery then prep.BeginRecovery()end
+        local allowed=(selected or idle and prep.Mode()~=nil) and not preview and not (actions and actions.preview) and not Combat() and prep.Safe()
+        extra=prepUI.Layout(root,content,kind,offset+(selected and 189 or 74),allowed)
+        if allowed and (selected or idle) then base=base+extra end
     end
+    if selected then
+        local y=194+offset+extra
+        spectral.actionY=y
+        spectral.PositionActions(y)
+        S.ConstrainText(modePractice.label,64,26,8)
+        S.ConstrainText(challenge.label,86,27,9)
+    end
+    if not adaptive then base=math.max(base,340) end
     base=LayoutRematch(base,actions)
     base=familiar.Layout(base,selected and familiarData or nil)
-    local show=not (actions and actions.preview) and (kind=="idle" or kind=="selected") and Settings.Get("duelHUDSessionStats")==true
-    sessionPanel:SetShown(show)
-    if show then Place(sessionPanel,0,base-18,WIDTH,104);PaintSession() end
-    local objectiveExtra=ns.ObjectiveUI and ns.ObjectiveUI.Layout(content,WIDTH,base-18+(show and 104 or 0),
+    local show=not preview and not (actions and actions.preview) and (idle or selected)
+    spectral.stats:SetShown(show)
+    Place(spectral.stats,199,6,36,22)
+    local details=show and Settings.Get("duelHUDSessionStats")==true
+    spectral.stats:SetAlpha(details and 1 or .58)
+    sessionPanel:SetShown(details)
+    local sessionHeight=details and 104 or 0
+    if details then
+        sessionPanel.restY=base-10;Place(sessionPanel,0,sessionPanel.restY,WIDTH,sessionHeight)
+        PaintSession()
+    end
+    local objectiveExtra=ns.ObjectiveUI and ns.ObjectiveUI.Layout(content,WIDTH,base-10+sessionHeight,
         (kind=="idle" or kind=="selected") and not preview and not (actions and actions.preview)
         and not Combat() and not tournamentActive and not tournamentSuspended) or 0
-    Resize(base+(show and 104 or 0)+objectiveExtra,adaptive and kind=="idle")
+    local total=base+sessionHeight+objectiveExtra
+    if not selected or not selectedTargetGuid or spectral.layoutTarget~=selectedTargetGuid or not adaptive or objectiveExtra>0 then
+        spectral.slide=nil
+    elseif total~=layoutHeight then
+        spectral.slide=spectral.extra and extra~=spectral.extra and total-layoutHeight==extra-spectral.extra
+            and math.abs(root:GetHeight()-total)<=math.max(extra,spectral.extra)
+    end
+    spectral.layoutTarget=selected and selectedTargetGuid or nil
+    spectral.extra=extra
+    Resize(base+sessionHeight+objectiveExtra,adaptive and kind=="idle")
+    spectral.Cue()
     AlignPreparation()
+end
+function prestigeArt.Pending(requested,agreement)
+    local c=snap.challenge
+    if c.kind=="death_duel" then return "Death duel - excluded" end
+    local outgoing=c.direction=="outgoing"
+    if outgoing and not c.requestConfirmed then return "Checking request" end
+    if requested=="Ranked" then return outgoing and "Ranked challenge sent" or "Incoming Ranked Duel" end
+    if requested=="Unranked" then return outgoing and "Unranked challenge sent" or "Incoming Unranked Duel" end
+    return not outgoing and c.kind=="standard" and H.InviteFallback(c,agreement) or "Challenge pending"
+end
+-- A passive score strip. Folding never requests a peer reply, opens a
+-- profile, or keeps the expanded controls alive underneath the strip.
+do
+    local strip=CreateFrame("Frame",nil,foldedTrim)
+    Place(strip,0,41,WIDTH,65);strip:EnableMouse(false);strip:Hide()
+    surface=strip
+    Rect(16,0,304,1,.65,.42,.18,.52)
+    local function Player(enemy)
+        local x=enemy and 185 or 15
+        local ix=enemy and x+108 or x+2
+        local tx=enemy and x or x+36
+        local side={name=Label("",13,C.pale,tx,4,100,18,enemy and "RIGHT" or "LEFT")}
+        local halo=spectral.Art(strip,"BACKGROUND","Skin\\RankReveal\\Bloom.png",ix-22,-12,70,70)
+        halo:SetVertexColor(enemy and 1 or .15,enemy and .38 or .66,enemy and .12 or 1,.45)
+        halo:SetBlendMode("ADD")
+        side.icon=strip:CreateTexture(nil,"ARTWORK");Place(side.icon,ix,8,26,26)
+        Artwork(enemy and "enemyRing" or "playerRing",ix-4,4,34,34,"BORDER")
+        spectral.Rim(strip,"OVERLAY",3,ix-19,-11,64)
+        Rect(tx,24,100,12,.06,.12,.06,1)
+        side.hp=CreateFrame("StatusBar",nil,strip);Place(side.hp,tx,24,100,12)
+        side.hp:SetStatusBarTexture(HEALTH_FILL);side.hp:SetStatusBarColor(1,1,1)
+        -- The native fill is hidden when health cannot be read. Keep its
+        -- label on a sibling so that Unavailable stays visible.
+        local overlay=CreateFrame("Frame",nil,strip)
+        Place(overlay,tx,23,100,14);overlay:SetFrameLevel(side.hp:GetFrameLevel()+1)
+        side.hpText=S.Text(overlay,"",11,{1,1,1,1})
+        side.hpText:SetAllPoints(overlay);side.hpText:SetJustifyH("CENTER")
+        side.hpText:SetWordWrap(false)
+        return side
+    end
+    strip.me,strip.other=Player(false),Player(true)
+    strip.timer=Label("VS",13,C.gold,151,9,34,23)
+    strip.status=Label("",12,C.pale,12,40,312,17)
+    prestigeArt.strip=strip
+    surface=content
+    local function Face(side,id,unit,own)
+        local v=id and (id.metadata or id)
+        side.name:SetText(id and (v.name or id.display or id.fullName) or H.PresentationText(own and "You" or "No target"))
+        prestigeArt.Portrait(side,v and v.class)
+        Health(side,unit)
+    end
+    function prestigeArt.Compact(own,id,engaged)
+        if shownResult and not engaged then id=shownResult.opponent end
+        local show=not not (engaged or id or shownResult)
+        local height=show and 110 or FOLDED_HEIGHT
+        strip:SetShown(show)
+        spectral.small:SetShown(not show)
+        spectral.swords:SetShown(show);spectral.logo:SetShown(show)
+        if not show then spectral.Personal(own,spectral.small) end
+        if foldedTrim:GetHeight()~=height or root:GetHeight()~=height then
+            prestigeArt.foldShell.Layout(height)
+            foldedTrim:SetHeight(height);root:SetHeight(height)
+            if ns.Notifications then ns.Notifications.Reanchor(true) end
+        end
+        if not show then return end
+        Face(strip.me,own,"player",true)
+        Face(strip.other,id,MatchUnit(id),false)
+        if snap.active then return end
+        strip.timer:SetText("VS")
+        if snap.challenge then
+            local mode=ns.CompetitiveLifecycle.GetChallengeMode and ns.CompetitiveLifecycle.GetChallengeMode()
+            strip.status:SetText(H.PresentationText(prestigeArt.Pending(mode,ns.CompetitiveLifecycle.GetSnapshot())))
+        elseif shownResult then strip.status:SetText(H.PresentationText(shownResult.text))
+        else
+            local record=Settings.Get("duelHUDFamiliar")~=false and H.CachedConfrontationHistory(id.guid)
+            strip.status:SetText(record and (H.PresentationFormat("%d Wins",record.wins).."  ·  "..H.PresentationFormat("%d Losses",record.losses))
+                or H.PresentationText("Unfold window"))
+        end
+    end
+end
+function spectral.Rewards()
+    if not shownResult or not spectral.caption then return end
+    local owner=ns.DuelResult
+    local xp=owner and owner.GetWidgetXP and owner.GetWidgetXP(shownResult.cycle)
+    if xp then shownResult.xp=xp else xp=shownResult.xp end
+    if spectral.caption==spectral.lastCaption and spectral.xp==xp and spectral.lastCycle==shownResult.cycle then return end
+    spectral.lastCaption,spectral.xp,spectral.lastCycle=spectral.caption,xp,shownResult.cycle
+    note:SetText(xp and Settings.Get("duelHUDLevels")~=false and
+        spectral.caption.."   ·   "..H.PresentationFormat("+%d Duel XP",xp) or spectral.caption)
 end
 local function Tick()
     if preview then return end
     local now=Now()
     if not now then return end
     if snap and snap.active then
+        local state=folded and prestigeArt.strip.status or state
+        local timer=folded and prestigeArt.strip.timer or timer
         local remaining=countdownUntil and countdownUntil-now
+        if remaining and remaining<=0 and spectral.clash~=activeID then
+            spectral.clash=activeID
+            if not folded and remaining>-.5 and snap.state~="finishing" then spectral.Burst("clash") end
+        end
+        if not folded then
+            local counting=remaining and remaining>0
+            spectral.cross:SetShown(not counting)
+            timer:SetShown(not counting)
+            prestigeArt.versus:SetShown(counting==true)
+            if counting then prestigeArt.versus:SetText(tostring(math.ceil(remaining))) end
+        end
         local agreement=ns.CompetitiveLifecycle.GetSnapshot()
         local mode=agreement.duelMode
         local ranked=mode=="Ranked candidate"
@@ -1060,8 +1608,9 @@ local function Tick()
         elseif remaining and remaining>0 then state:SetText(H.PresentationText(ranked and "Ranked countdown" or failed and "Unranked this time" or "Duel countdown"))
         else state:SetText(H.PresentationText(label)) end
         timer:SetText(remaining and remaining>0 and tostring(math.ceil(remaining)) or TimeText(remaining and -remaining))
-    elseif shownResult and H.ResultExpired(shownResult,now) then
-        shownResult=nil;H.Refresh()
+    elseif shownResult then
+        if H.ResultExpired(shownResult,now) then shownResult=nil;H.Refresh()
+        elseif not folded then spectral.Rewards() end
     end
 end
 -- Notifications have their own UIParent frame, not the HUD's alpha.
@@ -1083,7 +1632,7 @@ local function Leave()
     end
     if C_Timer and C_Timer.After then C_Timer.After(0,Apply) else Apply() end
 end
-for _,f in ipairs({root,header,gear,foldButton,close,modeRank,modePractice,challenge,forfeit,me.click,other.click}) do
+for _,f in ipairs({root,header,gear,foldButton,close,spectral.stats,modeRank,modePractice,challenge,forfeit,me.click,other.click,sessionPanel.toggle}) do
     f:HookScript("OnEnter",Enter);f:HookScript("OnLeave",Leave)
 end
 -- Read Blizzard's invite only. This label has no mouse input and never
@@ -1143,34 +1692,34 @@ local lastRange,lastRangeReason
 local function Paint()
     if not root:IsShown() or not snap then return end
     H.ApplyOpacity();H.RefreshInvite()
-    if folded then ns.OpponentDiscovery.SetRenewalTarget(nil);return end
+    if folded then ns.OpponentDiscovery.SetRenewalTarget(nil) end
     note:SetTextColor(unpack(C.muted))
-    if preview then
+    if preview and not folded then
         ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("active")
         selectedTargetGuid=nil;Layout("active")
         modeRank.selected=true;modePractice.selected=false
-        state:SetText(H.PresentationText("SOLO PREVIEW - SIMULATED"));timer:SetText("00:32")
-        PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="Contender II"},1660,76)
-        PreviewSide(other,"Test Mage","MAGE",{name="Veteran",division=3,label="Veteran III"},1925,43)
-        challenge.label:SetText(H.PresentationText("Challenge Ranked"))
-        note:SetText(H.PresentationText("Visual preview only - actions disabled"))
+        state:SetText(H.PresentationText("Ranked duel"));timer:SetText("00:32")
+        PreviewSide(me,"Handi","PRIEST",{name="Contender",division=2,label="Contender II"},1660,76)
+        PreviewSide(other,"Thornblade","MAGE",{name="Veteran",division=3,label="Veteran III"},1925,43)
+        challenge.label:SetText(H.PresentationText("Challenge"))
+        note:SetText("")
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
-    local sample=ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
+    local sample=not folded and ns.ShowdownUI and ns.ShowdownUI.WidgetProjection()
     if sample then
         ns.OpponentDiscovery.SetRenewalTarget(nil)
         rankHelp="Visual preview only";modeRank.rankAvailable=false
         SetReactiveAccent("idle")
         selectedTargetGuid=nil;Layout("selected",sample)
         state:SetText(H.PresentationText("Previous duel · Victory"))
-        PreviewSide(me,"Test Priest","PRIEST",{name="Contender",division=2,label="No active rank"},0,100)
+        PreviewSide(me,"Handi","PRIEST",{name="Contender",division=2,label="No active rank"},0,100)
         PreviewSide(other,"Gåsens","WARRIOR",{name="Contender",division=2,label="Rank unknown"},0,100)
-        me.badge:Hide();other.badge:Hide();me.rating:SetText("");other.rating:SetText("")
+        me.rating:SetText("");other.rating:SetText("")
         modeRank.selected=false;modePractice.selected=true
-        note:SetText(H.PresentationText("SOLO PREVIEW - SIMULATED"))
+        note:SetText("")
         Enable(challenge,false);Enable(forfeit,false);Enable(modeRank,false);Enable(modePractice,false)
         return
     end
@@ -1190,6 +1739,12 @@ local function Paint()
     local display=opponent or H.nativeView and H.nativeView.unit
     local now=Now()
     if shownResult and now and H.ResultExpired(shownResult,now) then shownResult=nil;H.ApplyOpacity() end
+    if folded then
+        selectedTargetGuid=nil
+        prestigeArt.Compact(self,display,engaged)
+        if snap.active then Tick() end
+        return
+    end
     local outgoing=snap.challenge and snap.challenge.direction=="outgoing"
     local kind=snap.active and "active" or snap.challenge and (outgoing and "pending" or "incoming") or shownResult and "result" or snap.state=="idle" and target and "selected" or "idle"
     if kind~="active" then
@@ -1208,7 +1763,12 @@ local function Paint()
     end
     local peerLocked=kind=="selected" and (why=="Opponent needs Duel Level 3" or why=="Opponent progression unavailable")
     Layout(kind,actions,kind=="selected" and familiar.Lookup(selectedTargetGuid) or nil,peerLocked)
-    if kind=="selected" or engaged then
+    if kind=="idle" then spectral.Personal(self) end
+    if kind=="result" then
+        ReadRanks()
+        PaintSide(me,self,nil,true)
+        PaintSide(other,shownResult.opponent,nil,false)
+    elseif kind=="selected" or engaged then
         ReadRanks()
         PaintSide(me,self,"player",true)
         PaintSide(other,display,engaged and MatchUnit(display) or not engaged and target and "target" or nil,false)
@@ -1230,7 +1790,7 @@ local function Paint()
     local canChoose=kind=="selected" and not Combat() and not ns.CompetitivePreview.IsActive()
     Enable(modeRank,canChoose and unlocked and canRank);Enable(modePractice,canChoose)
     challenge.ranked=effectiveRank==true
-    challenge.label:SetText(H.PresentationText(challenge.ranked and "Challenge Ranked" or "Challenge Unranked"))
+    challenge.label:SetText(H.PresentationText("Challenge"))
     lastRange,lastRangeReason=nil,nil
     if kind=="selected" and opponent and self and opponent.guid~=self.guid then
         lastRange,lastRangeReason=ns.DuelDetection.GetChallengeAvailability(opponent.guid)
@@ -1249,25 +1809,22 @@ local function Paint()
         local lifecycle=ns.CompetitiveLifecycle
         local requested=lifecycle.GetChallengeMode and lifecycle.GetChallengeMode()
         local agreement=lifecycle.GetSnapshot()
-        local pendingLabel=requested=="Ranked" and (outgoing and "Ranked challenge sent" or "Incoming Ranked Duel")
-            or requested=="Unranked" and (outgoing and "Unranked challenge sent" or "Incoming Unranked Duel")
-            or (not outgoing and snap.challenge.kind=="standard" and H.InviteFallback(snap.challenge,agreement) or "Challenge pending")
-        state:SetText(H.PresentationText(snap.challenge.kind=="death_duel" and "Death duel - excluded" or
-            outgoing and not snap.challenge.requestConfirmed and "Checking request" or pendingLabel))
+        state:SetText(H.PresentationText(prestigeArt.Pending(requested,agreement)))
         timer:SetText("00:00")
         note:SetText(H.PresentationText(outgoing and not snap.challenge.requestConfirmed and "Waiting for client confirmation" or
             requested=="Ranked" and agreement.state=="unranked" and "Ranked was not confirmed" or
             requested=="Ranked" and (agreement.peerState=="ready" and "Ranked ready" or "Waiting for Ranked") or "Waiting for Blizzard countdown"))
     elseif shownResult then
-        state:SetText(H.PresentationText(shownResult.text));timer:SetText(shownResult.duration)
+        timer:SetText(shownResult.duration)
         local lifecycle=ns.CompetitiveLifecycle
         local mode=lifecycle and lifecycle.GetRematchMode and lifecycle.GetRematchMode(shownResult.cycle)
         local requested=lifecycle and lifecycle.GetLastRequestedMode and lifecycle.GetLastRequestedMode(shownResult.cycle)
         local ratingState,delta
         if lifecycle and lifecycle.GetResultRating then ratingState,delta=lifecycle.GetResultRating(shownResult.cycle) end
-        note:SetText(ratingState=="placement" and H.PresentationText("Placement") or ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
+        spectral.caption=ratingState=="placement" and H.PresentationText("Placement") or ratingState=="confirmed" and H.PresentationFormat("%+d Rating",delta)
             or H.PresentationText((mode=="unranked" or ratingState=="unranked") and (requested=="Ranked" and "Ranked was not confirmed" or "Unranked duel")
-                or ratingState=="pending" and "Confirming result..." or shownResult.rating))
+                or ratingState=="pending" and "Confirming result..." or shownResult.rating)
+        spectral.Rewards()
     elseif seriesBusy then
         state:SetText(H.PresentationText("Showdown active"));timer:SetText("00:00");note:SetText(H.PresentationText("Use the Showdown controls"))
     else
@@ -1288,11 +1845,11 @@ local function SetProfiledUpdate(fn)
 end
 local function UpdateDriver()
     local incoming=snap and snap.challenge and snap.challenge.direction=="incoming"
-    if (folded and not incoming) or not root:IsShown() then SetProfiledUpdate(nil);H.elapsed=0;return end
+    if (folded and not incoming and not (snap and snap.active or shownResult)) or not root:IsShown() then SetProfiledUpdate(nil);H.elapsed=0;return end
     -- Range changes while moving without a target-change event. A lightweight
     -- probe only while visible, idle and targeting another player; no full
     -- refresh unless the range state changes.
-    local id=not preview and snap and snap.state=="idle" and Identity("target")
+    local id=not folded and not preview and snap and snap.state=="idle" and Identity("target")
     local me=id and Identity("player")
     local checkRange=id and me and id.guid~=me.guid and not shownResult and not Combat()
     SetProfiledUpdate(not preview and snap and (snap.active or shownResult or checkRange or incoming) and function(_,dt)
@@ -1357,7 +1914,7 @@ local function Receive(s)
             local labels={won="Victory",lost="Defeat",fled="You retreated",they_fled="Opponent retreated",unknown="Result unknown"}
             local confirmed=s.last.reason=="matching_result_and_finish" and s.last.outcomeObserved==true
                 and s.last.finishObserved==true and s.last.resultObserved==true and s.last.conflict==false
-            shownResult={text=confirmed and (labels[s.last.outcome] or "Result unknown") or "Result unknown",
+            shownResult={text=confirmed and (labels[s.last.outcome] or "Result unknown") or "Result unknown",opponent=s.last.opponent,
                 duration=TimeText(type(s.last.endedAt)=="number" and countdownUntil and s.last.endedAt-countdownUntil or nil),
                 rating="Rating not confirmed",cycle=s.last.id,untilTime=Now()+6,outcome=confirmed and s.last.outcome or nil}
         end
@@ -1498,7 +2055,10 @@ function H.Fold(value,restoring,automatic)
     if folded then if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end end
     body:SetShown(not folded);foldedTrim:SetShown(folded)
     content:Hide()
-    if folded then root:SetHeight(FOLDED_HEIGHT) end
+    if folded then
+        root:SetHeight(FOLDED_HEIGHT)
+        if not automatic and root:IsShown() then Paint() end
+    end
     PaintFold()
     if not restoring then H.ApplyPosition() end
     if not folded and root:IsShown() then
@@ -1512,13 +2072,14 @@ root:SetScript("OnEvent",function(_,event,unit)
     if event=="PLAYER_REGEN_DISABLED" then StopDrag();CancelProbeRetry();H.RefreshReactiveAccent();preview=false end
     if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then H.ApplyPosition() end
     if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
-        if folded or preview or not participants:IsShown() then return end
-        if unit=="player" then Health(me,"player")
+        if preview or shownResult and not folded or not (folded and prestigeArt.strip or participants):IsShown() then return end
+        if unit=="player" then Health(folded and prestigeArt.strip.me or me,"player")
         elseif snap then
             local engaged=snap.active or snap.challenge
-            local id=engaged and (engaged.opponent or H.nativeView and H.nativeView.unit) or not engaged and Identity("target") or nil
-            local expected=engaged and MatchUnit(id) or not engaged and id and "target" or nil
-            if expected and unit==expected then Health(other,expected) end
+            local observed=engaged or folded and shownResult
+            local id=observed and (observed.opponent or H.nativeView and H.nativeView.unit) or not observed and Identity("target") or nil
+            local expected=observed and MatchUnit(id) or not observed and id and "target" or nil
+            if expected and unit==expected then Health(folded and prestigeArt.strip.other or other,expected) end
         end
         return
     end
@@ -1543,6 +2104,7 @@ root:SetScript("OnShow",function()
     Receive(ns.DuelDetection.GetSnapshot());ProbeSelected();Paint()
 end)
 root:SetScript("OnHide",function()
+    spectral.Stop();spectral.pending=nil;spectral.target=nil
     H.ClearGain();H.lastXP=nil;H.nativeView=nil
     if H.requestBadge then H.requestBadge:Hide() end
     if ns.ShowdownUI and ns.ShowdownUI.IsActive() then ns.ShowdownUI.Stop(true)end
@@ -1753,7 +2315,9 @@ function H.Refresh()
         if changed or regularWasShown~=root:IsShown() or oldReason~=visibility.reason then
             ns.Notifications.Reanchor();ns.Notifications.Refresh()
         end
-        ns.Notifications.OnTournamentProgress(p,enabled and (tournamentActive or p and p.bracket and p.bracket.state=="completed"))
+        local detached=ns.NotificationLayout and ns.NotificationLayout.Detached()
+        ns.Notifications.OnTournamentProgress(p,enabled and (tournamentActive or p and p.bracket and p.bracket.state=="completed")
+            or detached and p and p.scope=="TOURNAMENT" and not instanceHidden and ns.Client.IsSupported())
     end
     UpdateInstanceNotice(enabled,tournamentActive)
 end
